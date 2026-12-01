@@ -1627,14 +1627,14 @@ try {
     await stableDoublesLayout();
     await doublesPage.waitForFunction(n=>{
       const raw=sessionStorage.getItem('online-tournament:creation-draft:v1:new');
-      return raw&&JSON.parse(raw).participants.length===n;
+      return raw&&JSON.parse(raw).draft?.participants.length===n;
     },before-1);
     await doublesPage.getByRole('button',{name:'Rückgängig',exact:true}).click();
     assert.equal((await badge.innerText()).trim(),String(before));
     await stableDoublesLayout();
   }
   await doublesPage.locator('.participant-roster-row').last().getByRole('button',{name:/entfernen$/}).click();
-  await doublesPage.waitForFunction(()=>JSON.parse(sessionStorage.getItem('online-tournament:creation-draft:v1:new')??'{}').participants?.length===18);
+  await doublesPage.waitForFunction(()=>JSON.parse(sessionStorage.getItem('online-tournament:creation-draft:v1:new')??'{}').draft?.participants?.length===18);
   await doublesPage.reload();
   await badge.waitFor();
   assert.equal((await badge.innerText()).trim(),'18','deletion persists across reload');
