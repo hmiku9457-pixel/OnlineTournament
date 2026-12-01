@@ -14,3 +14,6 @@ Verspätungen und erwartete Endzeiten neu prognostizieren. Konflikte bei Fläche
 
 ## Implementierter Zwischenstand – Veranstaltung und Startzeiten
 Veranstaltungen speichern Namen, Mitglieds-IDs, Speicherart und Flächenzahl in separater browserlokaler IndexedDB (Online-Zuordnungen kontogebunden). Keine Turnierkopie. Zentraler Plan mit Startzeitvorschau und expliziter Übernahme je nicht gestartetem Turnier am vorhandenen Starttag. Automatische Siegerehrungen werden nachgeführt; manuelle Termine und feste Pausen bleiben absolut, Konflikte verhindern die Übernahme. Online-Schreibvorgang verwendet bestehende eigentümergebundene RPCs, Lease, Revisionsvergleich und dauerhaften Outbox-Beleg. Keine gemeinsame Cloud-Veranstaltung, keine atomare Änderung mehrerer Online-Turniere oder gemeinsame Tischreservierung. Online-Ansichten bei Bedarf durch Öffnen des Einzelturnier-Arbeitsbereichs aktualisieren. Veranstaltungszuordnungen sind nicht Teil vorhandener Turnier-JSON-Sicherungen.
+
+## Kompakte Zeitplanung
+Die Tagesübersicht konzentriert sich auf Wettbewerbe, Start- und Endzeiten. Die additive Flächenbedarfsanzeige und ihre Kapazitätswarnungen sind aus der Oberfläche entfernt; bestehende Kapazitätswerte bleiben unverändert gespeichert. Der tatsächliche gemeinsame Tischpool wird erst im Veranstaltungs-Floorplan berücksichtigt.

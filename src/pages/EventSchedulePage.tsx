@@ -7,7 +7,7 @@ import { getAllMockTournaments,rescheduleLocalTournament } from '@/services/mock
 import { listSavedCreationDraftsAtomic } from '@/domain/savedCreationDraftStore';
 import { listOnlineCatalog,loadConfirmedOnlineBackup,onlineWorkspaceUrl,rescheduleOnlineTournament } from '@/services/onlineTournaments';
 import { backupTournamentRecord } from '@/services/localTournamentStorage';
-import { eventPlanFromTournament,eventPlanFromDraft,eventDays,plansOnDay,eventDayBounds,tableDemand,rescheduleEventTournament,type EventPlan,type EventSource } from '@/domain/eventSchedule';
+import { eventPlanFromTournament,eventPlanFromDraft,eventDays,plansOnDay,eventDayBounds,rescheduleEventTournament,type EventPlan,type EventSource } from '@/domain/eventSchedule';
 import { toLocalDateTime } from '@/domain/tournamentSchedule';
 import { disciplineLabel } from '@/domain/sports';
 
@@ -46,7 +46,6 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const [date,setDate]=useState('');
  const [sources,setSources]=useState<Record<EventSource,boolean>>({local:true,online:true,draft:true});
  const [excluded,setExcluded]=useState<Set<string>>(new Set());
- const [capacity,setCapacity]=useState('');
  useEffect(()=>{
   alive.current=true;
   const refresh=()=>{
@@ -75,7 +74,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     if(!alive.current)return;
     results.forEach((r,j)=>r.status==='fulfilled'?plans.push(r.value):failures.push(catalog[i+j].name));
    }
-   if(alive.current){setOnlineRecords(plans);setOnlineLoaded(true);if(failures.length)setOnlineError('Nicht alle Online-Turniere konnten geladen werden: '+failures.join(', ')+'. Der Bedarf ist daher möglicherweise unvollständig.');}
+   if(alive.current){setOnlineRecords(plans);setOnlineLoaded(true);if(failures.length)setOnlineError('Nicht alle Online-Turniere konnten geladen werden: '+failures.join(', ')+'. Die Übersicht ist daher möglicherweise unvollständig.');}
   }catch{if(alive.current)setOnlineError('Online-Turniere konnten nicht geladen werden.');}
   finally{if(alive.current)setBusy(false);}
  }
@@ -147,25 +146,26 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const ticks=Array.from({length:Math.min(26,Math.floor(span/3600000)+1)},(_,i)=>axisStart+i*3600000);
  if(ticks.at(-1)!==axisEnd)ticks.push(axisEnd);
  const percent=(n:number)=>Math.max(0,Math.min(100,(n-axisStart)/span*100));
- const demand=tableDemand(selected,chosen);
- const peak=Math.max(0,...demand.map(d=>d.demand));
- const capacityNumber=event?event.capacity:capacity.trim()!==''&&Number.isInteger(Number(capacity))&&Number(capacity)>0?Number(capacity):null;
  const missing=selected.filter(p=>p.end===null||!p.segments.length);
  const noDate=all.filter(p=>!p.date);
  const colors=new Map(rows.map((p,i)=>[p.key,palette[(event?Math.max(0,event.members.indexOf(p.id)):i)%palette.length]]));
- const mixedSports=new Set(selected.map(p=>p.sport)).size>1;
  const duplicate=selected.some(p=>selected.some(q=>p.key!==q.key&&p.name.trim().toLocaleLowerCase('de-DE')===q.name.trim().toLocaleLowerCase('de-DE')));
  const axisLabel=(n:number)=>n===bounds?.[1]?'24:00':time(n);
  return <div className="tournament-dashboard event-schedule-page">
-  <header className="dashboard-page-hero"><div><p className="dashboard-kicker">VERANSTALTUNGSPLANUNG</p><h1>{event?event.name:'Tagesübersicht'}</h1><p className="muted">Alle ausgewählten Wettbewerbe eines Tages auf einer gemeinsamen Zeitachse.</p></div><Link className="btn" to="/">Zurück zu Turnieren</Link></header>
+  <header className="dashboard-page-hero event-page-heading"><div><h1>{event?event.name:'Tagesübersicht'}</h1><p className="muted">{event?event.members.length+' verknüpfte Turniere · '+sourceLabels[event.source]+' · Veranstaltung in diesem Browser gespeichert':'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div><Link className="btn small" to="/">Zurück zu Turnieren</Link></header>
   <section className="card event-management" aria-label="Veranstaltungen">
-   <div className="event-toolbar"><label className="field">Veranstaltung<select value={event?.id??''} disabled={savingEvent||savingStart} onChange={e=>selectEvent(e.target.value)}><option value="">Alle Turniere – Tagesübersicht</option>{events.map(e=><option key={e.id} value={e.id}>{e.name} ({e.source==='local'?'Lokal':'Online'})</option>)}</select></label>
+   <div className="event-toolbar event-compact-toolbar"><label className="field event-selection-field">Veranstaltung<select value={event?.id??''} disabled={savingEvent||savingStart} onChange={e=>selectEvent(e.target.value)}><option value="">Alle Turniere – Tagesübersicht</option>{events.map(e=><option key={e.id} value={e.id}>{e.name} ({e.source==='local'?'Lokal':'Online'})</option>)}</select></label>
    <button className="btn primary" disabled={savingStart||savingEvent} onClick={openNew}>+ Veranstaltung erstellen</button>
-   {event&&<button className="btn" disabled={savingStart||savingEvent} onClick={()=>{setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}</div>
+   {event&&<button className="btn" disabled={savingStart||savingEvent} onClick={()=>{setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
+   <label className="field event-day-field">Spieltag<select value={chosen} disabled={savingStart||!!edit} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></label>
+   {(!event||event.source==='online'||editor?.source==='online')&&(signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>)}
+   {message&&<span className="event-save-message" role="status">{message}</span>}
+   </div>
+   {!event&&<div className="event-source-filter">{(['local','draft','online'] as const).map(s=><label key={s}><input type="checkbox" checked={sources[s]} onChange={e=>setSources(old=>({...old,[s]:e.target.checked}))}/>{s==='draft'?'Entwürfe':sourceLabels[s]} ({s==='local'?local.length:s==='draft'?drafts.length:online.length})</label>)}</div>}
    {editor&&<div className="event-editor">
     <div className="event-toolbar"><label className="field">Veranstaltungsname<input maxLength={100} disabled={savingEvent} value={editor.name} onChange={e=>setEditor({...editor,name:e.target.value})}/></label>
     <label className="field">Speicherart<select disabled={!!editor.id||savingEvent} value={editor.source} onChange={e=>setEditor({...editor,source:e.target.value as 'local'|'online',members:[]})}><option value="local">Lokale Turniere</option>{signedIn&&<option value="online">Online-Turniere</option>}</select></label>
-    <label className="field">Gemeinsame Spielflächen<input type="number" min="1" max="9999" disabled={savingEvent} value={editor.capacity??''} onChange={e=>setEditor({...editor,capacity:e.target.value===''?null:Number(e.target.value)})}/></label></div>
+    </div>
     <div className="actions"><h3>Bestehende Turniere zuordnen</h3><button className="btn small" disabled={savingEvent||!editorPlans.length} onClick={()=>setEditor({...editor,members:[...new Set([...editor.members,...editorPlans.map(p=>p.id)])]})}>Alle angezeigten auswählen</button><button className="btn small" disabled={savingEvent||!editor.members.length} onClick={()=>setEditor({...editor,members:[]})}>Auswahl aufheben</button></div>
     {editor.source==='online'&&!onlineLoaded&&<p className="muted">Online-Turniere zuerst über den Ladebutton abrufen.</p>}
     <div className="event-member-list">{editorPlans.map(p=><label key={p.key}><input type="checkbox" disabled={savingEvent} checked={editor.members.includes(p.id)} onChange={e=>setEditor({...editor,members:e.target.checked?[...editor.members,p.id]:editor.members.filter(id=>id!==p.id)})}/><span><strong>{p.name}</strong><small>{p.date?dateLabel(p.date):'Termin offen'} · {p.start===null?'–':time(p.start)} · {p.tables} Flächen</small></span></label>)}
@@ -174,15 +174,8 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     <div className="actions"><button className="btn primary" disabled={savingEvent||!editor.name.trim()||!editor.members.length} onClick={()=>void persistEvent()}>{savingEvent?'Speichere …':'Veranstaltung speichern'}</button><button className="btn" disabled={savingEvent} onClick={()=>setEditor(null)}>Abbrechen</button></div>
    </div>}
    {requestedEvent&&!event&&<p role="status">{eventsLoaded?'Diese Veranstaltung ist in diesem Browser oder Konto nicht verfügbar.':'Veranstaltung wird geladen …'}</p>}
-   {eventError&&<p role="alert" className="field-error">{eventError}</p>}{message&&<p role="status">{message}</p>}
-   {event&&<p className="muted">{event.members.length} verknüpfte Turniere · Zuordnung in diesem Browser gespeichert. {event.source==='online'?'Bestätigte Startzeitänderungen werden in der Online-Datenbank gespeichert.':''}</p>}
+   {eventError&&<p role="alert" className="field-error">{eventError}</p>}
    {missingMembers.length>0&&<p role="status">Für {missingMembers.length} verknüpfte Turniere liegen noch keine Daten vor. Online-Stand laden oder Zuordnung prüfen.</p>}
-  </section>
-  <section className="card event-toolbar" aria-label="Tagesübersicht Einstellungen">
-   <label className="field">Spieltag<select value={chosen} disabled={savingStart||!!edit} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></label>
-   <label className="field">Verfügbare Spielflächen<input type="number" min="1" max="9999" value={event?(event.capacity??''):capacity} readOnly={!!event} placeholder="Optional" onChange={e=>setCapacity(e.target.value)}/></label>
-   {!event&&<div className="event-source-filter">{(['local','draft','online'] as const).map(s=><label key={s}><input type="checkbox" checked={sources[s]} onChange={e=>setSources(old=>({...old,[s]:e.target.checked}))}/>{s==='draft'?'Entwürfe':sourceLabels[s]} ({s==='local'?local.length:s==='draft'?drafts.length:online.length})</label>)}</div>}
-   {signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>}
   </section>
   {draftError&&<p role="alert" className="field-error">Gespeicherte Entwürfe konnten nicht geladen werden.</p>}
   {onlineError&&<p role="alert" className="field-error">{onlineError}</p>}
@@ -191,24 +184,22 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    <div><span>Ausgewählte Wettbewerbe</span><strong>{selected.length} von {rows.length}</strong></div>
    <div><span>Erster geplanter Start</span><strong>{start===null?'–':time(start)}</strong></div>
    <div><span>Voraussichtliches Spielende</span><strong>{end===null?'–':axisLabel(end)}</strong></div>
-   <div className={capacityNumber!==null&&peak>capacityNumber?'over-capacity':''}><span>Max. paralleler Flächenbedarf (Plan)</span><strong>{peak||'–'}{capacityNumber!==null?' / '+capacityNumber:''}</strong></div>
   </section>
-  {capacityNumber!==null&&peak>capacityNumber&&<p className="wizard-schedule-errors" role="status">Die geplanten Flächenkontingente überschreiten die verfügbare Kapazität um bis zu {peak-capacityNumber}. Zeitplan oder Tischkontingente prüfen.</p>}
-  {(missing.length>0||duplicate||mixedSports)&&<div className="card"><p className="muted">{missing.length>0&&'Mindestens ein ausgewählter Wettbewerb hat keinen vollständigen Zeitplan. '}{duplicate&&'Gleichnamige Einträge können Entwurf und fertiges Turnier sein. Bitte bei Bedarf abwählen. '}{mixedSports&&'Unterschiedliche Sportarten: Die Flächenzahl ist nur vergleichbar, wenn dieselben Flächen genutzt werden können.'}</p></div>}
+  {(missing.length>0||duplicate)&&<div className="card"><p className="muted">{missing.length>0&&'Mindestens ein ausgewählter Wettbewerb hat keinen vollständigen Zeitplan. '}{duplicate&&'Gleichnamige Einträge können Entwurf und fertiges Turnier sein. Bitte bei Bedarf abwählen. '}</p></div>}
   <section className="card" aria-label="Gemeinsamer Zeitplan">
    <h2>Geplanter Ablauf {chosen&&'· '+dateLabel(chosen)}</h2>
-   <p className="muted">Rechnerische Prognose aus der gespeicherten Phasenplanung. Flächenbedarf = Summe der konfigurierten Kontingente während der Spielphasen; keine tatsächliche Tischbelegung oder Reservierung.</p>
+   <p className="muted">Rechnerische Prognose aus der gespeicherten Phasenplanung.</p>
    {edit&&<div className="event-start-editor"><strong>Startzeit ändern: {edit.original.name} · {dateLabel(edit.original.scheduledStart!.slice(0,10))}</strong><div className="event-toolbar">
     <label className="field">Neue Startzeit<input type="time" step="60" disabled={savingStart} value={edit.time} onChange={e=>setEdit({...edit,time:e.target.value})}/></label>
     <div className="actions">{[-15,-5,5,15].map(delta=><button key={delta} className="btn small" disabled={savingStart||!edit.time} onClick={()=>{const [h,m]=edit.time.split(':').map(Number);const n=Math.max(0,Math.min(1439,h*60+m+delta));setEdit({...edit,time:String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')});}}>{delta>0?'+':''}{delta} Min.</button>)}</div>
     <button className="btn primary" disabled={!preview||savingStart||preview.scheduledStart===edit.original.scheduledStart} onClick={()=>void saveStart()}>{savingStart?'Speichere …':'Startzeit übernehmen'}</button><button className="btn" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>Abbrechen</button></div>
-    {previewError&&<p role="alert" className="field-error">{previewError}</p>}{startError&&<p role="alert" className="field-error">{startError} {edit.key.startsWith('online:')&&<a href={onlineWorkspaceUrl(edit.original.id)}>Einzelturnier zur Klärung öffnen</a>}</p>}{preview&&<p className="muted">Vorschau – noch nicht gespeichert. Endzeiten und Flächenbedarf werden sofort neu berechnet. Die Übernahme gilt für das Originalturnier und damit auch für andere Ansichten.</p>}</div>}
-   <div className="event-legend"><span><i/>Spielphase (Farbe je Wettbewerb)</span><span className="pause"><i/>Pause</span><span className="demand"><i/>Flächenbedarf</span></div>
+    {previewError&&<p role="alert" className="field-error">{previewError}</p>}{startError&&<p role="alert" className="field-error">{startError} {edit.key.startsWith('online:')&&<a href={onlineWorkspaceUrl(edit.original.id)}>Einzelturnier zur Klärung öffnen</a>}</p>}{preview&&<p className="muted">Vorschau – noch nicht gespeichert. Die Endzeiten werden sofort neu berechnet. Die Übernahme gilt für das Originalturnier und damit auch für andere Ansichten.</p>}</div>}
+   <div className="event-legend"><span><i/>Spielphase (Farbe je Wettbewerb)</span><span className="pause"><i/>Pause</span></div>
    {rows.length===0?<p>Keine Turniere für diesen Tag vorhanden.</p>:<div className="event-schedule-scroll"><div className="event-schedule-chart">
     <div/><div className="event-time-axis">{start!==null&&ticks.map(t=><span key={t} style={{left:percent(t)+'%'}}>{axisLabel(t)}</span>)}</div>
     {rows.map(p=><Fragment key={p.key}><div className="event-schedule-name"><label><input type="checkbox" checked={!excluded.has(p.key)} aria-label={p.name+' in Tagesplanung berücksichtigen'} onChange={e=>setExcluded(old=>{const next=new Set(old);if(e.target.checked)next.delete(p.key);else next.add(p.key);return next;})}/><strong><PlanLink plan={p}/></strong></label><small>{sourceLabels[p.source]} · {disciplineLabel(p.discipline)} · {p.participants} Teilnehmer · {p.tables} Flächen</small>{event&&<div className="event-row-start"><strong>{p.start===null?'–':time(p.start)} – {p.end===null?'–':time(p.end)}</strong><button className="btn small" disabled={!!edit||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>beginEdit(p)} aria-label={p.name+' Startzeit ändern'}>Ändern</button></div>}</div>
     <div className="event-track">{start!==null&&ticks.map(t=><i key={t} className="event-grid-line" style={{left:percent(t)+'%'}}/>)}{excluded.has(p.key)?<small className="muted">Nicht berücksichtigt</small>:p.end===null?<small className="muted">Zeitplan offen</small>:p.segments.filter(s=>s.end>axisStart&&s.start<axisEnd).map((s,i)=><div key={i} className={'event-phase-bar'+(s.kind==='break'?' is-break':'')} style={{left:percent(s.start)+'%',width:(percent(s.end)-percent(s.start))+'%',background:colors.get(p.key)}} title={s.label+' · '+time(s.start)+' – '+time(s.end)}>{s.label}</div>)}</div></Fragment>)}
-    <div className="event-schedule-name"><strong>Flächenbedarf</strong><small>Geplante Kontingente</small></div><div className="event-track">{demand.map((d,i)=><div key={i} className={'event-capacity-bar'+(capacityNumber!==null&&d.demand>capacityNumber?' over-capacity':'')} title={time(d.start)+' – '+axisLabel(d.end)+': '+d.demand+' Flächen'} style={{left:percent(d.start)+'%',width:(percent(d.end)-percent(d.start))+'%'}}>{d.demand}</div>)}</div>
+
    </div></div>}
   </section>
   <section className="card event-schedule-details"><h2>Wettbewerbe im Detail</h2>{selected.map(p=><details key={p.key}><summary>{p.name} · {p.start===null?'–':time(p.start)} – {p.end===null?'offen':toLocalDateTime(new Date(p.end)).replace('T',' ')} · {p.tables} Flächen</summary><ul>{p.segments.map((s,i)=><li key={i}>{toLocalDateTime(new Date(s.start)).replace('T',' ')} – {toLocalDateTime(new Date(s.end)).replace('T',' ')}: {s.label}</li>)}{p.ceremony&&<li>Siegerehrung: {p.ceremony.replace('T',' ')}</li>}</ul>{p.warnings.map((w,i)=><p key={i} className="muted">{w}</p>)}<PlanLink plan={p}/></details>)}

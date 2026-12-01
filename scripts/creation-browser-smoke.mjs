@@ -1802,8 +1802,9 @@ try {
   const chart=eventPage.getByRole('region',{name:'Gemeinsamer Zeitplan'});
   await chart.getByText('Ortsturnier Wettbewerb 6',{exact:true}).waitFor();
   assert.equal(await chart.locator('.event-phase-bar').count(),6);
-  await eventPage.getByLabel('Verfügbare Spielflächen').fill('10');
-  await eventPage.getByText(/überschreiten die verfügbare Kapazität um bis zu 2/).waitFor();
+  assert.equal(await eventPage.getByLabel('Verfügbare Spielflächen').count(),0);
+  assert.equal(await chart.locator('.event-capacity-bar').count(),0);
+  assert.equal(await eventPage.getByText('Flächenbedarf',{exact:true}).count(),0);
   await chart.getByRole('checkbox',{name:'Ortsturnier Wettbewerb 6 in Tagesplanung berücksichtigen'}).uncheck();
   assert.equal(await chart.locator('.event-phase-bar').count(),5);
   assert.equal(await eventPage.getByText(/überschreiten die verfügbare Kapazität/).count(),0);
@@ -1814,7 +1815,6 @@ try {
   await eventPage.setViewportSize({width:1440,height:960});
   await eventPage.getByRole('button',{name:'+ Veranstaltung erstellen',exact:true}).click();
   await eventPage.getByLabel('Veranstaltungsname').fill('Ortsturnier 2030');
-  await eventPage.getByLabel('Gemeinsame Spielflächen').fill('10');
   const members=eventPage.locator('.event-member-list input[type=checkbox]');
   assert.equal(await members.count(),6);
   for(const member of await members.all())await member.check();
@@ -1823,6 +1823,10 @@ try {
   await eventPage.reload();
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
   assert.equal(await chart.locator('.event-phase-bar').count(),6);
+  const eventToolbar=eventPage.getByRole('region',{name:'Veranstaltungen'});
+  assert.equal(await eventToolbar.getByLabel('Spieltag').count(),1);
+  assert.equal(await eventPage.getByRole('link',{name:'Für Online-Turniere anmelden',exact:true}).count(),0);
+  assert.ok((await eventToolbar.boundingBox()).height<=95,'selected local event controls should be compact');
   await eventPage.getByRole('button',{name:'Ortsturnier Wettbewerb 6 Startzeit ändern',exact:true}).click();
   await eventPage.getByLabel('Neue Startzeit').fill('12:00');
   await eventPage.getByText(/Vorschau – noch nicht gespeichert/).waitFor();
