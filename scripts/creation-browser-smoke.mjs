@@ -2137,6 +2137,13 @@ try {
   await firstCompetition.getByRole('button',{name:'Turnier starten',exact:true}).click();
   const startCompetition=eventPage.getByRole('dialog',{name:'Turnier starten',exact:true});
   await startCompetition.getByRole('button',{name:'Verbindlich starten',exact:true}).click();
+  await firstCompetition.getByRole('link',{name:'Einzelturnier',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
+  const waitingCard=eventPage.locator('.match-queue-row').filter({has:eventPage.getByRole('button',{name:'Automatisch zuweisen',exact:true})}).first();
+  await waitingCard.getByRole('button',{name:'Automatisch zuweisen',exact:true}).click();
+  await eventPage.locator('.overview-table-card.busy').first().waitFor();
+  await eventPage.getByRole('button',{name:'← Zurück',exact:true}).click();
+  await central.locator('.event-live-table.occupied').first().waitFor();
   await central.getByRole('button',{name:'Automatisch zuweisen',exact:true}).click();
   await central.locator('.event-live-table.occupied').first().waitFor();
   assert.ok(await central.locator('.event-live-table.occupied').count()<=2);
@@ -2144,7 +2151,7 @@ try {
   const centralTag=eventPage.getByRole('button',{name:'Zentrale Leitung ⓘ',exact:true});
   await centralTag.waitFor();
   await centralTag.click();
-  await eventPage.getByText('Die Tischnummern hier sind interne Slots.',{exact:false}).waitFor();
+  await eventPage.getByText('Die Tischzuweisung verwendet den gemeinsamen Hallenplan.',{exact:false}).waitFor();
   await eventPage.getByRole('button',{name:'← Zurück',exact:true}).click();
   await central.getByRole('button',{name:'Leitung beenden',exact:true}).waitFor();
   assert.equal(await eventPage.getByRole('group',{name:'Veranstaltungsansicht'}).getByRole('button',{name:'Turnierleitung',exact:true}).getAttribute('aria-pressed'),'true');

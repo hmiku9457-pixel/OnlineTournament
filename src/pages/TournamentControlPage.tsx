@@ -40,7 +40,7 @@ import { resultForMatchParticipant } from '@/services/matchPresentation';
 import type { TournamentStage, TournamentStatus } from '@/domain/types';
 import { buildMockBracket, buildMockGroups, buildSwissStandings, getPreviousStageFinishLabels, getSwissUnplayedWinWinners } from '@/services/mockCompetitionViews';
 import { getActiveSwissRecordLookup } from '@/services/activeSwissRecords';
-import { assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, formatPlayerRest, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getPendingGroupCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
+import { getEventRuntimeSnapshot, assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, formatPlayerRest, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getPendingGroupCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
 import { canWithdrawMockParticipant, withdrawMockParticipant, canRestoreMockParticipant, restoreMockParticipant, isMockThirdPlaceMatch, skipMockThirdPlaceMatch } from '@/services/mockRuntime';
 import { getStageWithdrawalLabel, getWithdrawalLabel, isParticipantWithdrawn } from '@/services/mockWithdrawals';
 import { getMockConfirmedFinalStandings, getMockParticipantProgress } from '@/services/mockParticipantProgress';
@@ -686,7 +686,11 @@ export function TournamentControlPage() {
 
   const matches = useMemo(() => getMockRuntimeMatches(clockSource.tournament), [clockSource]);
   const queueAssignableTables = useMemo(() => getMockQueueAssignableTables(phaseClockSource.tournament), [phaseClockSource]);
-  const blockedTables = useMemo(() => new Set(getBlockedMockTables(runtimeSource.tournament)), [runtimeSource]);
+  const sharedSnapshot=useMemo(()=>centralEvent?getEventRuntimeSnapshot(centralEvent):null,[centralEvent,phaseClockSource]);
+  const hallLayout=centralEvent?.venue.layout??tournament.venueLayout;
+  const displayedTableCount=centralEvent?.venue.tableCount??tournament.tables;
+  const otherOccupancy=new Map(sharedSnapshot?.active.filter(e=>e.tournament.id!==tournament.id&&e.match.physicalTable!==undefined).map(e=>['Tisch '+e.match.physicalTable,e.tournament.name])??[]);
+  const blockedTables = new Set(centralEvent?centralEvent.venue.tables.filter(t=>t.blocked||(t.reservedFor!==null&&t.reservedFor!==tournament.id)||otherOccupancy.has('Tisch '+t.number)||!!sharedSnapshot?.issues.length).map(t=>'Tisch '+t.number):getBlockedMockTables(runtimeSource.tournament));
   const restTimeLabel = useMemo(
     () => formatRemainingTournamentDuration(estimateRemainingTournamentMinutes(phaseRuntimeSource.tournament), getVenueTerminology(phaseRuntimeSource.tournament.sport).plural),
     [phaseRuntimeSource],
@@ -751,9 +755,9 @@ export function TournamentControlPage() {
   const selectedParticipantMatches = participantPanel?.mode === 'games'
     ? allTournamentMatches.filter((match) => match.sideA === participantPanel.name || match.sideB === participantPanel.name)
     : [];
-  const matchesByTable = new Map(tableMatches.map((match) => [match.table, match]));
-  const capacity = summarizeVenueCapacity(tournament.tables, matchesByTable.keys(), blockedTables);
-  const freeTables = Array.from({ length: tournament.tables }, (_, index) => `Tisch ${index + 1}`).filter((table) => !matchesByTable.has(table) && !blockedTables.has(table));
+  const matchesByTable = new Map(tableMatches.filter(m=>!centralEvent||m.physicalTable!==undefined).map(match=>[centralEvent?'Tisch '+match.physicalTable:match.table,match]));
+  const capacity = summarizeVenueCapacity(displayedTableCount,matchesByTable.keys(),blockedTables);
+  const freeTables = Array.from({length:displayedTableCount},(_,index)=>'Tisch '+(index+1)).filter(table=>!matchesByTable.has(table)&&!blockedTables.has(table));
   const activeStage = useMemo(() => getActiveStage(phaseSource.tournament), [phaseSource]);
   const pendingApproval = useMemo(() => getPendingMockApproval(phaseRuntimeSource.tournament), [phaseRuntimeSource]);
   const pendingGroupCutoff = useMemo(() => getPendingGroupCutoff(phaseRuntimeSource.tournament), [phaseRuntimeSource]);
@@ -1088,6 +1092,7 @@ export function TournamentControlPage() {
   }
 
   function toggleTableLock(table: string) {
+    if(centralEvent)return;
     const willBlock = !blockedTables.has(table);
     if (!setMockTableBlocked(tournament, table, willBlock)) return;
     setAssignmentMessage(willBlock ? `${table} wurde gesperrt. Bereits laufende Spiele bleiben aktiv.` : `${table} wurde wieder freigegeben.`);
@@ -1156,10 +1161,10 @@ export function TournamentControlPage() {
 
   // Gemeinsame Tischbedienung für Karte und Hallen-Modal.
   const tableCards = (
-            <div className={tableView === 'hall' && tournament.venueLayout ? 'overview-table-grid hall-table-detail' : 'overview-table-grid'}>
-              {Array.from({ length: tournament.tables }, (_, index) => {
+            <div className={tableView === 'hall' && hallLayout ? 'overview-table-grid hall-table-detail' : 'overview-table-grid'}>
+              {Array.from({ length: displayedTableCount }, (_, index) => {
                 const tableName = `Tisch ${index + 1}`;
-                if (tableView === 'hall' && tournament.venueLayout && tableName !== selectedHallTable) return null;
+                if (tableView === 'hall' && hallLayout && tableName !== selectedHallTable) return null;
                 const match = matchesByTable.get(tableName);
                 const isLive = match?.status === 'LIVE' || match?.status === 'CONFIRMATION' || match?.status === 'READY';
                 const isBlocked = blockedTables.has(tableName);
@@ -1180,13 +1185,13 @@ export function TournamentControlPage() {
                       <div className="table-head-controls">
                         <span className={isLive ? 'badge live' : isBlocked ? 'badge blocked-badge' : 'badge'}>{isLive ? 'läuft' : isBlocked ? 'gesperrt' : 'frei'}</span>
                         {isLive && isBlocked && <span className="badge blocked-badge">gesperrt</span>}
-                        <button
+                        {!centralEvent&&<button
                           className="btn small table-lock-button"
                           type="button"
                           aria-label={`${venueName(tableName)} ${isBlocked ? 'freigeben' : 'sperren'}`}
                           aria-pressed={isBlocked}
                           onClick={() => toggleTableLock(tableName)}
-                        >{isBlocked ? 'Freigeben' : 'Sperren'}</button>
+                        >{isBlocked ? 'Freigeben' : 'Sperren'}</button>}
                       </div>
                     </div>
                     {match ? (
@@ -1201,7 +1206,7 @@ export function TournamentControlPage() {
                           onCompleted={() => {
                             // Only close the hall's table modal after the match has actually finished.
                             // Saving a live set or interim score must leave the entry open.
-                            if (tableView === 'hall' && tournament.venueLayout) {
+                            if (tableView === 'hall' && hallLayout) {
                               setSelectedHallTable(null);
                               setMovingMatchId(null);
                             }
@@ -1231,9 +1236,9 @@ export function TournamentControlPage() {
                       </>
                     ) : (
                       <div className="free-table-message">
-                        <strong>{isBlocked ? 'Für dieses Turnier gesperrt' : 'Frei für die nächste Partie'}</strong>
+                        <strong>{otherOccupancy.has(tableName)?'Belegt: '+otherOccupancy.get(tableName):isBlocked ? 'Für dieses Turnier nicht verfügbar' : 'Frei für die nächste Partie'}</strong>
                         <span>{isBlocked ? 'Keine automatische oder manuelle Zuweisung möglich.' : tableView === 'hall' ? 'Wartende Partie direkt zuweisen oder auf die Spielfläche im Plan ziehen.' : 'Spiel hierher ziehen oder über „Zuweisen“ auswählen.'}</span>
-                        {tableView === 'hall' && tournament.venueLayout && !isBlocked && tournament.status === 'RUNNING' && (
+                        {tableView === 'hall' && hallLayout && !isBlocked && tournament.status === 'RUNNING' && (
                           <div className="hall-table-modal-assign">
                             <label htmlFor={`hall-assign-${index}`}>Wartendes Spiel</label>
                             <div className="hall-table-modal-assign-controls">
@@ -1267,7 +1272,7 @@ export function TournamentControlPage() {
             <div className="tournament-page-status-row">
               <h1>{tournament.name}</h1>
               <span className={`badge control-tournament-status status-${tournament.status.toLowerCase()}`}>Status: {statusLabel(tournament.status)}</span>
-              {eventReturn&&<span className="central-event-tag-wrap"><button type="button" className="central-event-tag" aria-expanded={eventHelpOpen} aria-describedby="central-event-help" onClick={()=>setEventHelpOpen(v=>!v)} onKeyDown={e=>{if(e.key==='Escape')setEventHelpOpen(false);}}>Zentrale Leitung ⓘ</button><span id="central-event-help" className={'central-event-tooltip'+(eventHelpOpen?' is-open':'')}>Die Tischnummern hier sind interne Slots. Physische Tischzuweisungen erfolgen in der <Link to={eventReturn}>zentralen Veranstaltungsleitung</Link>.</span></span>}
+              {eventReturn&&<span className="central-event-tag-wrap"><button type="button" className="central-event-tag" aria-expanded={eventHelpOpen} aria-describedby="central-event-help" onClick={()=>setEventHelpOpen(v=>!v)} onKeyDown={e=>{if(e.key==='Escape')setEventHelpOpen(false);}}>Zentrale Leitung ⓘ</button><span id="central-event-help" className={'central-event-tooltip'+(eventHelpOpen?' is-open':'')}>Die Tischzuweisung verwendet den gemeinsamen Hallenplan. Tischkontingente, Reservierungen und Teilnehmerkonflikte werden automatisch geprüft. Tischsperren verwaltest du in der <Link to={eventReturn}>zentralen Veranstaltungsleitung</Link>.</span></span>}
             </div>
             <p className="muted">{disciplineLabel(tournament.discipline)} · {participants.length} Teilnehmer · {tournament.tables} {venue.plural} · {tournament.stages.length} Phasen</p>
 
@@ -1404,7 +1409,7 @@ export function TournamentControlPage() {
           participants={participants.length}
           activeMatches={tableMatches.length}
           waitingMatches={nextMatches.length}
-          blockedTables={blockedTables.size}
+          blockedTables={centralEvent?getBlockedMockTables(tournament).length:blockedTables.size}
           restTimeLabel={restTimeLabel}
           progress={tournamentProgress}
           activeStage={activeStage}
@@ -1456,10 +1461,10 @@ export function TournamentControlPage() {
             <div className="control-section-head control-table-section-head">
               <div>
                 <div className="control-help-title"><h2>{venue.plural}</h2><ControlHelpButton topic="tables" onOpen={setHelpTopic} /></div>
-                <p className="muted">{tableView === 'hall' && tournament.venueLayout ? 'Spielübersicht nach den tatsächlichen Positionen im Plan.' : `Alle Spielorte auf einen Blick – auch freie ${venue.plural} bleiben sichtbar.`}</p>
+                <p className="muted">{tableView === 'hall' && hallLayout ? 'Spielübersicht nach den tatsächlichen Positionen im Plan.' : `Alle Spielorte auf einen Blick – auch freie ${venue.plural} bleiben sichtbar.`}</p>
               </div>
               <div className="control-table-head-actions">
-                {tournament.venueLayout && (
+                {hallLayout && (
                   <div className="table-view-switch" role="group" aria-label="Darstellung der Spielflächen">
                     <button type="button" className={tableView === 'cards' ? 'active' : ''} aria-pressed={tableView === 'cards'} onClick={() => { setTableView('cards'); setSelectedHallTable(null); setMovingMatchId(null); }}>Kartenansicht</button>
                     <button type="button" className={tableView === 'hall' ? 'active' : ''} aria-pressed={tableView === 'hall'} onClick={() => { setTableView('hall'); setSelectedHallTable(null); setMovingMatchId(null); }}>Planansicht</button>
@@ -1479,9 +1484,9 @@ export function TournamentControlPage() {
             {tournament.status === 'PAUSED' && <div className="assignment-message" role="status">Turnier pausiert: Neue Zuweisungen sind gesperrt. Laufende Spiele dürfen beendet werden.</div>}
             {assignmentMessage && <div className="assignment-message" role="status">{assignmentMessage}</div>}
             <div className="control-table-legend"><TableStateLegend sport={tournament.sport} /></div>
-            {tableView === 'hall' && tournament.venueLayout && (
+            {tableView === 'hall' && hallLayout && (
               <TournamentHallView
-                layout={tournament.venueLayout}
+                layout={hallLayout}
                 sport={tournament.sport}
                 matchesByTable={matchesByTable}
                 blockedTables={blockedTables}
@@ -1491,7 +1496,7 @@ export function TournamentControlPage() {
                 onAssignToTable={assignToTable}
               />
             )}
-            {tableView === 'hall' && tournament.venueLayout ? (
+            {tableView === 'hall' && hallLayout ? (
               selectedHallTable && (
                 <div className="prototype-modal-backdrop hall-table-modal-backdrop" role="presentation" onMouseDown={() => { setSelectedHallTable(null); setMovingMatchId(null); }}>
                   <section
@@ -1587,7 +1592,7 @@ export function TournamentControlPage() {
                       {isBusy && <span className="queue-conflict-hint">Zuweisung möglich, sobald {busyPlayers.length === 1 ? 'dieser Teilnehmer wieder frei ist.' : 'beide Teilnehmer wieder frei sind.'}</span>}
                       {!isBusy && !canAssign && tournament.status === 'RUNNING' && freeTables.length === 0 && <span className="queue-conflict-hint">Aktuell kein freier, ungesperrter {venue.singular} verfügbar.</span>}
                       {!canAssign && tournament.status === 'PAUSED' && <span className="queue-conflict-hint">Neue Zuweisungen während der Turnierpause gesperrt.</span>}
-                      {otherBlockReason && !centralEvent && <span className="queue-conflict-hint">Derzeit nicht zuweisbar: {venueMessage(otherBlockReason)}</span>}
+                      {otherBlockReason && <span className="queue-conflict-hint">Derzeit nicht zuweisbar: {venueMessage(otherBlockReason)}</span>}
                       {assigningMatchId === match.id && canAssign && (
                         <div className="table-assignment-picker">
                           {eligibleTables.map((table) => (
@@ -1617,7 +1622,7 @@ export function TournamentControlPage() {
               <div className="card control-status-card">
                 <div className="control-help-title"><h3>Turnierstatus</h3><ControlHelpButton topic="queue" onOpen={setHelpTopic} /></div>
                 <div className="control-metrics-grid">
-                  <div><span className="muted">{venue.singular}belegung</span><strong>{capacity.occupied}/{tournament.tables} · {capacity.blocked} gesperrt</strong></div>
+                  <div><span className="muted">{venue.singular}belegung</span><strong>{capacity.occupied}/{displayedTableCount} · {capacity.blocked} {centralEvent?'nicht verfügbar':'gesperrt'}</strong></div>
                   <div><span className="muted">Freie {venue.plural}</span><strong>{capacity.free}</strong></div>
                   <div><span className="muted">Aktuelle Auslastung</span><strong title="Anteil belegter an nicht gesperrten Spielflächen, keine historische Auslastung">{capacity.utilization===null?'–':capacity.utilization+' %'}</strong></div>
                   {capacity.overlap>0&&<div><span className="muted">Belegt und gesperrt</span><strong>{capacity.overlap}</strong></div>}
@@ -1638,10 +1643,10 @@ export function TournamentControlPage() {
                 </div>
                 <small className="muted" title="Der Balken gewichtet die Phasen gleich. Neu entstehende Begegnungen können den Zwischenstand innerhalb der aktiven Phase verändern.">Näherung nach Phasen, keine feste Gesamtspielzahl.</small>
               </div>
-              {tournament.venueLayout && tableView === 'cards' && (
+              {hallLayout && tableView === 'cards' && (
                 <div className="card control-hall-layout">
                   <h3>Spielflächenplan</h3>
-                  <VenueLayoutMini layout={tournament.venueLayout} sport={tournament.sport} />
+                  <VenueLayoutMini layout={hallLayout} sport={tournament.sport} />
                 </div>
               )}
             </aside>

@@ -811,7 +811,14 @@ function getAssignmentBlockReasonForSnapshot(
 }
 
 export function getMockAssignmentBlockReason(tournament: DemoTournament, matchId: string, table: string) {
-  if(eventControlForTournament(tournament.id))return 'Tischzuweisung erfolgt über die zentrale Veranstaltungsleitung.';
+  const event=eventControlForTournament(tournament.id);
+  if(event){
+    const snapshot=getEventRuntimeSnapshot(event);
+    const entry=snapshot.waiting.find(e=>e.tournament.id===tournament.id&&e.match.id===matchId);
+    if(!entry)return 'Dieses Spiel ist nicht mehr in der Warteschlange.';
+    if(!/^Tisch [1-9]\d*$/.test(table))return 'Ungültiger Tisch.';
+    return eventAssignmentReason(event,snapshot,entry,Number(table.slice(6)));
+  }
   // Immer den aktuellen gespeicherten Zustand verwenden, auch bei alten React-Snapshots.
   const currentTournament = getAllMockTournaments().find((item) => item.id === tournament.id) ?? tournament;
   const matches = getMockRuntimeMatches(currentTournament);
@@ -823,7 +830,13 @@ export function getMockQueueAssignableTables(tournament: DemoTournament, eventRe
   const currentTournament = getAllMockTournaments().find((item) => item.id === tournament.id) ?? tournament;
   const matches = getMockRuntimeMatches(currentTournament);
   const waiting = matches.filter(match=>match.status==='WAITING');
-  if(currentTournament.status!=='RUNNING'||(!eventReadOnly&&eventControlForTournament(tournament.id)))return new Map(waiting.map(match=>[match.id,[]]));
+  if(currentTournament.status!=='RUNNING')return new Map(waiting.map(match=>[match.id,[]]));
+  const event=eventReadOnly?undefined:eventControlForTournament(tournament.id);
+  if(event){
+    const snapshot=getEventRuntimeSnapshot(event);
+    return new Map(snapshot.waiting.filter(e=>e.tournament.id===tournament.id).map(entry=>[entry.match.id,
+      eligibleEventTables(event.venue,tournament.id).filter(n=>!eventAssignmentReason(event,snapshot,entry,n)).map(n=>'Tisch '+n)]));
+  }
   const blockedTables = new Set(getBlockedMockTables(currentTournament));
   const occupiedTables=new Set<string>();
   const occupiedParticipants=new Set<string>();
@@ -844,6 +857,8 @@ export function getMockQueueAssignableTables(tournament: DemoTournament, eventRe
 /** Zuweisung = Spielstart. Restzeit ist der Wert genau zum Startzeitpunkt. */
 export function assignMockMatchToTable(tournament: DemoTournament, matchId: string, table: string) {
   if (getMockAssignmentBlockReason(tournament, matchId, table)) return false;
+  const event=eventControlForTournament(tournament.id);
+  if(event)return assignMockEventMatch(event.eventId,matchId,Number(table.slice(6)))===null;
   return assignValidatedMockMatch(tournament,matchId,table);
 }
 function assignValidatedMockMatch(tournament:DemoTournament,matchId:string,table:string,event?:{eventId:string;physicalTable:number}){
@@ -872,7 +887,15 @@ export function unassignMockMatch(tournament: DemoTournament, matchId: string) {
 
 /** Verlegt eine bereits gestartete Partie ohne Verlust von Sätzen oder Startzeit. */
 export function moveMockMatchToTable(tournament: DemoTournament, matchId: string, table: string) {
-  if(eventControlForTournament(tournament.id))return false;
+  const event=eventControlForTournament(tournament.id);
+  if(event){
+    const snapshot=getEventRuntimeSnapshot(event),entry=snapshot.active.find(e=>e.tournament.id===tournament.id&&e.match.id===matchId);
+    const target=Number(table.slice(6));
+    if(!entry||snapshot.issues.length||!/^Tisch [1-9]\d*$/.test(table)||!eligibleEventTables(event.venue,tournament.id).includes(target)||snapshot.active.some(e=>e.match.physicalTable===target))return false;
+    updateRuntime(matchId,{physicalTable:target});
+    recordMockAudit({tournamentId:tournament.id,matchId,actor:'Turnierleitung (lokal)',action:'MATCH_MOVED',description:entry.match.sideA+' – '+entry.match.sideB+' an Hallentisch '+target+' verlegt',before:'Hallentisch '+entry.match.physicalTable,after:'Hallentisch '+target});
+    return true;
+  }
   const match = getMockRuntimeMatches(tournament).find((item) => item.id === matchId);
   if (!match || !isActiveTableMatch(match) || match.table === table) return false;
   if (!/^Tisch [1-9]\d*$/.test(table) || Number(table.slice(6)) > tournament.tables) return false;
