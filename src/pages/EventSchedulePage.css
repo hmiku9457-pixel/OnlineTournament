@@ -26,13 +26,13 @@
 .event-start-collapse-head h3{margin:0 0 2px;font-size:.95rem}
 .event-start-collapse-head span{font-size:.77rem;color:#64748b;overflow-wrap:anywhere}
 .event-start-close{line-height:1;font-size:1.15rem}
-.event-start-collapse-body{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.event-start-collapse-body{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
 .event-start-collapse-body .event-action-fields{flex:1.25 1 330px;min-width:0;max-width:100%;position:relative}
 .event-start-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .event-start-collapse .event-start-controls{grid-template-columns:minmax(84px,112px) minmax(0,1fr);gap:6px}
 .event-start-collapse .clock-picker-trigger,.event-start-collapse .event-start-adjust>.btn{height:36px;min-height:36px;padding:4px 8px;box-sizing:border-box}
 .event-start-collapse .event-start-adjust>.btn{padding-inline:3px}
-.event-start-collapse .event-start-comparison{flex:1 1 220px;min-width:0;gap:3px 8px;padding:5px 9px}
+.event-start-collapse .event-start-comparison{flex:1 1 220px;min-width:0;min-height:64px;box-sizing:border-box;gap:3px 8px;padding:8px 9px;align-content:center}
 .event-start-collapse .event-start-actions{display:flex;flex:0 0 auto;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin:0 0 0 auto;max-width:100%}
 .event-start-collapse .event-start-actions>.btn{height:36px;min-height:36px;box-sizing:border-box;font-size:.78rem;padding:6px 9px;white-space:nowrap}
 .event-start-collapse .btn.event-start-cancel{background:#b42318;border-color:#b42318;color:#fff}

@@ -1853,6 +1853,9 @@ try {
   assert.equal(await cancelStart.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(180, 35, 24)');
   const controlBoxes=await startEditor.locator('.event-start-controls button.clock-picker-trigger, .event-start-adjust button, .event-start-actions button').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {center:(r.top+r.bottom)/2,height:r.height};}));
   assert.ok(controlBoxes.every(r=>Math.abs(r.center-controlBoxes[0].center)<=1.5&&Math.abs(r.height-controlBoxes[0].height)<=1.5),'desktop start controls and actions share one line and height');
+  const comparisonBounds=await startEditor.locator('.event-start-comparison').boundingBox();
+  assert.ok(comparisonBounds.height>controlBoxes[0].height,'comparison block extends above controls');
+  assert.ok(Math.abs(comparisonBounds.y+comparisonBounds.height-(controlBoxes[0].center+controlBoxes[0].height/2))<=1.5,'comparison and controls share the same bottom edge');
   await startEditor.getByRole('button',{name:'+15 Min.',exact:true}).click();
   assert.equal(await saveStartButton.isEnabled(),true);
   assert.equal(await saveStartButton.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 128, 61)');
