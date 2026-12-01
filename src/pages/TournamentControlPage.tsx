@@ -4,7 +4,7 @@ import { eventControlForTournament } from '@/services/eventControlState';
 import { planControlAssignments } from '@/domain/controlAssignment';
 import { prestartRecoveryStorageKey } from '@/services/localTournamentStorage';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { Link, useBlocker, useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { PrestartDrawEditor } from '@/components/PrestartDrawEditor';
 import { DrawActionButton } from '@/components/DrawActionButton';
 import { StageCard } from '@/components/StageCard';
@@ -578,13 +578,11 @@ function ParticipantEditFields({ name, code, isTeam, isDouble, usedCodes, onSave
 export function TournamentControlPage() {
   const { tournamentId } = useParams();
   const navigate = useNavigate();
-  const location=useLocation();
   const [deleteOpen,setDeleteOpen]=useState(false),[eventHelpOpen,setEventHelpOpen]=useState(false);
   const initialTournament = useMemo(() => getMockTournament(tournamentId), [tournamentId]);
   const [tournament, setTournament] = useState(initialTournament);
   const centralEvent=eventControlForTournament(tournament.id);
   const eventReturn=centralEvent?'/events/schedule?event='+encodeURIComponent(centralEvent.eventId)+'&view=control':null;
-  const returnToEvent=location.state?.eventReturn===eventReturn?eventReturn:null;
   const venue = getVenueTerminology(tournament.sport);
   const venueName = (name: string) => displayVenueName(tournament.sport, name);
   const venueMessage = (message: string) => displayVenueMessage(tournament.sport, message);
@@ -1307,7 +1305,7 @@ export function TournamentControlPage() {
             )}
             </div>
             <div className="control-utility-bar">
-              <button className="btn small control-back-button" type="button" onClick={() => returnToEvent?navigate(returnToEvent):navigate(-1)}>← Zurück</button>
+              {eventReturn?<Link className="btn small control-back-button" to={eventReturn}>← Zurück zur Veranstaltungsturnierleitung</Link>:<button className="btn small control-back-button" type="button" onClick={()=>navigate(-1)}>← Zurück</button>}
               <div className="control-utility-links">
                 {!new URLSearchParams(window.location.search).has('online') && <>
                   <Link className="btn small" to={`/player/${tournament.id}`}>Spieleransicht</Link>
