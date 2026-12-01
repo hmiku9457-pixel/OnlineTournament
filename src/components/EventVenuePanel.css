@@ -1,0 +1,40 @@
+/* Compact shared event hall; scope overrides to the event view. */
+.event-schedule-page .event-venue-panel{gap:7px;padding:10px}
+.event-venue-panel .event-venue-head h2{line-height:1.2}
+.event-venue-panel .event-venue-head p,.event-venue-panel>.muted{line-height:1.3}
+.event-venue-panel .event-venue-setup{gap:7px}
+.event-schedule-page .event-venue-panel .event-venue-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:8px}
+.event-venue-panel .event-venue-controls .field{min-width:0;margin:0;gap:4px;font-size:.8rem}
+.event-venue-panel .event-venue-controls>.btn,.event-venue-panel .event-venue-controls .field select,.event-venue-stepper{width:100%;height:34px;min-height:34px;box-sizing:border-box}
+.event-venue-panel .event-venue-controls>.btn{padding:4px 8px;white-space:normal;line-height:1.1}
+.event-venue-panel .event-venue-controls .field select{padding:4px 8px}
+.event-venue-stepper{display:grid;grid-template-columns:34px minmax(0,1fr) 34px;gap:0}
+.event-venue-stepper>.btn,.event-venue-stepper>input{height:34px;min-height:34px;box-sizing:border-box;margin:0}
+.event-venue-stepper>.btn{padding:0;font-size:1.1rem;border-radius:7px 0 0 7px}
+.event-venue-stepper>.btn:last-child{border-radius:0 7px 7px 0}
+.event-venue-stepper>input{width:100%;min-width:0;text-align:center;padding:3px;border-radius:0;border-left:0;border-right:0;appearance:textfield;-moz-appearance:textfield;font-variant-numeric:tabular-nums}
+.event-venue-stepper>input::-webkit-inner-spin-button,.event-venue-stepper>input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.event-venue-panel .event-schedule-kpis{gap:6px}
+.event-venue-panel .event-schedule-kpis>div{padding:4px 8px;gap:1px}
+.event-venue-panel .event-venue-scroll{padding:7px}
+.event-venue-panel .event-venue-grid,.event-venue-panel .event-venue-grid-row{gap:6px}
+.event-venue-panel .event-physical-table{min-height:56px;padding:4px;gap:2px;cursor:pointer}
+.event-venue-panel .event-physical-table:hover:not(:disabled),.event-venue-panel .event-physical-table:focus-visible{outline:2px solid #315b88;outline-offset:1px}
+.event-venue-table-icon{font-size:.7rem;opacity:.8;margin-left:3px}
+.event-venue-panel>.actions{margin:0;gap:8px}
+.event-venue-dialog{width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 32px);overflow:auto;border:1px solid #dce5f1;border-radius:14px;padding:16px;box-sizing:border-box;color:#101828;background:white;box-shadow:0 24px 60px rgb(16 24 40 / 24%)}
+.event-venue-dialog.wide{width:min(650px,calc(100% - 24px))}
+.event-venue-dialog::backdrop{background:rgb(16 24 40 / 48%)}
+.event-venue-dialog[open]{display:grid;gap:12px}
+.event-venue-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.event-venue-dialog h2{font-size:1.1rem;margin:0}
+.event-venue-dialog p{margin:0}
+.event-venue-dialog-close{font-size:1.15rem;line-height:1;padding:5px 9px}
+.event-venue-dialog-fields{display:grid;gap:10px}
+.event-venue-dialog-fields .field{margin:0}
+.event-venue-check{display:flex;align-items:center;gap:7px;font-size:.85rem}
+.event-venue-dialog .actions{display:flex;gap:8px;justify-content:flex-end;margin:0}
+.event-venue-dialog .event-venue-rules{padding:5px 10px}
+.event-venue-dialog .event-venue-rule{grid-template-columns:minmax(0,1fr) 74px;padding:7px 0}
+@media(max-width:850px){.event-schedule-page .event-venue-panel .event-venue-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.event-schedule-page .event-venue-panel .event-venue-controls{grid-template-columns:minmax(0,1fr)}}
