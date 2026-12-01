@@ -711,6 +711,11 @@ try {
   await a.getByRole('button',{name:'Online-Turniere laden',exact:true}).click();
   await a.getByRole('button',{name:'Online-Stand aktualisieren',exact:true}).waitFor();
   await a.getByRole('region',{name:'Gemeinsamer Zeitplan'}).getByRole('button',{name:'Online Veranstaltungsplanung Startzeit ändern',exact:true}).waitFor();
+  await a.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
+  const index=a.getByRole('region',{name:'Gespeicherte Veranstaltungen',exact:true});
+  await index.getByRole('link',{name:'Online Veranstaltung öffnen',exact:true}).waitFor();
+  await index.getByRole('link',{name:'Online Veranstaltung öffnen',exact:true}).click();
+  await a.getByRole('heading',{name:'Online Veranstaltung',exact:true}).waitFor();
   await first.close(); await second.close();
   process.stdout.write('Online browser smoke passed: login, cloud creation, start, lost response, retry, second browser and stale revision.\n');
 } finally { await browser.close(); }

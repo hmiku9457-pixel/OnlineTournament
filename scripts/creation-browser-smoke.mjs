@@ -1798,6 +1798,8 @@ try {
   const snapshot=()=>eventPage.evaluate(async()=>JSON.stringify((await import('/src/services/mockTournamentStore.ts')).getAllMockTournaments()));
   const before=await snapshot();
   await eventPage.getByRole('navigation',{name:'Turniernavigation'}).getByRole('link',{name:'Veranstaltungen',exact:true}).click();
+  await eventPage.getByRole('heading',{name:'Veranstaltungen',exact:true}).waitFor();
+  await eventPage.getByRole('link',{name:'Tagesübersicht aller Turniere',exact:true}).click();
   await eventPage.getByRole('heading',{name:'Tagesübersicht',exact:true}).waitFor();
   const chart=eventPage.getByRole('region',{name:'Gemeinsamer Zeitplan'});
   await chart.getByText('Ortsturnier Wettbewerb 6',{exact:true}).waitFor();
@@ -1813,6 +1815,8 @@ try {
   const scroll=chart.locator('.event-schedule-scroll');
   assert.equal(await scroll.evaluate(el=>el.scrollWidth>el.clientWidth),true,'narrow viewport scrolls chart instead of clipping it');
   await eventPage.setViewportSize({width:1440,height:960});
+  await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
+  await eventPage.getByRole('heading',{name:'Veranstaltungen',exact:true}).waitFor();
   await eventPage.getByRole('button',{name:'+ Veranstaltung erstellen',exact:true}).click();
   await eventPage.getByLabel('Veranstaltungsname').fill('Ortsturnier 2030');
   const members=eventPage.locator('.event-member-list input[type=checkbox]');
@@ -1836,6 +1840,14 @@ try {
   assert.equal(await folder.locator('.sidebar-event-members .sidebar-live-item').count(),0);
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
   assert.equal(await chart.locator('.event-phase-bar').count(),6);
+  await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
+  const eventIndex=eventPage.getByRole('region',{name:'Gespeicherte Veranstaltungen',exact:true});
+  await eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true}).waitFor();
+  assert.equal(await eventIndex.locator('.event-overview-card').count(),1);
+  assert.match(await eventIndex.innerText(),/24\.10\.2030/);
+  await eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true}).click();
+  await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
+  assert.equal(await eventPage.getByLabel('Veranstaltung',{exact:true}).count(),0,'no event dropdown in detail');
   const eventToolbar=eventPage.getByRole('region',{name:'Veranstaltungen',exact:true});
   assert.equal(await eventToolbar.getByLabel('Spieltag').count(),1);
   assert.equal(await eventPage.getByRole('link',{name:'Für Online-Turniere anmelden',exact:true}).count(),0);
@@ -1982,6 +1994,11 @@ try {
   assert.ok((await copyFolder.locator('.sidebar-event-members').innerText()).includes('(Testkopie)'));
   assert.equal(await folderToggle.getAttribute('aria-expanded'),'false');
   await copyToggle.click();
+  await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
+  await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).waitFor();
+  assert.equal(await eventIndex.locator('.event-overview-card').count(),2);
+  await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).click();
+  await eventPage.getByRole('heading',{name:'Ortsturnier Testlauf',exact:true}).waitFor();
   const allCopies=JSON.parse(await snapshot());
   assert.equal(allCopies.length,12);
   for(const original of sourceRecords)assert.deepEqual(allCopies.find(t=>t.id===original.id),original);
