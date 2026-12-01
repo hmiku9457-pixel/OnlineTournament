@@ -1,5 +1,7 @@
 import { useEffect,useMemo,useRef,useState,Fragment } from 'react';
 import { Link,useSearchParams } from 'react-router-dom';
+import { EventVenuePanel } from '@/components/EventVenuePanel';
+import type { EventVenue } from '@/domain/eventVenue';
 import type { DemoTournament } from '@/data/demoTournaments';
 import { listEvents,saveEvent,type TournamentEvent,type EventDraft } from '@/domain/eventStore';
 import { useAccount } from '@/lib/useAccount';
@@ -31,6 +33,8 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const [eventError,setEventError]=useState('');
  const [editor,setEditor]=useState<EventDraft|null>(null);
  const [savingEvent,setSavingEvent]=useState(false);
+ const [view,setView]=useState<'schedule'|'hall'>('schedule');
+ const [hallEditing,setHallEditing]=useState(false);
  const [edit,setEdit]=useState<{key:string;time:string;original:DemoTournament;revision?:number}|null>(null);
  const [savingStart,setSavingStart]=useState(false);
  const [startError,setStartError]=useState('');
@@ -95,10 +99,10 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const all=preview&&edit?basePlans.map(p=>p.key===edit.key?eventPlanFromTournament(preview!,p.source as 'local'|'online'):p):basePlans;
  const missingMembers=event?event.members.filter(id=>!basePlans.some(p=>p.id===id)):[];
  function selectEvent(id:string){
-  setParams(id?{event:id}:{});setEditor(null);setEdit(null);setDate('');setExcluded(new Set());setMessage('');setEventError('');
+  setParams(id?{event:id}:{});setView('schedule');setHallEditing(false);setEditor(null);setEdit(null);setDate('');setExcluded(new Set());setMessage('');setEventError('');
  }
  function openNew(){
-  setEdit(null);setEditor({name:'',source:'local',members:[],capacity:null});setEventError('');
+  setView('schedule');setEdit(null);setEditor({name:'',source:'local',members:[],capacity:null});setEventError('');
  }
  async function persistEvent(){
   if(!editor||savingEvent)return;
@@ -131,6 +135,14 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   }catch(e){if(alive.current)setStartError(e instanceof Error?e.message:'Speicherung nicht bestätigt.');}
   finally{if(alive.current)setSavingStart(false);}
  }
+ async function persistVenue(venue:EventVenue){
+  if(!event||savingEvent)throw new Error('Veranstaltung nicht verfügbar.');
+  setSavingEvent(true);
+  try{
+   const saved=await saveEvent({...event,venue,capacity:venue.tableCount},ownerId);
+   if(alive.current){setEvents(old=>old.map(e=>e.id===saved.id?saved:e));setMessage('Hallenplan gespeichert.');}
+  }finally{if(alive.current)setSavingEvent(false);}
+ }
  const editorPlans=editor?.source==='online'?online:local;
  const days=eventDays(all);
  const chosen=days.includes(date)?date:days.slice().sort((a,b)=>plansOnDay(all,b).length-plansOnDay(all,a).length||a.localeCompare(b))[0]??'';
@@ -154,11 +166,15 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  return <div className="tournament-dashboard event-schedule-page">
   <header className="dashboard-page-hero event-page-heading"><div><h1>{event?event.name:'Tagesübersicht'}</h1><p className="muted">{event?event.members.length+' verknüpfte Turniere · '+sourceLabels[event.source]+' · Veranstaltung in diesem Browser gespeichert':'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div><Link className="btn small" to="/">Zurück zu Turnieren</Link></header>
   <section className="card event-management" aria-label="Veranstaltungen">
-   <div className="event-toolbar event-compact-toolbar"><label className="field event-selection-field">Veranstaltung<select value={event?.id??''} disabled={savingEvent||savingStart} onChange={e=>selectEvent(e.target.value)}><option value="">Alle Turniere – Tagesübersicht</option>{events.map(e=><option key={e.id} value={e.id}>{e.name} ({e.source==='local'?'Lokal':'Online'})</option>)}</select></label>
-   <button className="btn primary" disabled={savingStart||savingEvent} onClick={openNew}>+ Veranstaltung erstellen</button>
-   {event&&<button className="btn" disabled={savingStart||savingEvent} onClick={()=>{setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
-   <label className="field event-day-field">Spieltag<select value={chosen} disabled={savingStart||!!edit} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></label>
+   <div className="event-toolbar event-compact-toolbar"><label className="field event-selection-field">Veranstaltung<select value={event?.id??''} disabled={savingEvent||savingStart||hallEditing} onChange={e=>selectEvent(e.target.value)}><option value="">Alle Turniere – Tagesübersicht</option>{events.map(e=><option key={e.id} value={e.id}>{e.name} ({e.source==='local'?'Lokal':'Online'})</option>)}</select></label>
+   <button className="btn primary" disabled={savingStart||savingEvent||hallEditing} onClick={openNew}>+ Veranstaltung erstellen</button>
+   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing} onClick={()=>{setView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
+   {view==='schedule'&&<label className="field event-day-field">Spieltag<select value={chosen} disabled={savingStart||!!edit} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></label>}
    {(!event||event.source==='online'||editor?.source==='online')&&(signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>)}
+   {event&&<div className="event-view-switch" role="group" aria-label="Veranstaltungsansicht">
+    <button className="btn small" aria-pressed={view==='schedule'} disabled={hallEditing||savingEvent||savingStart} onClick={()=>setView('schedule')}>Zeitplanung</button>
+    <button className="btn small" aria-pressed={view==='hall'} disabled={!!edit||!!editor||savingEvent||savingStart} onClick={()=>setView('hall')}>Hallenplan</button>
+   </div>}
    {message&&<span className="event-save-message" role="status">{message}</span>}
    </div>
    {!event&&<div className="event-source-filter">{(['local','draft','online'] as const).map(s=><label key={s}><input type="checkbox" checked={sources[s]} onChange={e=>setSources(old=>({...old,[s]:e.target.checked}))}/>{s==='draft'?'Entwürfe':sourceLabels[s]} ({s==='local'?local.length:s==='draft'?drafts.length:online.length})</label>)}</div>}
@@ -180,6 +196,9 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   {draftError&&<p role="alert" className="field-error">Gespeicherte Entwürfe konnten nicht geladen werden.</p>}
   {onlineError&&<p role="alert" className="field-error">{onlineError}</p>}
   {signedIn&&(!event?sources.online:event.source==='online')&&!onlineLoaded&&!busy&&<p className="muted">Online-Turniere sind noch nicht geladen. Die angezeigte Auswahl kann unvollständig sein.</p>}
+  {event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
+   competitions={event.members.map(id=>({id,tournament:records.get(event.source+':'+id)?.tournament}))}
+   busy={savingEvent} onEditingChange={setHallEditing} onSave={persistVenue}/>:<>
   <section className="event-schedule-kpis" aria-label="Tageskennzahlen">
    <div><span>Ausgewählte Wettbewerbe</span><strong>{selected.length} von {rows.length}</strong></div>
    <div><span>Erster geplanter Start</span><strong>{start===null?'–':time(start)}</strong></div>
@@ -223,5 +242,6 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {noDate.length>0&&<div><h3>Ohne gültigen Termin</h3>{noDate.map(p=><p key={p.key}><PlanLink plan={p}/> · {sourceLabels[p.source]}</p>)}</div>}
   </section>
   <p className="muted">Die Tagesübersicht ist außerhalb einer Veranstaltung schreibgeschützt. Startzeitänderungen innerhalb einer Veranstaltung werden erst nach ausdrücklicher Übernahme im jeweiligen Turnier gespeichert. Die zentrale Live-Zuweisung gemeinsamer Tische folgt separat.</p>
+  </>}
  </div>;
 }

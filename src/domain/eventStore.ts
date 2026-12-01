@@ -1,7 +1,8 @@
+import {reconcileEventVenue,validateEventVenue,type EventVenue} from '@/domain/eventVenue';
 export interface TournamentEvent {
- id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;
+ id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;
 }
-export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'>>;
+export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'|'venue'>>;
 const DB='online-tournament:events:v1',STORE='events';
 function open():Promise<IDBDatabase>{
  return new Promise((resolve,reject)=>{
@@ -15,7 +16,8 @@ function valid(value:unknown):value is TournamentEvent{
  return typeof e.id==='string'&&Number.isInteger(e.revision)&&e.revision>0&&typeof e.name==='string'&&e.name.trim().length>0&&e.name.length<=100
   &&(e.source==='local'?e.ownerId===null:e.source==='online'&&typeof e.ownerId==='string'&&!!e.ownerId)
   &&Array.isArray(e.members)&&e.members.length>0&&e.members.length<=500&&new Set(e.members).size===e.members.length&&e.members.every(id=>typeof id==='string'&&/^local-[a-zA-Z0-9-]{1,140}$/.test(id))
-  &&(e.capacity===null||Number.isInteger(e.capacity)&&e.capacity>0&&e.capacity<=9999);
+  &&(e.capacity===null||Number.isInteger(e.capacity)&&e.capacity>0&&e.capacity<=9999)
+  &&(e.venue===undefined||e.capacity===e.venue.tableCount&&validateEventVenue(e.venue,e.members).length===0);
 }
 export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>{
  const db=await open();
@@ -27,6 +29,11 @@ export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>
 }
 export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<TournamentEvent>{
  const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity};
+ if(draft.venue!==undefined){
+  const errors=validateEventVenue(draft.venue,[...new Set([...draft.members,...draft.venue.tables.map(t=>t.reservedFor).filter((id):id is string=>id!==null),...Object.keys(draft.venue.limits)])]);
+  if(errors.length)throw new Error(errors[0]);
+  candidate.venue=reconcileEventVenue(draft.venue,draft.members);candidate.capacity=candidate.venue.tableCount;
+ }
  if(!valid(candidate))throw new Error('Bitte Name, Turnierauswahl und gültige Spielflächenzahl prüfen.');
  const db=await open();
  try{return await new Promise((resolve,reject)=>{
