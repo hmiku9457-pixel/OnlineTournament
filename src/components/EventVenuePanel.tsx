@@ -12,6 +12,7 @@ export function EventVenuePanel({event,competitions,busy,onEditingChange,onSave}
  const [count,setCount]=useState('');
  const [selected,setSelected]=useState<number|null>(null);
  const [layoutOpen,setLayoutOpen]=useState(false);
+ const [quotasOpen,setQuotasOpen]=useState(false);
  const [error,setError]=useState('');
  const [saving,setSaving]=useState(false);
  const editing=draft!==null;
@@ -76,8 +77,12 @@ export function EventVenuePanel({event,competitions,busy,onEditingChange,onSave}
     <div><span>Flexibler Pool (nicht reserviert)</span><strong>{eligible}</strong></div>
     <div><span>Gesperrt</span><strong>{venue.tables.filter(t=>t.blocked).length}</strong></div>
    </div>
-   <div className="event-venue-workspace">
-    <div className="event-venue-preview"><h3>Floorplan</h3>
+   <div className="event-venue-preview-head">
+    <h3>Floorplan</h3>
+    <button type="button" className="btn small event-venue-quota-toggle" aria-expanded={quotasOpen} aria-controls="event-venue-quotas" onClick={()=>setQuotasOpen(v=>!v)}>{quotasOpen?'Tischkontingente ausblenden':'Tischkontingente anzeigen'} <span aria-hidden="true">{quotasOpen?'▴':'▾'}</span></button>
+   </div>
+   <div className={'event-venue-workspace'+(quotasOpen?' has-quotas':'')}>
+    <div className="event-venue-preview">
      <div className="event-venue-scroll" role="region" aria-label="Physischer Tischplan" tabIndex={0}>
      {dock==='top'&&<div className="event-venue-desk">Turnierleitung</div>}
      <div className="event-venue-grid-row">
@@ -103,7 +108,7 @@ export function EventVenuePanel({event,competitions,busy,onEditingChange,onSave}
       <label><input type="checkbox" disabled={locked} checked={selectedRule.blocked} onChange={e=>changeRule({blocked:e.target.checked})}/> Tisch gesperrt</label></>:<p className="muted">{selectedRule.blocked?'Gesperrt':selectedRule.reservedFor?'Reserviert für '+name(selectedRule.reservedFor):'Flexibler Pool'}</p>}
      </div>}
     </div>
-    <div className="event-venue-rules"><h3>Tischkontingente je Wettbewerb</h3><p className="muted">Obergrenze gleichzeitig genutzter Tische; keine feste Mindestmenge. Reservierte und flexible Tische zählen gemeinsam.</p>
+    <div id="event-venue-quotas" className="event-venue-rules" hidden={!quotasOpen} aria-label="Tischkontingente je Wettbewerb"><h3>Tischkontingente je Wettbewerb</h3><p className="muted">Maximal gleichzeitig nutzbare Tische je Wettbewerb. Reservierte und flexible Tische zählen gemeinsam.</p>
      {competitions.map(c=>{const n=c.tournament?.tables,limit=n===undefined?venue.limits[c.id]??null:eventTableLimit(venue,c.id,n);const own=venue.tables.filter(t=>!t.blocked&&t.reservedFor===c.id).length;const allowed=eligibleEventTables(venue,c.id).length;
       return <div key={c.id} className="event-venue-rule"><strong>{name(c.id)}</strong>{editing&&n!==undefined?<input type="number" min="1" max={Math.min(n,venue.tableCount)} aria-label={'Tischobergrenze '+name(c.id)} disabled={locked} value={draft!.limits[c.id]??limit??''} onChange={e=>{const n=Number(e.target.value);setDraft(old=>old?{...old,limits:{...old.limits,[c.id]:n}}:old);}}/>:<strong>{limit??'–'}</strong>}
        <small>{own} fest reserviert · {allowed} grundsätzlich nutzbar{limit!==null&&allowed<limit?' · aktuell weniger als Obergrenze verfügbar':''}{n===undefined?' · Turnierdaten fehlen':''}</small></div>;

@@ -9535,21 +9535,28 @@ html:has(.participant-step) { scrollbar-gutter: stable; }
 .event-venue-head h2{font-size:1.1rem}
 .event-venue-head p,.event-venue-panel>.muted{font-size:.78rem}
 .event-venue-panel>.muted,.event-venue-panel>p{margin:0}
-.event-venue-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,1fr);gap:12px;align-items:start}
+.event-venue-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.event-venue-workspace.has-quotas{grid-template-columns:minmax(0,1fr) minmax(240px,320px)}
+.event-venue-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.event-venue-preview-head h3{margin:0;font-size:.95rem}
+.event-venue-quota-toggle{font-size:.77rem}
+.event-venue-quota-toggle span{margin-left:3px}
+.event-venue-rules[hidden]{display:none}
 .event-venue-setup{display:grid;gap:10px;min-width:0}
 .event-venue-preview{display:grid;gap:8px;min-width:0}
 .event-venue-preview h3,.event-venue-rules h3{margin:0;font-size:.95rem}
-.event-venue-scroll{overflow:auto;max-width:100%;border:1px solid #e2e8f0;border-radius:9px;padding:10px;background:#f8fafc}
-.event-venue-grid{display:grid;gap:6px;min-width:max-content;justify-content:start}
+.event-venue-scroll{overflow:auto;width:100%;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid #e2e8f0;border-radius:9px;padding:12px;background:#f8fafc}
+.event-venue-grid{display:grid;gap:8px;flex:1 0 auto;min-width:0;justify-content:stretch}
 .event-venue-desk{font-size:.75rem;font-weight:700;color:#475569;text-align:center;padding:5px;border:1px dashed #cbd5e1;border-radius:5px;background:#eef2f6}
-.event-physical-table{display:grid;align-content:center;gap:4px;min-width:0;min-height:76px;text-align:center;border:1px solid #a7c7b5;border-radius:8px;padding:7px;background:#edf8f2;color:#184e35;font-size:.75rem}
+.event-physical-table{display:grid;align-content:center;gap:4px;min-width:0;min-height:90px;text-align:center;border:1px solid #a7c7b5;border-radius:8px;padding:7px;background:#edf8f2;color:#184e35;font-size:.75rem}
 .event-physical-table strong{font-size:.86rem}
 .event-physical-table span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .event-physical-table.reserved{background:#edf3fb;border-color:#a7bfdc;color:#244a76}
 .event-physical-table.blocked{background:#f2f4f7;border-color:#d0d5dd;color:#475467}
 .event-physical-table[aria-pressed=true]{outline:2px solid #315b88;outline-offset:1px}
-.event-venue-rules{display:grid;gap:8px;border:1px solid #e2e8f0;border-radius:9px;padding:10px;min-width:0}
-.event-venue-rule{display:grid;grid-template-columns:minmax(0,1fr) 85px;gap:5px 8px;align-items:center;border-bottom:1px solid #edf0f4;padding:6px 0}
+.event-venue-rules{display:grid;gap:5px;border:1px solid #e2e8f0;border-radius:9px;padding:9px;min-width:0}
+.event-venue-rules p{margin:0;font-size:.74rem;line-height:1.35}
+.event-venue-rule{display:grid;grid-template-columns:minmax(0,1fr) 62px;gap:3px 6px;align-items:center;border-bottom:1px solid #edf0f4;padding:4px 0}
 .event-venue-rule:last-child{border-bottom:0}
 .event-venue-rule strong{font-size:.8rem;overflow-wrap:anywhere}
 .event-venue-rule small{font-size:.72rem;color:#64748b;grid-column:1/-1}
@@ -9557,8 +9564,8 @@ html:has(.participant-step) { scrollbar-gutter: stable; }
 .event-venue-selection{display:grid;gap:8px;padding:10px;background:#f8fafc;border:1px solid #dce5f1;border-radius:8px}
 .event-venue-selection label:not(.field){display:flex;align-items:center;gap:6px;font-size:.8rem}
 .event-venue-setup .hall-editor{min-width:0}
-@media(max-width:850px){.event-venue-workspace{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:850px){.event-venue-workspace.has-quotas{grid-template-columns:minmax(0,1fr)}}
 
-.event-venue-grid-row{display:flex;align-items:stretch;gap:6px;min-width:max-content}
+.event-venue-grid-row{display:flex;align-items:stretch;gap:8px;min-width:100%}
 .event-venue-desk-side{display:grid;place-items:center;min-width:32px}
 .event-venue-scroll > .event-venue-desk{margin:4px 0}
