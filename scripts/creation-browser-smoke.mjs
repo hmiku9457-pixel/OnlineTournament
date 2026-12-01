@@ -1778,7 +1778,43 @@ try {
   await restoreContext.close();
   await backupContext.close();
 
-  process.stdout.write('Creation wizard and tournament backup browser smoke tests passed.\n');
+  // A full six-competition day must be visible without mounting or changing
+  // any individual director workspace.
+  const eventContext=await browser.newContext({viewport:{width:1440,height:960}});
+  const eventPage=await eventContext.newPage();
+  const eventErrors=[];
+  eventPage.on('pageerror',e=>eventErrors.push(e.message));
+  await eventPage.goto(base+'/#/');
+  await eventPage.getByRole('heading',{name:'Turniere',exact:true}).waitFor();
+  await eventPage.evaluate(async()=>{
+    const {createMockTournamentAtomic}=await import('/src/services/mockTournamentStore.ts');
+    for(let i=0;i<6;i++)await createMockTournamentAtomic({
+      name:'Ortsturnier Wettbewerb '+(i+1),sport:'table_tennis',discipline:'SINGLES',
+      tables:2,minimumMatches:2,estimatedDurationMinutes:60,scheduledStart:'2030-10-24T09:00',
+      participantNames:['A','B','C','D'].map(n=>n+i),
+      phases:[{type:'ROUND_ROBIN',label:'Liga',bestOf:3,entrantCount:4,groupCount:1,swissRounds:1,knockoutBestOf:[]}]
+    });
+  });
+  const snapshot=()=>eventPage.evaluate(async()=>JSON.stringify((await import('/src/services/mockTournamentStore.ts')).getAllMockTournaments()));
+  const before=await snapshot();
+  await eventPage.getByRole('link',{name:'Tagesübersicht',exact:true}).first().click();
+  await eventPage.getByRole('heading',{name:'Tagesübersicht',exact:true}).waitFor();
+  const chart=eventPage.getByRole('region',{name:'Gemeinsamer Zeitplan'});
+  await chart.getByText('Ortsturnier Wettbewerb 6',{exact:true}).waitFor();
+  assert.equal(await chart.locator('.event-phase-bar').count(),6);
+  await eventPage.getByLabel('Verfügbare Spielflächen').fill('10');
+  await eventPage.getByText(/überschreiten die verfügbare Kapazität um bis zu 2/).waitFor();
+  await chart.getByRole('checkbox',{name:'Ortsturnier Wettbewerb 6 in Tagesplanung berücksichtigen'}).uncheck();
+  assert.equal(await chart.locator('.event-phase-bar').count(),5);
+  assert.equal(await eventPage.getByText(/überschreiten die verfügbare Kapazität/).count(),0);
+  assert.equal(await snapshot(),before,'event plan does not mutate any tournament');
+  await eventPage.setViewportSize({width:390,height:844});
+  const scroll=chart.locator('.event-schedule-scroll');
+  assert.equal(await scroll.evaluate(el=>el.scrollWidth>el.clientWidth),true,'narrow viewport scrolls chart instead of clipping it');
+  assert.deepEqual(eventErrors,[]);
+  await eventContext.close();
+
+  process.stdout.write('Creation wizard, event planning and tournament backup browser smoke tests passed.\n');
 } finally {
   await browser.close();
 }
