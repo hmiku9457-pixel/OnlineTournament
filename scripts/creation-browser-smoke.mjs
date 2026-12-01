@@ -2117,6 +2117,30 @@ try {
   await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
   await central.waitFor();
   assert.equal(await identityQuestion.isVisible(),false,'confirmed identity answers survive reload');
+  const placeholdersBefore=JSON.parse(await snapshot());
+  await central.getByRole('button',{name:'Platzhalter-Teilnehmer',exact:true}).click();
+  const placeholderDialog=eventPage.getByRole('dialog',{name:'Platzhalter-Teilnehmer hinzufügen',exact:true});
+  await placeholderDialog.getByLabel('Zielanzahl je Turnier').fill('5');
+  assert.match(await placeholderDialog.innerText(),/6 zusätzliche Meldungen insgesamt/);
+  await placeholderDialog.getByRole('button',{name:'Platzhalter hinzufügen',exact:true}).click();
+  await placeholderDialog.waitFor({state:'hidden'});
+  await central.getByText('6 Platzhalter-Meldungen hinzugefügt.',{exact:true}).waitFor();
+  const placeholdersAfter=JSON.parse(await snapshot());
+  const placeholderNames=[];
+  for(const original of placeholdersBefore){
+    const changed=placeholdersAfter.find(t=>t.id===original.id);
+    if(!original.name.includes('(Testkopie)')){
+      assert.equal(changed.participantNames.length,5);
+      assert.deepEqual(changed.participantNames.slice(0,4),original.participantNames);
+      placeholderNames.push(changed.participantNames[4]);
+      for(const name of original.participantNames){
+        assert.equal(changed.participantIds[name],original.participantIds[name]);
+        assert.equal(changed.participantCodes[name],original.participantCodes[name]);
+      }
+    }else assert.deepEqual(changed,original);
+  }
+  assert.equal(new Set(placeholderNames).size,6);
+  assert.equal(await identityQuestion.isVisible(),false,'new placeholders do not create duplicate-name questions');
   const firstCompetition=central.locator('.event-live-competition').filter({hasText:'Ortsturnier Freizeit Erwachsene Doppel'});
   await firstCompetition.getByRole('button',{name:'Turnier starten',exact:true}).click();
   const startCompetition=eventPage.getByRole('dialog',{name:'Turnier starten',exact:true});

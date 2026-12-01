@@ -1,6 +1,6 @@
 import { buildTestTournament } from '@/domain/eventTestCopy';
 import { rescheduleEventTournament } from '@/domain/eventSchedule';
-import { localTournamentStorage, flushPendingLocalTournamentWrites } from '@/services/localTournamentStorage';
+import { localTournamentStorage, flushPendingLocalTournamentWrites, runLocalEventBatch, isRemoteTournamentStorage } from '@/services/localTournamentStorage';
 import { buildPlannedTimeline, plannedActiveBreakMinutes, validatePlannedSchedule, isValidLocalDateTime, isStartAtOrAfterNow, type PlannedScheduleItem } from '@/domain/tournamentSchedule';
 import { getPhaseLifecycle, resetPrestartPhaseLifecycle } from '@/services/mockPhaseLifecycle';
 import { generatePlayerCodes, generateUniquePlayerCode } from '@/services/mockPlayerCodes';
@@ -806,6 +806,70 @@ export async function removeUnchangedEventCopies(copies:DemoTournament[]):Promis
  writeLocalTournaments(all.filter(t=>!expected.has(t.id)));
  await flushPendingLocalTournamentWrites();
  window.dispatchEvent(new Event('mock-runtime-change'));
+}
+
+export interface EventPlaceholderRow {
+ id:string;name:string;discipline:Discipline;current:number;add:number;reason?:string;
+}
+export function localEventPlaceholderPlan(ids:readonly string[],target:number):EventPlaceholderRow[]{
+ if(!Number.isInteger(target)||target<2||target>200)throw new Error('Zielanzahl muss zwischen 2 und 200 liegen.');
+ const all=readLocalTournaments();
+ return [...new Set(ids)].map(id=>{
+  const t=all.find(t=>t.id===id);
+  if(!t)return {id,name:'Nicht verfügbares Turnier',discipline:'SINGLES',current:0,add:0,reason:'Turnier fehlt'};
+  const current=t.participantNames?.length??0;
+  const reason=hasStartedAnyStage(t,getPhaseLifecycle(t).startedStageIds)||!['DRAFT','REGISTRATION','READY'].includes(t.status)
+   ?'Bereits gestartet oder abgeschlossen'
+   :current!==t.participants?'Teilnehmerbestand nicht vollständig verfügbar':undefined;
+  return {id,name:t.name,discipline:t.discipline,current,add:reason?0:Math.max(0,target-current),reason};
+ });
+}
+/** Fill, never replace, existing participants. Names and codes are unique
+ * across the local catalog so independent test entries do not cause false
+ * event-wide name collisions. One canonical commit for the entire operation. */
+export async function fillLocalEventPlaceholders(ids:readonly string[],target:number,expected:readonly EventPlaceholderRow[]):Promise<number>{
+ await flushPendingLocalTournamentWrites();
+ if(isRemoteTournamentStorage())throw new Error('Platzhalter sind nur für lokale Turniere verfügbar.');
+ let count=0;
+ runLocalEventBatch(()=>{
+  const plan=localEventPlaceholderPlan(ids,target);
+  if(JSON.stringify(plan)!==JSON.stringify(expected))throw new Error('Teilnehmerbestand wurde geändert. Bitte Vorschau prüfen und erneut bestätigen.');
+  if(plan.some(row=>row.reason==='Turnier fehlt'))throw new Error('Mindestens ein zugeordnetes Turnier fehlt.');
+  const all=readLocalTournaments();
+  const names=new Set(all.flatMap(t=>(t.participantNames??[]).flatMap(name=>name.split(/\s+\/\s+/))).map(participantNameKey));
+  const codes=new Set(all.flatMap(t=>Object.values(t.participantCodes??{})));
+  let serial=1;
+  function nextName(prefix:string){
+   let name:string;do{name=prefix+' '+String(serial++).padStart(3,'0');}while(names.has(participantNameKey(name)));
+   names.add(participantNameKey(name));return name;
+  }
+  const additions=new Map<string,string[]>();
+  const updated=all.map(t=>{
+   const row=plan.find(p=>p.id===t.id);
+   if(!row?.add)return t;
+   const participantNames=[...(t.participantNames??[])],participantIds={...(t.participantIds??{})},participantCodes={...(t.participantCodes??{})};
+   const added:string[]=[];
+   for(let i=0;i<row.add;i++){
+    const name=t.discipline==='TEAMS'?nextName('Testmannschaft'):t.discipline==='DOUBLES'?nextName('Testspieler')+' / '+nextName('Testspieler'):nextName('Testspieler');
+    participantNames.push(name);added.push(name);
+    participantIds[name]=newParticipantId();
+    const code=generateUniquePlayerCode(codes);codes.add(code);participantCodes[name]=code;
+   }
+   additions.set(t.id,added);count+=added.length;
+   return {...t,participantNames,participantIds,participantCodes,participants:participantNames.length,lastUpdate:'gerade eben'};
+  });
+  if(!count)return;
+  writeLocalTournaments(updated);
+  for(const [id,added] of additions){
+   refreshPrestartSchedule(id);
+   const t=readLocalTournaments().find(t=>t.id===id)!;
+   reconcilePrestartDraws(t);
+   recordMockAudit({tournamentId:id,actor:'Turnierleitung (lokal)',action:'PARTICIPANT_ADDED',description:added.length+' Platzhalter-Teilnehmer hinzugefügt',after:added.join(', ')});
+  }
+ });
+ await flushPendingLocalTournamentWrites();
+ if(count)window.dispatchEvent(new Event('mock-runtime-change'));
+ return count;
 }
 
 export async function rescheduleLocalTournament(id:string,expected:DemoTournament,newStart:string):Promise<DemoTournament>{

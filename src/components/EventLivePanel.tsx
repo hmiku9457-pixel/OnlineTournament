@@ -8,9 +8,9 @@ import {requiresFinalApproval} from '@/domain/matchFinalization';
 import {sportScoring} from '@/domain/sportScoring';
 import {eventTableLimit} from '@/domain/eventVenue';
 import {eventConfigMatches,eventControlState,type EventControlState} from '@/services/eventControlState';
-import {activateEventControl,deactivateEventControl,autoAssignEvent,updateEventControl} from '@/services/eventControl';
+import {activateEventControl,deactivateEventControl,autoAssignEvent,updateEventControl,fillEventPlaceholders} from '@/services/eventControl';
 import {assignMockEventMatch,eventAssignmentReason,getEventRuntimeSnapshot,getMockRuntimeMatches,getPendingMockApproval,getMockApprovalReviewMatches,getMockStoredResult,confirmMockApprovalReviewMatch,approveMockProgress,unassignMockMatch,reconcileWithdrawalsForTournament} from '@/services/mockRuntime';
-import {getAllMockTournaments,updateMockTournamentStatus} from '@/services/mockTournamentStore';
+import {getAllMockTournaments,updateMockTournamentStatus,localEventPlaceholderPlan} from '@/services/mockTournamentStore';
 import {getActiveStage,getNextStartableStage,getStageStartIssue,startStage,completeStage,canFinishBreak} from '@/services/mockPhaseLifecycle';
 import {getInlineBreakStatus} from '@/services/mockInlineBreak';
 import {flushPendingLocalTournamentWrites,getTournamentStorageError,runLocalEventBatch} from '@/services/localTournamentStorage';
@@ -30,6 +30,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const [filter,setFilter]=useState(''),[query,setQuery]=useState(''),[queueLimit,setQueueLimit]=useState(40);
  const [identityOpen,setIdentityOpen]=useState(false),[personA,setPersonA]=useState(''),[personB,setPersonB]=useState('');
  const [identityDeferred,setIdentityDeferred]=useState(false);
+ const [placeholdersOpen,setPlaceholdersOpen]=useState(false),[placeholderTarget,setPlaceholderTarget]=useState('19');
  const [reviewId,setReviewId]=useState(''),[confirm,setConfirm]=useState<{title:string;detail:string;action:()=>void}|null>(null);
  const pending=useRef(false);
  useEffect(()=>{const refresh=()=>setRevision(v=>v+1);const events=['mock-runtime-change','mock-phase-change','mock-draw-change','mock-audit-change','tournament-canonical-refresh','focus','tournament-storage-integrity-change'];events.forEach(e=>window.addEventListener(e,refresh));return()=>events.forEach(e=>window.removeEventListener(e,refresh));},[]);
@@ -51,7 +52,18 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const reviewMatches=reviewTournament&&review?getMockApprovalReviewMatches(reviewTournament):[];
  const questions=useMemo(()=>eventIdentityQuestions(people,state?.links??{}),[people,state]);
  const question=questions[0];
- const showQuestion=!!question&&!!state&&!stale&&!snapshot?.active.length&&!identityDeferred&&!identityOpen&&!confirm&&!reviewId&&!tableEntry;
+ const showQuestion=!!question&&!!state&&!stale&&!snapshot?.active.length&&!identityDeferred&&!identityOpen&&!confirm&&!reviewId&&!tableEntry&&!placeholdersOpen;
+ const target=Number(placeholderTarget),targetValid=Number.isInteger(target)&&target>=2&&target<=200;
+ const placeholderPlan=placeholdersOpen&&targetValid&&event.source==='local'?localEventPlaceholderPlan(event.members,target):[];
+ const placeholderCount=placeholderPlan.reduce((sum,row)=>sum+row.add,0);
+ const placeholderDialog=placeholdersOpen?<LiveDialog title="Platzhalter-Teilnehmer hinzufügen" busy={locked} onClose={()=>setPlaceholdersOpen(false)}>
+  <p className="muted">Füllt jedes noch nicht gestartete Turnier auf die gewählte Teilnehmerzahl auf. Vorhandene Meldungen bleiben erhalten. Bei Doppel zählt ein Paar als ein Teilnehmer. Nur für Testzwecke verwenden.</p>
+  <label className="field">Zielanzahl je Turnier<input type="number" min="2" max="200" step="1" disabled={locked} value={placeholderTarget} onChange={e=>setPlaceholderTarget(e.target.value)}/></label>
+  <div className="event-placeholder-preview"><div className="event-placeholder-row header"><span>Wettbewerb</span><span>Aktuell</span><span>Neu</span></div>{placeholderPlan.map(row=><div className="event-placeholder-row" key={row.id}><div><strong>{row.name}</strong>{row.reason&&<small>{row.reason}</small>}</div><span>{row.current}</span><strong>{row.add?'+'+row.add:'–'}</strong></div>)}</div>
+  <p>{targetValid?placeholderCount+' zusätzliche Meldungen insgesamt.':'Bitte eine Zielanzahl zwischen 2 und 200 eingeben.'}</p>
+  {error&&<p role="alert" className="field-error">{error}</p>}
+  <div className="actions"><button className="btn danger" disabled={locked} onClick={()=>setPlaceholdersOpen(false)}>Abbrechen</button><button className="btn primary event-placeholder-save" disabled={locked||stale||!targetValid||!placeholderCount||placeholderPlan.some(r=>r.reason==='Turnier fehlt')} onClick={()=>void run(async()=>{const n=await fillEventPlaceholders(event,target,placeholderPlan);setPlaceholdersOpen(false);setMessage(n+' Platzhalter-Meldungen hinzugefügt.');},'',false)}>Platzhalter hinzufügen</button></div>
+ </LiveDialog>:null;
  async function run(action:()=>void|Promise<void>,success='',requireCurrent=true){
   if(pending.current||storageError)return;
   pending.current=true;setBusy(true);setError('');setMessage('');
@@ -96,12 +108,13 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  if(event.source!=='local')return <section className="card"><h2>Zentrale Veranstaltungsleitung</h2><p>Die gemeinsame Live-Steuerung ist zunächst nur im lokalen Modus verfügbar. Online-Turniere benötigen eine eigene serverseitige Veranstaltungs-Lease und atomare Tischreservierungen.</p></section>;
  if(!state)return <section className="card event-live-intro"><h2>Zentrale Veranstaltungsleitung</h2><p className="muted">Die zentrale Leitung verwendet den gemeinsamen Hallenplan und sperrt konkurrierende Tischzuweisungen in den Einzelturnieren. Vorhandene Zuweisungen müssen beendet oder aufgehoben sein.</p>
   {!event.venue&&<p>Bitte zuerst einen Hallenplan einrichten.</p>}{error&&<p role="alert" className="field-error">{error}</p>}{storageError&&<p role="alert" className="field-error">{storageError}</p>}
-  <div className="actions"><button className="btn primary" disabled={!event.venue||locked} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button></div></section>;
+  {message&&<p role="status" className="event-live-message">{message}</p>}
+  <div className="actions"><button className="btn" disabled={locked} onClick={()=>{setError('');setPlaceholdersOpen(true);}}>Platzhalter-Teilnehmer</button><button className="btn primary" disabled={!event.venue||locked} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button></div>{placeholderDialog}</section>;
  if(!snapshot)return null;
  return <section className="event-live-panel" aria-label="Zentrale Veranstaltungsleitung">
   <div className="card event-live-toolbar">
    <div><h2>Gemeinsamer Live-Hallenplan</h2><p className="muted">{snapshot.active.length} belegt · {snapshot.issues.length?'Belegung ungeklärt':state.venue.tables.filter(t=>!t.blocked&&!occupied.has(t.number)).length+' unbelegt'} · {snapshot.waiting.length} wartend</p></div>
-   <div className="actions"><button className="btn small" disabled={locked||stale||!!snapshot.active.length} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button></div>
+   <div className="actions"><button className="btn small" disabled={locked||stale} onClick={()=>{setError('');setPlaceholdersOpen(true);}}>Platzhalter-Teilnehmer</button><button className="btn small" disabled={locked||stale||!!snapshot.active.length} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button></div>
   </div>
   {stale&&<p role="alert" className="field-error">Veranstaltungskonfiguration geändert. Neue Zuweisungen gesperrt. Laufende Spiele beenden oder aufheben, dann Leitung neu aktivieren.</p>}
   {snapshot.issues.map((issue,index)=><p key={index} role="alert" className="field-error">{issue}</p>)}
@@ -159,6 +172,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    <SportResultEntry key={tableEntry.match.id} match={tableEntry.match} directorEntry compact swissAdminEntry={['SWISS','KNOCKOUT'].includes(tableEntry.tournament.stages.find(s=>s.id===tableEntry.match.stageId)?.type??'')} onSaved={()=>{void flushPendingLocalTournamentWrites().catch(e=>setError(String(e)));setRevision(v=>v+1);}} onCompleted={()=>setSelectedTable(null)}/>
    <div className="actions"><button className="btn danger-outline" disabled={locked||awaitingFinal} onClick={()=>void run(()=>{const t=getAllMockTournaments().find(t=>t.id===tableEntry.tournament.id);if(!t||!unassignMockMatch(t,tableEntry.match.id))throw new Error('Zuweisung nicht mehr aktiv.');setSelectedTable(null);},'Tisch freigegeben.',false)}>Zuweisung aufheben</button><button className="btn" onClick={()=>setSelectedTable(null)}>Schließen</button></div>
   </LiveDialog>}
+  {placeholderDialog}
   {showQuestion&&question&&<LiveDialog title="Namensgleiche Spieler prüfen" busy={locked} onClose={()=>setIdentityDeferred(true)}>
    <div className="event-identity-question-head"><span className="muted">{questions.length} {questions.length===1?'offener Vergleich':'offene Vergleiche'}</span><strong>{question.a.name}</strong><p>Handelt es sich bei diesen Meldungen um dieselbe Person?</p></div>
    <div className="event-identity-compare">
