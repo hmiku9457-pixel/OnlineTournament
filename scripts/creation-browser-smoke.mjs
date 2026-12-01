@@ -1789,7 +1789,7 @@ try {
   await eventPage.evaluate(async()=>{
     const {createMockTournamentAtomic}=await import('/src/services/mockTournamentStore.ts');
     for(let i=0;i<6;i++)await createMockTournamentAtomic({
-      name:'Ortsturnier Wettbewerb '+(i+1),sport:'table_tennis',discipline:'SINGLES',
+      name:i===0?'Ortsturnier Freizeit Erwachsene Doppel':'Ortsturnier Wettbewerb '+(i+1),sport:'table_tennis',discipline:'SINGLES',
       tables:2,minimumMatches:2,estimatedDurationMinutes:60,scheduledStart:'2030-10-24T09:00',
       participantNames:['A','B','C','D'].map(n=>n+i),
       phases:[{type:'ROUND_ROBIN',label:'Liga',bestOf:3,entrantCount:4,groupCount:1,swissRounds:1,knockoutBestOf:[]}]
@@ -1827,6 +1827,19 @@ try {
   assert.equal(await eventToolbar.getByLabel('Spieltag').count(),1);
   assert.equal(await eventPage.getByRole('link',{name:'Für Online-Turniere anmelden',exact:true}).count(),0);
   assert.ok((await eventToolbar.boundingBox()).height<=95,'selected local event controls should be compact');
+  const chartMetrics=await chart.locator('.event-schedule-chart').evaluate(el=>{
+    const names=[...el.querySelectorAll('.event-schedule-name')],tracks=[...el.querySelectorAll('.event-track')],bars=[...el.querySelectorAll('.event-phase-bar')];
+    return {rows:names.map(n=>n.getBoundingClientRect().height),tracks:tracks.map(t=>t.getBoundingClientRect().height),bars:bars.map(b=>b.getBoundingClientRect().height),
+     centered:bars.every(b=>{const r=b.getBoundingClientRect(),t=b.parentElement.getBoundingClientRect();return Math.abs((r.top+r.bottom-t.top-t.bottom)/2)<=1.5;}),
+     texts:names.map(n=>n.innerText),overflow:names.some(n=>n.scrollWidth>n.clientWidth+1)};
+  });
+  assert.equal(chartMetrics.rows.length,6);
+  assert.ok(chartMetrics.rows.every(h=>h>=58&&h<=64),'standard and long-name competition rows stay compact');
+  assert.deepEqual(chartMetrics.rows,chartMetrics.tracks);
+  assert.ok(chartMetrics.bars.every(h=>Math.abs(h-26)<1),'compact phase bars');
+  assert.equal(chartMetrics.centered,true,'phase bars are vertically centered');
+  assert.equal(chartMetrics.overflow,false);
+  assert.ok(chartMetrics.texts.every(t=>!t.includes('Lokal')&&!t.includes('Flächen')&&t.includes('TN')),'hide source and venue count in chart rows');
   await eventPage.getByRole('button',{name:'Ortsturnier Wettbewerb 6 Startzeit ändern',exact:true}).click();
   await eventPage.getByLabel('Neue Startzeit').fill('12:00');
   await eventPage.getByText(/Vorschau – noch nicht gespeichert/).waitFor();

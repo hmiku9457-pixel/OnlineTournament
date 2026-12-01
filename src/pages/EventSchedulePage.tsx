@@ -197,8 +197,25 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    <div className="event-legend"><span><i/>Spielphase (Farbe je Wettbewerb)</span><span className="pause"><i/>Pause</span></div>
    {rows.length===0?<p>Keine Turniere für diesen Tag vorhanden.</p>:<div className="event-schedule-scroll"><div className="event-schedule-chart">
     <div/><div className="event-time-axis">{start!==null&&ticks.map(t=><span key={t} style={{left:percent(t)+'%'}}>{axisLabel(t)}</span>)}</div>
-    {rows.map(p=><Fragment key={p.key}><div className="event-schedule-name"><label><input type="checkbox" checked={!excluded.has(p.key)} aria-label={p.name+' in Tagesplanung berücksichtigen'} onChange={e=>setExcluded(old=>{const next=new Set(old);if(e.target.checked)next.delete(p.key);else next.add(p.key);return next;})}/><strong><PlanLink plan={p}/></strong></label><small>{sourceLabels[p.source]} · {disciplineLabel(p.discipline)} · {p.participants} Teilnehmer · {p.tables} Flächen</small>{event&&<div className="event-row-start"><strong>{p.start===null?'–':time(p.start)} – {p.end===null?'–':time(p.end)}</strong><button className="btn small" disabled={!!edit||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>beginEdit(p)} aria-label={p.name+' Startzeit ändern'}>Ändern</button></div>}</div>
-    <div className="event-track">{start!==null&&ticks.map(t=><i key={t} className="event-grid-line" style={{left:percent(t)+'%'}}/>)}{excluded.has(p.key)?<small className="muted">Nicht berücksichtigt</small>:p.end===null?<small className="muted">Zeitplan offen</small>:p.segments.filter(s=>s.end>axisStart&&s.start<axisEnd).map((s,i)=><div key={i} className={'event-phase-bar'+(s.kind==='break'?' is-break':'')} style={{left:percent(s.start)+'%',width:(percent(s.end)-percent(s.start))+'%',background:colors.get(p.key)}} title={s.label+' · '+time(s.start)+' – '+time(s.end)}>{s.label}</div>)}</div></Fragment>)}
+    {rows.map((p,index)=><Fragment key={p.key}>
+     <div className={'event-schedule-name'+(index%2?' is-alternate':'')}>
+      <label className="event-row-title"><input type="checkbox" checked={!excluded.has(p.key)} aria-label={p.name+' in Tagesplanung berücksichtigen'} onChange={e=>setExcluded(old=>{const next=new Set(old);if(e.target.checked)next.delete(p.key);else next.add(p.key);return next;})}/><strong><PlanLink plan={p}/></strong></label>
+      <div className="event-row-start">
+       <strong>{p.start===null?'–':time(p.start)} – {p.end===null?'–':time(p.end)}</strong>
+       <small>· {disciplineLabel(p.discipline)} · <span title={p.participants+' Teilnehmer'}>{p.participants} TN</span>{p.source==='draft'?' · Entwurf':''}</small>
+       {event&&<button className="btn small" disabled={!!edit||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>beginEdit(p)} aria-label={p.name+' Startzeit ändern'}>Ändern</button>}
+      </div>
+     </div>
+     <div className={'event-track'+(index%2?' is-alternate':'')}>
+      {start!==null&&ticks.map(t=><i key={t} className="event-grid-line" style={{left:percent(t)+'%'}}/>)}
+      {excluded.has(p.key)?<small className="event-track-note muted">Nicht berücksichtigt</small>:p.end===null?<small className="event-track-note muted">Zeitplan offen</small>:p.segments.filter(s=>s.end>axisStart&&s.start<axisEnd).map((s,i)=>{
+       const shortLabel=s.label==='K.-o.-Phase'?'K.-o.':s.label==='Gruppenphase'?'Gruppe':s.label==='Schweizer System'?'Schweizer':s.label;
+       return <div key={i} className={'event-phase-bar'+(s.kind==='break'?' is-break':'')} style={{left:percent(s.start)+'%',width:(percent(s.end)-percent(s.start))+'%',background:colors.get(p.key)}} title={s.label+' · '+time(s.start)+' – '+time(s.end)}>
+        <span className="event-phase-label">{s.label}</span><span className="event-phase-label-short" aria-hidden="true">{shortLabel}</span>
+       </div>;
+      })}
+     </div>
+    </Fragment>)}
 
    </div></div>}
   </section>
