@@ -30,3 +30,24 @@
   .sidebar-management { display: none; }
   .sidebar-mobile-live > .sidebar-tournament-scroll { max-height: 38dvh; overflow-y: auto; overscroll-behavior-y: contain; padding: 2px 9px 8px; scrollbar-width: thin; scrollbar-color: #475569 transparent; }
 }
+
+/* Event folders are part of the existing personal-tournament scroll region. */
+.sidebar-event-list{display:grid;gap:7px;min-width:0}
+.sidebar-event-folder{display:grid;gap:5px;min-width:0}
+.sidebar-event-folder-row{display:flex;align-items:stretch;min-width:0;background:#1a293d;border:1px solid #34465d;border-radius:8px;overflow:hidden}
+.sidebar-event-folder.is-current>.sidebar-event-folder-row{border-color:#7296cc;background:#23354f}
+.sidebar-event-toggle{display:flex;align-items:center;gap:5px;flex:1;min-width:0;text-align:left;padding:8px 5px;color:#e5edf8;background:transparent;border:0;cursor:pointer;font:inherit}
+.sidebar-event-toggle:hover,.sidebar-event-link:hover{background:#2b3d56;color:white}
+.sidebar-event-chevron,.sidebar-event-icon{display:flex;flex:none;align-items:center}
+.sidebar-event-chevron svg{width:13px;height:13px;transition:transform .15s ease}
+.sidebar-event-chevron.is-open svg{transform:rotate(90deg)}
+.sidebar-event-icon svg{width:17px;height:17px;color:#a8c6f5}
+.sidebar-event-folder-copy{display:grid;gap:3px;min-width:0}
+.sidebar-event-folder-copy strong{font-size:.76rem;line-height:1.25;overflow-wrap:anywhere}
+.sidebar-event-folder-copy small{font-size:.67rem;color:#adc0d9;line-height:1.25}
+.sidebar-event-link{display:flex;align-items:center;justify-content:center;flex:0 0 29px;color:#a8c6f5;border-left:1px solid #34465d;text-decoration:none}
+.sidebar-event-link svg{width:14px;height:14px}
+.sidebar-event-toggle:focus-visible,.sidebar-event-link:focus-visible{outline:2px solid #84adff;outline-offset:-2px}
+.sidebar-event-members{margin-left:10px;padding-left:7px;border-left:1px solid #405570;min-width:0}
+.sidebar-event-members .sidebar-live-item{min-width:0}
+.sidebar-standalone-tournaments{min-width:0}

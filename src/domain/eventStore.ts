@@ -44,6 +44,6 @@ export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<To
    if(draft.id?(!valid(old)||old.revision!==draft.revision||old.ownerId!==candidate.ownerId||old.source!==candidate.source):!!old){conflict=true;tx.abort();return;}
    store.put(candidate);
   };
-  tx.oncomplete=()=>resolve(candidate);tx.onerror=tx.onabort=()=>reject(conflict?new Error('Veranstaltung wurde geändert. Bitte neu öffnen.'):tx.error??new Error('Veranstaltung konnte nicht gespeichert werden.'));
+  tx.oncomplete=()=>{resolve(candidate);if(typeof window!=='undefined')window.dispatchEvent(new Event('tournament-events-change'));};tx.onerror=tx.onabort=()=>reject(conflict?new Error('Veranstaltung wurde geändert. Bitte neu öffnen.'):tx.error??new Error('Veranstaltung konnte nicht gespeichert werden.'));
  });}finally{db.close();}
 }

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import './AppShell.css';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { groupSidebarTournaments } from '@/domain/sidebarEventFolders';
+import { listEvents, type TournamentEvent } from '@/domain/eventStore';
 import { sidebarTournaments, type SidebarTournament } from '@/domain/sidebarTournaments';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
 import type { SavedCreationDraft } from '@/domain/creationDraft';
 import { listSavedCreationDraftsAtomic } from '@/domain/savedCreationDraftStore';
 
-type SidebarIconName = 'trophy' | 'grid' | 'plus' | 'user' | 'calendar' | 'cloud' | 'backup';
+type SidebarIconName = 'trophy' | 'grid' | 'plus' | 'user' | 'calendar' | 'cloud' | 'backup' | 'folder' | 'folder-open' | 'chevron' | 'external';
 
 function SidebarIcon({ name }: { name: SidebarIconName }) {
   const common = { width: 19, height: 19, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8,
@@ -18,6 +20,10 @@ function SidebarIcon({ name }: { name: SidebarIconName }) {
     case 'user': return <svg {...common}><circle cx="12" cy="8" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg>;
     case 'calendar': return <svg {...common}><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m3 0h3"/></svg>;
     case 'cloud': return <svg {...common}><path d="M7 18a5 5 0 1 1 .8-9.9 6 6 0 0 1 11.6 1.8A4 4 0 0 1 19 18H7Z"/></svg>;
+    case 'folder': return <svg {...common}><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></svg>;
+    case 'folder-open': return <svg {...common}><path d="M3 19V6h7l2 2h7v3M3 19l3-8h16l-3 8Z"/></svg>;
+    case 'chevron': return <svg {...common}><path d="m9 6 6 6-6 6"/></svg>;
+    case 'external': return <svg {...common}><path d="M14 4h6v6m0-6-9 9m7-1v7H5V6h7"/></svg>;
     case 'backup': return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 15h8m-4-3v6"/></svg>;
   }
 }
@@ -52,9 +58,66 @@ function SidebarTournamentList({ tournaments }: { tournaments: SidebarTournament
   );
 }
 
+const FOLDER_PREFS_KEY = 'ot-sidebar-event-folders:v1';
+function readOpenEventFolders(): string[] {
+  try {
+    const value:unknown=JSON.parse(window.localStorage.getItem(FOLDER_PREFS_KEY)??'[]');
+    return Array.isArray(value)?[...new Set(value.filter((id):id is string=>typeof id==='string'))]:[];
+  } catch {return [];}
+}
+
+function SidebarEventFolders({tournaments,events,openIds,onToggle,activeTournament,activeEvent}:{
+  tournaments:SidebarTournament[];events:TournamentEvent[];openIds:string[];
+  onToggle:(id:string)=>void;activeTournament:string|null;activeEvent:string|null;
+}) {
+  const {folders,standalone}=groupSidebarTournaments(tournaments,events);
+  return <div className="sidebar-event-list">
+    {folders.map(({event,tournaments:members})=>{
+      const open=openIds.includes(event.id);
+      const active=activeEvent===event.id||members.some(t=>t.id===activeTournament);
+      const approval=members.some(t=>t.needsApproval);
+      return <div className={'sidebar-event-folder'+(active?' is-current':'')} key={event.id}>
+        <div className="sidebar-event-folder-row">
+          <button type="button" className="sidebar-event-toggle" aria-expanded={open} aria-label={event.name+' – '+(open?'einklappen':'ausklappen')} onClick={()=>onToggle(event.id)}>
+            <span className={'sidebar-event-chevron'+(open?' is-open':'')}><SidebarIcon name="chevron"/></span>
+            <span className="sidebar-event-icon"><SidebarIcon name={open?'folder-open':'folder'}/></span>
+            <span className="sidebar-event-folder-copy"><strong>{event.name}</strong><small>{members.length} {members.length===1?'Turnier':'Turniere'}{approval?' · Freigabe erforderlich':''}</small></span>
+          </button>
+          <Link className="sidebar-event-link" to={'/events/schedule?event='+encodeURIComponent(event.id)} title={event.name+' öffnen'} aria-label={event.name+' öffnen'}><SidebarIcon name="external"/></Link>
+        </div>
+        {open&&<div className="sidebar-event-members"><SidebarTournamentList tournaments={members}/></div>}
+      </div>;
+    })}
+    {standalone.length>0&&<div className="sidebar-standalone-tournaments"><SidebarTournamentList tournaments={standalone}/></div>}
+    {!folders.length&&!standalone.length&&<SidebarTournamentList tournaments={[]}/>}
+  </div>;
+}
+
 export function AppShell() {
   const location = useLocation();
   const [revision, setRevision] = useState(0);
+  const [localEvents,setLocalEvents]=useState<TournamentEvent[]>([]);
+  const [openEventIds,setOpenEventIds]=useState<string[]>(readOpenEventFolders);
+  const activeTournament=/^\/tournaments\/([^/]+)(?:\/|$)/.exec(location.pathname)?.[1]??null;
+  const activeEvent=location.pathname==='/events/schedule'?new URLSearchParams(location.search).get('event'):null;
+  useEffect(()=>{
+    try{window.localStorage.setItem(FOLDER_PREFS_KEY,JSON.stringify(openEventIds));}catch{/* UI preferences must never block tournament operation. */}
+  },[openEventIds]);
+  useEffect(()=>{
+    let cancelled=false,sequence=0;
+    const refresh=()=>{
+      const version=++sequence;
+      void listEvents(null).then(rows=>{if(!cancelled&&version===sequence)setLocalEvents(rows.filter(e=>e.source==='local'));})
+        .catch(()=>{if(!cancelled&&version===sequence)setLocalEvents([]);});
+    };
+    refresh();
+    window.addEventListener('focus',refresh);
+    window.addEventListener('tournament-events-change',refresh);
+    return()=>{cancelled=true;window.removeEventListener('focus',refresh);window.removeEventListener('tournament-events-change',refresh);};
+  },[location.key]);
+  function toggleEventFolder(id:string){
+    setOpenEventIds(old=>old.includes(id)?old.filter(value=>value!==id):[...old,id]);
+  }
 
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
@@ -142,7 +205,7 @@ export function AppShell() {
                 </span>
               </div>
               <div className="sidebar-tournament-scroll" role="region" aria-labelledby="sidebar-your-tournaments-heading" tabIndex={0}>
-                <SidebarTournamentList tournaments={yourTournaments}/>
+                <SidebarEventFolders tournaments={yourTournaments} events={localEvents} openIds={openEventIds} onToggle={toggleEventFolder} activeTournament={activeTournament} activeEvent={activeEvent}/>
                 {draftList}
               </div>
             </div>
@@ -152,7 +215,7 @@ export function AppShell() {
             <summary><span className="sidebar-mobile-live-title">Deine Turniere</span>
               <span className="sidebar-live-total">{yourTournaments.length}</span></summary>
             <div className="sidebar-tournament-scroll" role="region" aria-label="Deine Turniere und Entwürfe" tabIndex={0}>
-              <SidebarTournamentList tournaments={yourTournaments}/>
+              <SidebarEventFolders tournaments={yourTournaments} events={localEvents} openIds={openEventIds} onToggle={toggleEventFolder} activeTournament={activeTournament} activeEvent={activeEvent}/>
               {draftList}
             </div>
           </details>
