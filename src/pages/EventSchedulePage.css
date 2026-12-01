@@ -49,7 +49,7 @@
 /* Keep the expanded local-event toolbar compact after adding the copy action. */
 .event-schedule-page .event-compact-toolbar.is-local-event{gap:5px 7px}
 .event-schedule-page .event-compact-toolbar.is-local-event .event-selection-field{flex:1 1 180px;min-width:130px}
-.event-schedule-page .event-compact-toolbar.is-local-event .event-day-field{flex:0 1 122px;min-width:110px}
+.event-schedule-page .event-compact-toolbar.is-local-event .event-day-field{flex:0 1 auto;min-width:0}
 .event-schedule-page .event-compact-toolbar.is-local-event>.btn{padding-inline:7px;font-size:.74rem;white-space:nowrap}
 .event-schedule-page .event-compact-toolbar.is-local-event .event-view-switch{flex:none}
 @media(max-width:600px){.event-schedule-page .event-compact-toolbar.is-local-event .event-selection-field{flex-basis:100%}}
@@ -78,3 +78,20 @@
 .event-page-heading a[aria-disabled=true]{opacity:.45;cursor:not-allowed}
 
 .event-overview-card[aria-disabled=true]{opacity:.65;cursor:not-allowed}
+
+/* Keep the same inline day selector and control geometry in both event tabs. */
+.event-schedule-page .event-toolbar.event-compact-toolbar{align-items:center}
+.event-schedule-page .event-compact-toolbar .event-day-field{display:inline-flex;align-items:center;gap:7px;flex:0 1 auto;min-width:0}
+.event-compact-toolbar .event-day-field label{font-size:.75rem;font-weight:650;white-space:nowrap}
+.event-compact-toolbar .event-day-field select{min-width:0;max-width:100%;height:34px;min-height:34px;box-sizing:border-box;font-size:.8rem;padding:5px 8px}
+.event-schedule-page .event-compact-toolbar>.btn{height:34px;min-height:34px;box-sizing:border-box}
+.event-schedule-page .event-compact-toolbar .event-view-switch{box-sizing:border-box;height:34px;align-items:center;flex:none}
+.event-overview-card{align-content:start}
+.event-overview-members{min-width:0;border-top:1px solid #e2e8f0;padding-top:8px;display:grid;gap:6px}
+.event-overview-members h3{margin:0;font-size:.78rem;color:#344054}
+.event-overview-members ul{display:grid;gap:4px;list-style:none;padding:0;margin:0}
+.event-overview-members li{display:flex;align-items:baseline;gap:7px;min-width:0;font-size:.77rem;line-height:1.35;color:#344054}
+.event-overview-members li::before{content:'';width:5px;height:5px;flex:none;border-radius:50%;background:#7892b5;align-self:start;margin-top:.42em}
+.event-overview-members li span{min-width:0;overflow-wrap:anywhere}
+.event-overview-members p{margin:0;font-size:.75rem}
+@media(max-width:600px){.event-schedule-page .event-compact-toolbar .event-day-field{flex:0 1 auto}.event-compact-toolbar .event-day-field select{width:auto}}

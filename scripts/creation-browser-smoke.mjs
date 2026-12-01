@@ -1844,12 +1844,24 @@ try {
   const eventIndex=eventPage.getByRole('region',{name:'Gespeicherte Veranstaltungen',exact:true});
   await eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true}).waitFor();
   assert.equal(await eventIndex.locator('.event-overview-card').count(),1);
+  const originalEventCard=eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true});
+  assert.equal(await originalEventCard.locator('.event-overview-members li').count(),6);
+  assert.match(await originalEventCard.locator('.event-overview-members').innerText(),/Ortsturnier Wettbewerb 6/);
+  const eventFooterBox=await originalEventCard.locator('.event-overview-footer').boundingBox();
+  const eventMemberBox=await originalEventCard.locator('.event-overview-members').boundingBox();
+  assert.ok(eventMemberBox.y>=eventFooterBox.y+eventFooterBox.height-1,'members appear below the time and open link');
   assert.match(await eventIndex.innerText(),/24\.10\.2030/);
   await eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true}).click();
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
   assert.equal(await eventPage.getByLabel('Veranstaltung',{exact:true}).count(),0,'no event dropdown in detail');
   const eventToolbar=eventPage.getByRole('region',{name:'Veranstaltungen',exact:true});
-  assert.equal(await eventToolbar.getByLabel('Spieltag').count(),1);
+  const playingDay=eventToolbar.getByLabel('Spieltag',{exact:true});
+  await playingDay.waitFor();
+  assert.equal(await playingDay.count(),1);
+  const dayLabelBounds=await eventToolbar.locator('label[for="event-playing-day"]').boundingBox(),daySelectBounds=await playingDay.boundingBox();
+  assert.ok(dayLabelBounds.x+dayLabelBounds.width<=daySelectBounds.x+1,'day label sits left of the selector');
+  assert.ok(Math.abs((dayLabelBounds.y+dayLabelBounds.height/2)-(daySelectBounds.y+daySelectBounds.height/2))<=1.5,'day label and selector share a centerline');
+  const scheduledDay=await playingDay.inputValue();
   assert.equal(await eventPage.getByRole('link',{name:'Für Online-Turniere anmelden',exact:true}).count(),0);
   assert.ok((await eventToolbar.boundingBox()).height<=95,'selected local event controls should be compact');
   const chartMetrics=await chart.locator('.event-schedule-chart').evaluate(el=>{
@@ -1913,6 +1925,10 @@ try {
   assert.match(await chart.locator('.event-schedule-name').filter({hasText:'Ortsturnier Wettbewerb 6'}).innerText(),/12:00/);
   await eventPage.getByRole('button',{name:'Hallenplan',exact:true}).click();
   const hall=eventPage.getByRole('region',{name:'Gemeinsamer Hallenplan'});
+  await playingDay.waitFor();
+  assert.equal(await playingDay.inputValue(),scheduledDay);
+  const hallDayBounds=await playingDay.boundingBox();
+  assert.ok(Math.abs(hallDayBounds.x-daySelectBounds.x)<=1.5&&Math.abs(hallDayBounds.width-daySelectBounds.width)<=1.5,'day selector retains geometry in hall view');
   await hall.getByRole('button',{name:'Hallenplan einrichten',exact:true}).click();
   await hall.getByLabel('Anzahl physischer Tische').fill('5');
   await hall.getByRole('button',{name:'Tischanzahl erhöhen'}).click();
@@ -1997,6 +2013,9 @@ try {
   await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
   await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).waitFor();
   assert.equal(await eventIndex.locator('.event-overview-card').count(),2);
+  const copiedEventCard=eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true});
+  assert.equal(await copiedEventCard.locator('.event-overview-members li').count(),6);
+  assert.ok((await copiedEventCard.locator('.event-overview-members li').allTextContents()).every(name=>name.includes('(Testkopie)')));
   await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).click();
   await eventPage.getByRole('heading',{name:'Ortsturnier Testlauf',exact:true}).waitFor();
   const allCopies=JSON.parse(await snapshot());
