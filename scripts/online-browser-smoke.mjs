@@ -660,6 +660,53 @@ try {
   assert.deepEqual(rows.get(created),original);
   // A confirmed download and an allowlisted diagnostic must be available
   // even in the director without leaving the active workspace.
+  // Central event scheduling uses the existing owner API without mounting
+  // a remote director. A leased or stale competition cannot be overwritten.
+  const scheduled=await a.evaluate(async()=>{
+    const {prepareOnlineCreation,commitOnlineCreation}=await import('/src/services/onlineTournaments.ts');
+    const attempt=await prepareOnlineCreation({name:'Online Veranstaltungsplanung',sport:'table_tennis',discipline:'SINGLES',
+      tables:2,minimumMatches:1,estimatedDurationMinutes:60,scheduledStart:'2030-10-24T09:00',participantNames:['A','B','C','D'],
+      phases:[{type:'ROUND_ROBIN',label:'Liga',bestOf:1,entrantCount:4,groupCount:1,swissRounds:1,knockoutBestOf:[]}]});
+    await commitOnlineCreation(attempt);return attempt.tournament.id;
+  });
+  const originalSchedule=structuredClone(rows.get(scheduled));
+  await a.goto(base+'/#/events/schedule');
+  await a.getByRole('button',{name:'Online-Turniere laden',exact:true}).click();
+  await a.getByRole('button',{name:'Online-Stand aktualisieren',exact:true}).waitFor();
+  await a.getByRole('button',{name:'+ Veranstaltung erstellen',exact:true}).click();
+  await a.getByLabel('Veranstaltungsname').fill('Online Veranstaltung');
+  await a.getByLabel('Speicherart').selectOption('online');
+  await a.locator('.event-member-list label').filter({hasText:'Online Veranstaltungsplanung'}).getByRole('checkbox').check();
+  await a.getByRole('button',{name:'Veranstaltung speichern',exact:true}).click();
+  await a.getByRole('heading',{name:'Online Veranstaltung',exact:true}).waitFor();
+  await a.getByRole('button',{name:'Online Veranstaltungsplanung Startzeit ändern',exact:true}).click();
+  await a.getByLabel('Neue Startzeit').fill('11:00');
+  assert.deepEqual(rows.get(scheduled),originalSchedule);
+  leases.set(scheduled,crypto.randomUUID());
+  await a.getByRole('button',{name:'Startzeit übernehmen',exact:true}).click();
+  await a.getByRole('alert').filter({hasText:'Bearbeitung zuerst freigeben'}).waitFor();
+  assert.deepEqual(rows.get(scheduled),originalSchedule);
+  leases.delete(scheduled);
+  await a.getByRole('button',{name:'Startzeit übernehmen',exact:true}).click();
+  await a.getByText('Startzeit und Zeitplan gespeichert.',{exact:true}).waitFor();
+  const afterSchedule=rows.get(scheduled),recordKey='online-tournament:local-prototype-tournaments:v1:record:'+scheduled;
+  const afterRecord=JSON.parse(afterSchedule.payload.entries[recordKey]).tournament;
+  assert.equal(afterRecord.scheduledStart,'2030-10-24T11:00');
+  assert.equal(afterRecord.plannedSchedule[0].at,'2030-10-24T11:00');
+  assert.equal(afterSchedule.revision,originalSchedule.revision+1);
+  assert.equal(leases.has(scheduled),false);
+  for(const key of Object.keys(afterSchedule.payload.entries).filter(key=>key!==recordKey))assert.equal(afterSchedule.payload.entries[key],originalSchedule.payload.entries[key]);
+  const stale=await a.evaluate(async id=>{
+    const {rescheduleOnlineTournament}=await import('/src/services/onlineTournaments.ts');
+    try{await rescheduleOnlineTournament(id,1,'2030-10-24T12:00');return false;}catch(e){return String(e).includes('Online-Stand geändert');}
+  },scheduled);
+  assert.equal(stale,true);
+  assert.deepEqual(rows.get(scheduled),afterSchedule);
+  await a.reload();
+  await a.getByRole('heading',{name:'Online Veranstaltung',exact:true}).waitFor();
+  await a.getByRole('button',{name:'Online-Turniere laden',exact:true}).click();
+  await a.getByRole('button',{name:'Online-Stand aktualisieren',exact:true}).waitFor();
+  await a.getByRole('region',{name:'Gemeinsamer Zeitplan'}).getByRole('button',{name:'Online Veranstaltungsplanung Startzeit ändern',exact:true}).waitFor();
   await first.close(); await second.close();
   process.stdout.write('Online browser smoke passed: login, cloud creation, start, lost response, retry, second browser and stale revision.\n');
 } finally { await browser.close(); }

@@ -27,6 +27,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const signedIn=!!ownerId;
  const [params,setParams]=useSearchParams();
  const [events,setEvents]=useState<TournamentEvent[]>([]);
+ const [eventsLoaded,setEventsLoaded]=useState(false);
  const [eventError,setEventError]=useState('');
  const [editor,setEditor]=useState<EventDraft|null>(null);
  const [savingEvent,setSavingEvent]=useState(false);
@@ -80,17 +81,18 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  }
  useEffect(()=>{
   let active=true;
-  const refresh=()=>void listEvents(ownerId).then(rows=>{if(active)setEvents(rows);}).catch(()=>{if(active)setEventError('Veranstaltungen konnten nicht geladen werden.');});
+  const refresh=()=>void listEvents(ownerId).then(rows=>{if(active){setEvents(rows);setEventsLoaded(true);}}).catch(()=>{if(active){setEventsLoaded(true);setEventError('Veranstaltungen konnten nicht geladen werden.');}});
   refresh();window.addEventListener('focus',refresh);
   return()=>{active=false;window.removeEventListener('focus',refresh);};
  },[ownerId]);
- const event=events.find(e=>e.id===params.get('event'));
+ const requestedEvent=params.get('event');
+ const event=events.find(e=>e.id===requestedEvent);
  const local=useMemo(()=>localRecords.map(t=>eventPlanFromTournament(t,'local')),[localRecords]);
  const online=useMemo(()=>onlineRecords.map(r=>eventPlanFromTournament(r.tournament,'online')),[onlineRecords]);
  const records=new Map<string,{tournament:DemoTournament;revision?:number}>([...localRecords.map(t=>['local:'+t.id,{tournament:t}] as const),...onlineRecords.map(r=>['online:'+r.tournament.id,r] as const)]);
  let preview:DemoTournament|null=null,previewError='';
  if(edit){try{preview=rescheduleEventTournament(edit.original,edit.original.scheduledStart!.slice(0,10)+'T'+edit.time);}catch(e){previewError=e instanceof Error?e.message:'Ungültige Uhrzeit.';}}
- const basePlans=event?[...local,...online].filter(p=>p.source===event.source&&event.members.includes(p.id)):[...local,...drafts,...online].filter(p=>sources[p.source]);
+ const basePlans=requestedEvent&&!event?[]:event?[...local,...online].filter(p=>p.source===event.source&&event.members.includes(p.id)):[...local,...drafts,...online].filter(p=>sources[p.source]);
  const all=preview&&edit?basePlans.map(p=>p.key===edit.key?eventPlanFromTournament(preview!,p.source as 'local'|'online'):p):basePlans;
  const missingMembers=event?event.members.filter(id=>!basePlans.some(p=>p.id===id)):[];
  function selectEvent(id:string){
@@ -112,6 +114,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  }
  function beginEdit(p:EventPlan){
   const r=records.get(p.key);if(!r?.tournament.scheduledStart)return;
+  setExcluded(old=>{const next=new Set(old);next.delete(p.key);return next;});setDate(r.tournament.scheduledStart.slice(0,10));
   setStartError('');setMessage('');setEdit({key:p.key,time:r.tournament.scheduledStart.slice(11),original:r.tournament,revision:r.revision});
  }
  async function saveStart(){
@@ -149,7 +152,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const capacityNumber=event?event.capacity:capacity.trim()!==''&&Number.isInteger(Number(capacity))&&Number(capacity)>0?Number(capacity):null;
  const missing=selected.filter(p=>p.end===null||!p.segments.length);
  const noDate=all.filter(p=>!p.date);
- const colors=new Map(rows.map((p,i)=>[p.key,palette[i%palette.length]]));
+ const colors=new Map(rows.map((p,i)=>[p.key,palette[(event?Math.max(0,event.members.indexOf(p.id)):i)%palette.length]]));
  const mixedSports=new Set(selected.map(p=>p.sport)).size>1;
  const duplicate=selected.some(p=>selected.some(q=>p.key!==q.key&&p.name.trim().toLocaleLowerCase('de-DE')===q.name.trim().toLocaleLowerCase('de-DE')));
  const axisLabel=(n:number)=>n===bounds?.[1]?'24:00':time(n);
@@ -163,13 +166,14 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     <div className="event-toolbar"><label className="field">Veranstaltungsname<input maxLength={100} disabled={savingEvent} value={editor.name} onChange={e=>setEditor({...editor,name:e.target.value})}/></label>
     <label className="field">Speicherart<select disabled={!!editor.id||savingEvent} value={editor.source} onChange={e=>setEditor({...editor,source:e.target.value as 'local'|'online',members:[]})}><option value="local">Lokale Turniere</option>{signedIn&&<option value="online">Online-Turniere</option>}</select></label>
     <label className="field">Gemeinsame Spielflächen<input type="number" min="1" max="9999" disabled={savingEvent} value={editor.capacity??''} onChange={e=>setEditor({...editor,capacity:e.target.value===''?null:Number(e.target.value)})}/></label></div>
-    <h3>Bestehende Turniere zuordnen</h3>
+    <div className="actions"><h3>Bestehende Turniere zuordnen</h3><button className="btn small" disabled={savingEvent||!editorPlans.length} onClick={()=>setEditor({...editor,members:[...new Set([...editor.members,...editorPlans.map(p=>p.id)])]})}>Alle angezeigten auswählen</button><button className="btn small" disabled={savingEvent||!editor.members.length} onClick={()=>setEditor({...editor,members:[]})}>Auswahl aufheben</button></div>
     {editor.source==='online'&&!onlineLoaded&&<p className="muted">Online-Turniere zuerst über den Ladebutton abrufen.</p>}
     <div className="event-member-list">{editorPlans.map(p=><label key={p.key}><input type="checkbox" disabled={savingEvent} checked={editor.members.includes(p.id)} onChange={e=>setEditor({...editor,members:e.target.checked?[...editor.members,p.id]:editor.members.filter(id=>id!==p.id)})}/><span><strong>{p.name}</strong><small>{p.date?dateLabel(p.date):'Termin offen'} · {p.start===null?'–':time(p.start)} · {p.tables} Flächen</small></span></label>)}
     {editor.members.filter(id=>!editorPlans.some(p=>p.id===id)).map(id=><label key={id}><input type="checkbox" disabled={savingEvent} checked onChange={()=>setEditor({...editor,members:editor.members.filter(v=>v!==id)})}/><span>Zuordnung derzeit nicht verfügbar (abwählen zum Entfernen)</span></label>)}</div>
     <p className="muted">{editor.members.length} Turniere zugeordnet. Entfernen einer Zuordnung löscht kein Turnier.</p>
     <div className="actions"><button className="btn primary" disabled={savingEvent||!editor.name.trim()||!editor.members.length} onClick={()=>void persistEvent()}>{savingEvent?'Speichere …':'Veranstaltung speichern'}</button><button className="btn" disabled={savingEvent} onClick={()=>setEditor(null)}>Abbrechen</button></div>
    </div>}
+   {requestedEvent&&!event&&<p role="status">{eventsLoaded?'Diese Veranstaltung ist in diesem Browser oder Konto nicht verfügbar.':'Veranstaltung wird geladen …'}</p>}
    {eventError&&<p role="alert" className="field-error">{eventError}</p>}{message&&<p role="status">{message}</p>}
    {event&&<p className="muted">{event.members.length} verknüpfte Turniere · Zuordnung in diesem Browser gespeichert. {event.source==='online'?'Bestätigte Startzeitänderungen werden in der Online-Datenbank gespeichert.':''}</p>}
    {missingMembers.length>0&&<p role="status">Für {missingMembers.length} verknüpfte Turniere liegen noch keine Daten vor. Online-Stand laden oder Zuordnung prüfen.</p>}
@@ -194,11 +198,11 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   <section className="card" aria-label="Gemeinsamer Zeitplan">
    <h2>Geplanter Ablauf {chosen&&'· '+dateLabel(chosen)}</h2>
    <p className="muted">Rechnerische Prognose aus der gespeicherten Phasenplanung. Flächenbedarf = Summe der konfigurierten Kontingente während der Spielphasen; keine tatsächliche Tischbelegung oder Reservierung.</p>
-   {edit&&<div className="event-start-editor"><strong>Startzeit ändern: {edit.original.name}</strong><div className="event-toolbar">
+   {edit&&<div className="event-start-editor"><strong>Startzeit ändern: {edit.original.name} · {dateLabel(edit.original.scheduledStart!.slice(0,10))}</strong><div className="event-toolbar">
     <label className="field">Neue Startzeit<input type="time" step="60" disabled={savingStart} value={edit.time} onChange={e=>setEdit({...edit,time:e.target.value})}/></label>
     <div className="actions">{[-15,-5,5,15].map(delta=><button key={delta} className="btn small" disabled={savingStart||!edit.time} onClick={()=>{const [h,m]=edit.time.split(':').map(Number);const n=Math.max(0,Math.min(1439,h*60+m+delta));setEdit({...edit,time:String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')});}}>{delta>0?'+':''}{delta} Min.</button>)}</div>
     <button className="btn primary" disabled={!preview||savingStart||preview.scheduledStart===edit.original.scheduledStart} onClick={()=>void saveStart()}>{savingStart?'Speichere …':'Startzeit übernehmen'}</button><button className="btn" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>Abbrechen</button></div>
-    {previewError&&<p role="alert" className="field-error">{previewError}</p>}{startError&&<p role="alert" className="field-error">{startError}</p>}{preview&&<p className="muted">Vorschau – noch nicht gespeichert. Endzeiten und Flächenbedarf werden sofort neu berechnet.</p>}</div>}
+    {previewError&&<p role="alert" className="field-error">{previewError}</p>}{startError&&<p role="alert" className="field-error">{startError} {edit.key.startsWith('online:')&&<a href={onlineWorkspaceUrl(edit.original.id)}>Einzelturnier zur Klärung öffnen</a>}</p>}{preview&&<p className="muted">Vorschau – noch nicht gespeichert. Endzeiten und Flächenbedarf werden sofort neu berechnet. Die Übernahme gilt für das Originalturnier und damit auch für andere Ansichten.</p>}</div>}
    <div className="event-legend"><span><i/>Spielphase (Farbe je Wettbewerb)</span><span className="pause"><i/>Pause</span><span className="demand"><i/>Flächenbedarf</span></div>
    {rows.length===0?<p>Keine Turniere für diesen Tag vorhanden.</p>:<div className="event-schedule-scroll"><div className="event-schedule-chart">
     <div/><div className="event-time-axis">{start!==null&&ticks.map(t=><span key={t} style={{left:percent(t)+'%'}}>{axisLabel(t)}</span>)}</div>
