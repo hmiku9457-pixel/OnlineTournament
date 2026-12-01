@@ -1,0 +1,21 @@
+/* Compact event dialogs leave the timeline in its normal position. */
+.event-action-dialog{width:min(520px,calc(100% - 24px));max-height:calc(100dvh - 32px);box-sizing:border-box;overflow:auto;border:1px solid #dce5f1;border-radius:14px;background:#fff;color:#101828;padding:16px;box-shadow:0 24px 60px rgb(16 24 40 / 24%)}
+.event-action-dialog[open]{display:grid;gap:12px}
+.event-action-dialog::backdrop{background:rgb(16 24 40 / 40%)}
+.event-action-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.event-action-dialog h2,.event-action-dialog p{margin:0}
+.event-action-dialog h2{font-size:1.1rem}
+.event-action-dialog .muted{font-size:.8rem;line-height:1.4}
+.event-action-dialog .actions{display:flex;justify-content:flex-end;gap:8px;margin:0}
+.event-action-dialog .actions>.btn{min-height:36px}
+.event-action-context{display:grid;gap:3px;border:1px solid #dce5f1;background:#f8fafc;border-radius:8px;padding:8px 10px;overflow-wrap:anywhere}
+.event-action-context span{font-size:.76rem;color:#64748b}
+.event-action-fields{display:grid;gap:5px;border:0;padding:0;margin:0;min-width:0}
+.event-start-controls{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;align-items:center}
+.event-start-controls .clock-picker-trigger,.event-start-adjust>.btn{height:36px;min-height:36px;box-sizing:border-box}
+.event-start-adjust{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.event-start-adjust>.btn{padding:4px;white-space:nowrap;font-size:.74rem}
+.event-start-comparison{display:grid;grid-template-columns:1fr minmax(0,1.35fr) minmax(0,1.35fr);gap:6px 10px;align-items:center;background:#f8fafc;border:1px solid #dce5f1;border-radius:8px;padding:9px;font-size:.78rem;font-variant-numeric:tabular-nums}
+.event-start-comparison>span{color:#64748b}
+.event-start-comparison>strong:nth-child(3n){color:#1e4f90}
+@media(max-width:440px){.event-start-controls{grid-template-columns:1fr}.event-start-comparison{gap:5px;font-size:.72rem}.event-action-dialog .actions{flex-wrap:wrap}}

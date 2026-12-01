@@ -1,3 +1,4 @@
+import { buildTestTournament } from '@/domain/eventTestCopy';
 import { rescheduleEventTournament } from '@/domain/eventSchedule';
 import { localTournamentStorage, flushPendingLocalTournamentWrites } from '@/services/localTournamentStorage';
 import { buildPlannedTimeline, plannedActiveBreakMinutes, validatePlannedSchedule, isValidLocalDateTime, isStartAtOrAfterNow, type PlannedScheduleItem } from '@/domain/tournamentSchedule';
@@ -769,6 +770,42 @@ export async function updatePrestartTournamentPhasesSafely(
     if (result.ok) await flushPendingLocalTournamentWrites();
     return result;
   });
+}
+
+/** Create independent, unstarted test competitions in one local storage batch.
+ * Do not copy runtime keys, withdrawals, manually prepared draws or access codes. */
+export async function copyLocalEventTournaments(ids:string[]):Promise<DemoTournament[]> {
+ await flushPendingLocalTournamentWrites();
+ const all=readLocalTournaments();
+ const originals=ids.map(id=>all.find(t=>t.id===id));
+ if(new Set(ids).size!==ids.length||originals.some(t=>!t||hasStartedAnyStage(t,getPhaseLifecycle(t).startedStageIds)))
+  throw new Error('Mindestens ein Wettbewerb fehlt oder wurde bereits gestartet.');
+ const usedNames=new Set(all.map(t=>t.name.trim().toLocaleLowerCase('de-DE')));
+ const usedCodes=new Set(all.flatMap(t=>Object.values(t.participantCodes??{})));
+ const copies=originals.map(t=>{
+  const original=t!;
+  const base=original.name+' (Testkopie)';
+  let name=base,n=2;
+  while(usedNames.has(name.toLocaleLowerCase('de-DE')))name=base+' '+n++;
+  usedNames.add(name.toLocaleLowerCase('de-DE'));
+  return buildTestTournament(original,createId(),name,usedCodes);
+ });
+ writeLocalTournaments([...copies,...all]);
+ await flushPendingLocalTournamentWrites();
+ window.dispatchEvent(new Event('mock-runtime-change'));
+ return copies;
+}
+
+/** Compensate for a rejected event save, without touching originals or any
+ * test competition that has already been changed or started elsewhere. */
+export async function removeUnchangedEventCopies(copies:DemoTournament[]):Promise<void>{
+ await flushPendingLocalTournamentWrites();
+ const all=readLocalTournaments(),expected=new Map(copies.map(t=>[t.id,JSON.stringify(t)]));
+ if(copies.some(t=>{const current=all.find(v=>v.id===t.id);return !current||JSON.stringify(current)!==expected.get(t.id)||hasStartedAnyStage(current,getPhaseLifecycle(current).startedStageIds);}))
+  throw new Error('Testturniere wurden inzwischen verändert; sie bleiben zur manuellen Zuordnung erhalten.');
+ writeLocalTournaments(all.filter(t=>!expected.has(t.id)));
+ await flushPendingLocalTournamentWrites();
+ window.dispatchEvent(new Event('mock-runtime-change'));
 }
 
 export async function rescheduleLocalTournament(id:string,expected:DemoTournament,newStart:string):Promise<DemoTournament>{
