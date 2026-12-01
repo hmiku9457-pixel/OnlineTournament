@@ -250,8 +250,12 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   <section className="card" aria-label="Gemeinsamer Zeitplan">
    <h2>Geplanter Ablauf {chosen&&'· '+dateLabel(chosen)}</h2>
    <p className="muted">Rechnerische Prognose aus der gespeicherten Phasenplanung.</p>
-   {edit&&<EventActionDialog title="Startzeit ändern" locked={savingStart} onClose={()=>{setEdit(null);setStartError('');}}>
-    <div className="event-action-context"><strong>{edit.original.name}</strong><span>{dateLabel(edit.original.scheduledStart!.slice(0,10))}</span></div>
+   {edit&&<section id="event-start-collapse" className="event-start-collapse" aria-labelledby="event-start-heading">
+    <header className="event-start-collapse-head">
+     <div><h3 id="event-start-heading">Startzeit ändern</h3><span>{edit.original.name} · {dateLabel(edit.original.scheduledStart!.slice(0,10))}</span></div>
+     <button type="button" className="btn small event-start-close" aria-label="Startzeitbearbeitung einklappen" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>×</button>
+    </header>
+    <div className="event-start-collapse-body">
     <fieldset className="event-action-fields" disabled={savingStart}>
      <label className="field" htmlFor="event-new-start">Neue Startzeit</label>
      <div className="event-start-controls"><ClockTimePicker id="event-new-start" label="Startzeit" value={edit.time} onChange={value=>setEdit(old=>old?{...old,time:value}:old)}/>
@@ -263,23 +267,24 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
      <strong>Start</strong><strong>{edit.original.scheduledStart!.slice(11)}</strong><strong>{edit.time}</strong>
      <strong>Spielende</strong><strong>{(()=>{const end=eventPlanFromTournament(edit.original,'local').end;return end===null?'–':toLocalDateTime(new Date(end)).replace('T',' ');})()}</strong><strong>{(()=>{const end=preview?eventPlanFromTournament(preview,'local').end:null;return end===null?'–':toLocalDateTime(new Date(end)).replace('T',' ');})()}</strong>
     </div>
+    <div className="actions"><button type="button" className="btn" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>Abbrechen</button><button type="button" className="btn primary" disabled={!preview||savingStart||preview.scheduledStart===edit.original.scheduledStart} onClick={()=>void saveStart()}>{savingStart?'Speichere …':'Startzeit übernehmen'}</button></div>
+    </div>
     {previewError&&<p role="alert" className="field-error">{previewError}</p>}{startError&&<p role="alert" className="field-error">{startError} {edit.key.startsWith('online:')&&<a href={onlineWorkspaceUrl(edit.original.id)}>Einzelturnier zur Klärung öffnen</a>}</p>}
     <p className="muted">Der Ablaufplan zeigt die Vorschau. Erst beim Übernehmen wird der neue Zeitplan im ausgewählten Turnier gespeichert.</p>
-    <div className="actions"><button type="button" className="btn" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>Abbrechen</button><button type="button" className="btn primary" disabled={!preview||savingStart||preview.scheduledStart===edit.original.scheduledStart} onClick={()=>void saveStart()}>{savingStart?'Speichere …':'Startzeit übernehmen'}</button></div>
-   </EventActionDialog>}
+   </section>}
    <div className="event-legend"><span><i/>Spielphase (Farbe je Wettbewerb)</span><span className="pause"><i/>Pause</span></div>
    {rows.length===0?<p>Keine Turniere für diesen Tag vorhanden.</p>:<div className="event-schedule-scroll"><div className="event-schedule-chart">
     <div/><div className="event-time-axis">{start!==null&&ticks.map(t=><span key={t} style={{left:percent(t)+'%'}}>{axisLabel(t)}</span>)}</div>
     {rows.map((p,index)=><Fragment key={p.key}>
-     <div className={'event-schedule-name'+(index%2?' is-alternate':'')}>
+     <div className={'event-schedule-name'+(index%2?' is-alternate':'')+(edit?.key===p.key?' is-editing':'')}>
       <label className="event-row-title"><input type="checkbox" checked={!excluded.has(p.key)} aria-label={p.name+' in Tagesplanung berücksichtigen'} onChange={e=>setExcluded(old=>{const next=new Set(old);if(e.target.checked)next.delete(p.key);else next.add(p.key);return next;})}/><strong><PlanLink plan={p}/></strong></label>
       <div className="event-row-start">
        <strong>{p.start===null?'–':time(p.start)} – {p.end===null?'–':time(p.end)}</strong>
        <small>· {disciplineLabel(p.discipline)} · <span title={p.participants+' Teilnehmer'}>{p.participants} TN</span>{p.source==='draft'?' · Entwurf':''}</small>
-       {event&&<button className="btn small" disabled={!!edit||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>beginEdit(p)} aria-label={p.name+' Startzeit ändern'}>Ändern</button>}
+       {event&&<button className="btn small" aria-expanded={edit?.key===p.key} aria-controls={edit?.key===p.key?'event-start-collapse':undefined} disabled={!!edit&&edit.key!==p.key||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>{if(edit?.key===p.key){setEdit(null);setStartError('');}else beginEdit(p);}} aria-label={p.name+' Startzeit ändern'}>{edit?.key===p.key?'Einklappen':'Ändern'}</button>}
       </div>
      </div>
-     <div className={'event-track'+(index%2?' is-alternate':'')}>
+     <div className={'event-track'+(index%2?' is-alternate':'')+(edit?.key===p.key?' is-editing':'')}>
       {start!==null&&ticks.map(t=><i key={t} className="event-grid-line" style={{left:percent(t)+'%'}}/>)}
       {excluded.has(p.key)?<small className="event-track-note muted">Nicht berücksichtigt</small>:p.end===null?<small className="event-track-note muted">Zeitplan offen</small>:p.segments.filter(s=>s.end>axisStart&&s.start<axisEnd).map((s,i)=>{
        const shortLabel=s.label==='K.-o.-Phase'?'K.-o.':s.label==='Gruppenphase'?'Gruppe':s.label==='Schweizer System'?'Schweizer':s.label;
