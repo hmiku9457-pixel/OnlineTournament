@@ -52,6 +52,8 @@ export class RemoteWriteUnavailableError extends Error {}
 interface RemoteRecovery { snapshot: TournamentBackup; values: Map<string, string>; retryable: boolean }
 let remote: { id: string; save: (snapshot: TournamentBackup) => Promise<void>; confirmed: Map<string, string>; recovery?: RemoteRecovery; invalidated?: boolean; stale?: boolean } | null = null;
 
+export function isRemoteTournamentStorage():boolean{return remote!==null;}
+
 function nativeStorage(): Storage { return window.localStorage; }
 function allLocalKeys(): string[] {
   const store = nativeStorage();
@@ -571,6 +573,22 @@ export function runRemoteTournamentBatch<T>(action:()=>T):T {
     window.dispatchEvent(new Event('mock-phase-change'));
     throw error;
   }
+}
+/** Local compound writes share a canonical CAS commit. Roll back synchronous
+ * failures before scheduling persistence; never use with an asynchronous callback. */
+export function runLocalEventBatch<T>(action:()=>T):T {
+ requireWritableStorage();
+ if(remote)throw new Error('Zentrale Leitung ist nur lokal verfügbar.');
+ if(!ready)return action();
+ if(pendingChanges.size||outstandingCommits)throw new Error('Bitte laufende Speicherung abschließen.');
+ const before=new Map(workingValues);
+ try{return action();}
+ catch(error){workingValues=before;pendingChanges.clear();
+  window.dispatchEvent(new Event('tournament-canonical-refresh'));
+  window.dispatchEvent(new Event('mock-runtime-change'));
+  window.dispatchEvent(new Event('mock-phase-change'));
+  throw error;
+ }
 }
 export function hasPendingRemoteWrites(): boolean {
   return remote !== null && (pendingChanges.size > 0 || outstandingCommits > 0);

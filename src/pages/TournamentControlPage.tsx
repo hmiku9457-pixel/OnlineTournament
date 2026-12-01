@@ -1,3 +1,4 @@
+import { eventControlForTournament } from '@/services/eventControlState';
 import { planControlAssignments } from '@/domain/controlAssignment';
 import { prestartRecoveryStorageKey } from '@/services/localTournamentStorage';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -1260,6 +1261,7 @@ export function TournamentControlPage() {
               <span className={`badge control-tournament-status status-${tournament.status.toLowerCase()}`}>Status: {statusLabel(tournament.status)}</span>
             </div>
             <p className="muted">{disciplineLabel(tournament.discipline)} · {participants.length} Teilnehmer · {tournament.tables} {venue.plural} · {tournament.stages.length} Phasen</p>
+            {eventControlForTournament(tournament.id)&&<p className="muted">Zentrale Veranstaltungsleitung aktiv. Die hier angezeigten Tischnummern sind interne Slots. Physische Tischzuweisungen erfolgen ausschließlich im <a href={'#/events/schedule?event='+encodeURIComponent(eventControlForTournament(tournament.id)!.eventId)}>gemeinsamen Hallenplan</a>.</p>}
           </div>
           <div className="control-header-tools no-print">
             <div className="actions control-primary-actions">

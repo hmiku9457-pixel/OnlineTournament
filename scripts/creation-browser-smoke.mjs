@@ -2091,6 +2091,34 @@ try {
   await eventEditor.waitFor();
   assert.equal(await eventEditor.locator('.event-member-list input[type=checkbox]').count(),1,'removed tournament is available again');
   await eventEditor.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  // Exercise the new central workspace with the original six-competition day.
+  await eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true}).click();
+  await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
+  await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Zentrale Leitung aktivieren',exact:true}).click();
+  const central=eventPage.getByRole('region',{name:'Zentrale Veranstaltungsleitung',exact:true});
+  await central.waitFor();
+  const firstCompetition=central.locator('.event-live-competition').filter({hasText:'Ortsturnier Freizeit Erwachsene Doppel'});
+  await firstCompetition.getByRole('button',{name:'Turnier starten',exact:true}).click();
+  const startCompetition=eventPage.getByRole('dialog',{name:'Turnier starten',exact:true});
+  await startCompetition.getByRole('button',{name:'Verbindlich starten',exact:true}).click();
+  await central.getByRole('button',{name:'Automatisch zuweisen',exact:true}).click();
+  await central.locator('.event-live-table.occupied').first().waitFor();
+  assert.ok(await central.locator('.event-live-table.occupied').count()<=2);
+  assert.equal(await central.getByRole('button',{name:'Leitung beenden',exact:true}).isDisabled(),true);
+  await eventPage.reload();
+  await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
+  await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
+  await central.locator('.event-live-table.occupied').first().waitFor();
+  const liveTables=central.locator('.event-live-table.occupied');
+  while(await liveTables.count()){
+    await liveTables.first().click();
+    const liveDialog=eventPage.getByRole('dialog',{name:/^Hallentisch /});
+    await liveDialog.getByRole('button',{name:'Zuweisung aufheben',exact:true}).click();
+    await liveDialog.waitFor({state:'hidden'});
+  }
+  await central.getByRole('button',{name:'Leitung beenden',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Zentrale Leitung aktivieren',exact:true}).waitFor();
   assert.deepEqual(eventErrors,[]);
   await eventContext.close();
 

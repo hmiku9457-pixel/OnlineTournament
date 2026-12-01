@@ -1,3 +1,4 @@
+import { eventControlState } from '@/services/eventControlState';
 import {reconcileEventVenue,validateEventVenue,type EventVenue} from '@/domain/eventVenue';
 export interface TournamentEvent {
  id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;
@@ -34,6 +35,7 @@ export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>
  });}finally{db.close();}
 }
 export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<TournamentEvent>{
+ if(draft.id&&eventControlState(draft.id))throw new Error('Zentrale Leitung zuerst beenden, bevor die Veranstaltung oder der Hallenplan geändert wird.');
  const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity};
  if(draft.venue!==undefined){
   const errors=validateEventVenue(draft.venue,[...new Set([...draft.members,...draft.venue.tables.map(t=>t.reservedFor).filter((id):id is string=>id!==null),...Object.keys(draft.venue.limits)])]);

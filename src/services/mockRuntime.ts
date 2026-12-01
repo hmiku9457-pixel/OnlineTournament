@@ -1,3 +1,6 @@
+import { eventControlForTournament,eventControlState,type EventControlState } from '@/services/eventControlState';
+import { eventSidePeople,eventPersonConflict } from '@/domain/eventPeople';
+import { eligibleEventTables,eventTableLimit } from '@/domain/eventVenue';
 import { participantId, participantName } from '@/domain/participantIdentity';
 import { localTournamentStorage } from '@/services/localTournamentStorage';
 import { groupLetter } from '@/domain/groupLabels';
@@ -48,6 +51,8 @@ export interface MockRuntimeMatch {
   requiresWinner: boolean;
   pauseA: number | null;
   pauseB: number | null;
+  eventId?:string;
+  physicalTable?:number;
   /** True pause before this match started, not the current elapsed time. */
   startedAt?: number;
   sets?: MatchSet[];
@@ -78,6 +83,8 @@ interface StoredMatchRuntime {
   table?: string;
   status?: MockMatchState;
   startedAt?: number;
+  eventId?:string;
+  physicalTable?:number;
   pauseAtStartA?: number | null;
   pauseAtStartB?: number | null;
 }
@@ -601,6 +608,8 @@ function applyStoredState(match: MockRuntimeMatch, storedResults: ReadonlyMap<st
     table: savedRuntime?.table ?? match.table,
     status,
     startedAt: savedRuntime?.startedAt,
+    eventId: savedRuntime?.eventId,
+    physicalTable: savedRuntime?.physicalTable,
     pauseA: savedRuntime?.startedAt ? (savedRuntime.pauseAtStartA ?? null) : status === 'FINISHED' ? null : match.pauseA,
     pauseB: savedRuntime?.startedAt ? (savedRuntime.pauseAtStartB ?? null) : status === 'FINISHED' ? null : match.pauseB,
     score: savedResult?.thirdPlaceSkipped ? 'Beide Platz 3' : savedResult?.forcedWinner && !savedResult.sets.length ? 'W.O.' : savedResult ? resultScore(match.sport, savedResult.sets) : match.score,
@@ -802,6 +811,7 @@ function getAssignmentBlockReasonForSnapshot(
 }
 
 export function getMockAssignmentBlockReason(tournament: DemoTournament, matchId: string, table: string) {
+  if(eventControlForTournament(tournament.id))return 'Tischzuweisung erfolgt über die zentrale Veranstaltungsleitung.';
   // Immer den aktuellen gespeicherten Zustand verwenden, auch bei alten React-Snapshots.
   const currentTournament = getAllMockTournaments().find((item) => item.id === tournament.id) ?? tournament;
   const matches = getMockRuntimeMatches(currentTournament);
@@ -809,11 +819,11 @@ export function getMockAssignmentBlockReason(tournament: DemoTournament, matchId
 }
 
 /** Dieselbe Prüfung wie beim tatsächlichen Zuweisen, aber für die gesamte Warteschlange in einem Snapshot. */
-export function getMockQueueAssignableTables(tournament: DemoTournament): Map<string, string[]> {
+export function getMockQueueAssignableTables(tournament: DemoTournament, eventReadOnly=false): Map<string, string[]> {
   const currentTournament = getAllMockTournaments().find((item) => item.id === tournament.id) ?? tournament;
   const matches = getMockRuntimeMatches(currentTournament);
   const waiting = matches.filter(match=>match.status==='WAITING');
-  if(currentTournament.status!=='RUNNING')return new Map(waiting.map(match=>[match.id,[]]));
+  if(currentTournament.status!=='RUNNING'||(!eventReadOnly&&eventControlForTournament(tournament.id)))return new Map(waiting.map(match=>[match.id,[]]));
   const blockedTables = new Set(getBlockedMockTables(currentTournament));
   const occupiedTables=new Set<string>();
   const occupiedParticipants=new Set<string>();
@@ -834,17 +844,20 @@ export function getMockQueueAssignableTables(tournament: DemoTournament): Map<st
 /** Zuweisung = Spielstart. Restzeit ist der Wert genau zum Startzeitpunkt. */
 export function assignMockMatchToTable(tournament: DemoTournament, matchId: string, table: string) {
   if (getMockAssignmentBlockReason(tournament, matchId, table)) return false;
+  return assignValidatedMockMatch(tournament,matchId,table);
+}
+function assignValidatedMockMatch(tournament:DemoTournament,matchId:string,table:string,event?:{eventId:string;physicalTable:number}){
   const match = getMockRuntimeMatches(tournament).find((item) => item.id === matchId);
   if (!match) return false;
   const previous = readRuntime().find((item) => item.matchId === matchId);
   const now = Date.now();
   const lastFinish = getLatestFinishedTimes(tournament, readResults());
   updateRuntime(matchId, {
-    table, status: 'LIVE', startedAt: previous?.startedAt ?? now,
+    table, eventId:event?.eventId,physicalTable:event?.physicalTable,status: 'LIVE', startedAt: previous?.startedAt ?? now,
     pauseAtStartA: previous?.startedAt ? previous.pauseAtStartA : getElapsedRestMinutes(lastFinish.get(match.sideA), now),
     pauseAtStartB: previous?.startedAt ? previous.pauseAtStartB : getElapsedRestMinutes(lastFinish.get(match.sideB), now),
   });
-  recordMockAudit({ tournamentId: tournament.id, matchId, actor: 'Turnierleitung (lokal)', action: 'MATCH_ASSIGNED', description: `${match.sideA} – ${match.sideB}: Spiel an ${table} gestartet`, after: table });
+  recordMockAudit({ tournamentId: tournament.id, matchId, actor: 'Turnierleitung (lokal)', action: 'MATCH_ASSIGNED', description: `${match.sideA} – ${match.sideB}: Spiel an ${event?'Hallentisch '+event.physicalTable:table} gestartet`, after: event?'Hallentisch '+event.physicalTable:table });
   return true;
 }
 
@@ -852,13 +865,14 @@ export function assignMockMatchToTable(tournament: DemoTournament, matchId: stri
 export function unassignMockMatch(tournament: DemoTournament, matchId: string) {
   const match = getMockRuntimeMatches(tournament).find((item) => item.id === matchId);
   if (!match || !isActiveTableMatch(match)) return false;
-  updateRuntime(matchId, { table: 'Noch offen', status: 'WAITING' });
+  updateRuntime(matchId, { table: 'Noch offen', eventId:undefined,physicalTable:undefined,status: 'WAITING' });
   recordMockAudit({ tournamentId: tournament.id, matchId, actor: 'Turnierleitung (lokal)', action: 'MATCH_UNASSIGNED', description: `Zuweisung von ${match.sideA} – ${match.sideB} aufgehoben (Sätze bleiben erhalten)`, before: match.table, after: 'Warteschlange' });
   return true;
 }
 
 /** Verlegt eine bereits gestartete Partie ohne Verlust von Sätzen oder Startzeit. */
 export function moveMockMatchToTable(tournament: DemoTournament, matchId: string, table: string) {
+  if(eventControlForTournament(tournament.id))return false;
   const match = getMockRuntimeMatches(tournament).find((item) => item.id === matchId);
   if (!match || !isActiveTableMatch(match) || match.table === table) return false;
   if (!/^Tisch [1-9]\d*$/.test(table) || Number(table.slice(6)) > tournament.tables) return false;
@@ -869,6 +883,54 @@ export function moveMockMatchToTable(tournament: DemoTournament, matchId: string
   return true;
 }
 
+export interface EventRuntimeEntry { tournament:DemoTournament;match:MockRuntimeMatch }
+export interface EventRuntimeSnapshot { tournaments:DemoTournament[];active:EventRuntimeEntry[];waiting:EventRuntimeEntry[];issues:string[];localSlots:Map<string,string[]> }
+export function getEventRuntimeSnapshot(state:EventControlState):EventRuntimeSnapshot{
+ const tournaments=getAllMockTournaments().filter(t=>state.members.includes(t.id));
+ const active:EventRuntimeEntry[]=[],waiting:EventRuntimeEntry[]=[],issues:string[]=[],localSlots=new Map<string,string[]>();
+ if(tournaments.length!==state.members.length)issues.push('Mindestens ein zugeordnetes Turnier fehlt.');
+ for(const tournament of tournaments){
+  for(const match of getMockRuntimeMatches(tournament)){
+   if(isActiveTableMatch(match))active.push({tournament,match});
+   else if(match.status==='WAITING')waiting.push({tournament,match});
+  }
+  for(const [id,tables] of getMockQueueAssignableTables(tournament,true))localSlots.set(id,tables);
+ }
+ const occupied=new Set<number>();
+ for(const {tournament,match} of active){
+  const number=match.physicalTable;
+  if(match.eventId!==state.eventId||!number||!eligibleEventTables(state.venue,tournament.id).includes(number)||occupied.has(number))
+   issues.push('Unklare oder widersprüchliche Hallenbelegung: '+tournament.name+' / '+match.sideA+' – '+match.sideB);
+  if(number)occupied.add(number);
+ }
+ for(const tournament of tournaments)if(active.filter(e=>e.tournament.id===tournament.id).length>eventTableLimit(state.venue,tournament.id,tournament.tables))issues.push('Tischkontingent überschritten: '+tournament.name);
+ return {tournaments,active,waiting,issues,localSlots};
+}
+export function eventAssignmentReason(state:EventControlState,snapshot:EventRuntimeSnapshot,entry:EventRuntimeEntry,physicalTable:number):string|null{
+ if(snapshot.issues.length)return snapshot.issues[0];
+ const {tournament,match}=entry;
+ if(!snapshot.waiting.some(e=>e.match.id===match.id)||!snapshot.localSlots.get(match.id)?.length)return 'Spiel ist sportlich noch nicht zuweisbar oder pausiert.';
+ if(!eligibleEventTables(state.venue,tournament.id).includes(physicalTable))return 'Tisch gesperrt oder für einen anderen Wettbewerb reserviert.';
+ if(snapshot.active.some(e=>e.match.physicalTable===physicalTable))return 'Physischer Tisch bereits belegt.';
+ if(snapshot.active.filter(e=>e.tournament.id===tournament.id).length>=eventTableLimit(state.venue,tournament.id,tournament.tables))return 'Tischkontingent erreicht.';
+ const target=[...eventSidePeople(tournament,match.sideA),...eventSidePeople(tournament,match.sideB)];
+ for(const other of snapshot.active){
+  const people=[...eventSidePeople(other.tournament,other.match.sideA),...eventSidePeople(other.tournament,other.match.sideB)];
+  for(const a of target)for(const b of people){const reason=eventPersonConflict(a,b,state.links);if(reason)return reason;}
+ }
+ return null;
+}
+/** The physical mapping and engine start share the existing runtime write.
+ * Local storage CAS commits this runtime and audit together. */
+export function assignMockEventMatch(eventId:string,matchId:string,physicalTable:number):string|null{
+ const state=eventControlState(eventId);if(!state)return 'Zentrale Leitung nicht aktiv.';
+ const snapshot=getEventRuntimeSnapshot(state),entry=snapshot.waiting.find(e=>e.match.id===matchId);
+ if(!entry)return 'Spiel nicht mehr in der Warteschlange.';
+ const reason=eventAssignmentReason(state,snapshot,entry,physicalTable);if(reason)return reason;
+ const slot=snapshot.localSlots.get(matchId)?.[0];if(!slot)return 'Kein turnierinterner Tischslot frei.';
+ if(getAssignmentBlockReasonForSnapshot(entry.tournament,matchId,slot,getMockRuntimeMatches(entry.tournament),new Set(getBlockedMockTables(entry.tournament)),entry.tournament.status))return 'Spiel nicht mehr zuweisbar.';
+ return assignValidatedMockMatch(entry.tournament,matchId,slot,{eventId,physicalTable})?null:'Spielstart fehlgeschlagen.';
+}
 export function startMockMatch(matchId: string) {
   updateRuntime(matchId, { status: 'LIVE' });
 }

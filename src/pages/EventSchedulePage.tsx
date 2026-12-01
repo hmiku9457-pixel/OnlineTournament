@@ -3,6 +3,8 @@ import { Link,useSearchParams,useLocation,useNavigate } from 'react-router-dom';
 import './EventSchedulePage.css';
 import { ClockTimePicker,parseClockTime,formatClockTime } from '@/components/ClockTimePicker';
 import { testEventDraft } from '@/domain/eventTestCopy';
+import { EventLivePanel } from '@/components/EventLivePanel';
+import { eventControlState } from '@/services/eventControlState';
 import { EventVenuePanel } from '@/components/EventVenuePanel';
 import type { EventVenue } from '@/domain/eventVenue';
 import type { DemoTournament } from '@/data/demoTournaments';
@@ -53,7 +55,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const [savingEvent,setSavingEvent]=useState(false);
  const [copyName,setCopyName]=useState<string|null>(null);
  const [copyError,setCopyError]=useState('');
- const [view,setView]=useState<'schedule'|'hall'>('schedule');
+ const [view,setView]=useState<'schedule'|'hall'|'control'>('schedule');
  const [hallEditing,setHallEditing]=useState(false);
  const [edit,setEdit]=useState<{key:string;time:string;original:DemoTournament;revision?:number}|null>(null);
  const [savingStart,setSavingStart]=useState(false);
@@ -110,6 +112,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  },[ownerId]);
  const requestedEvent=overview?null:params.get('event');
  const event=events.find(e=>e.id===requestedEvent);
+ const liveControl=event?.source==='local'?eventControlState(event.id):undefined;
  const local=useMemo(()=>localRecords.map(t=>eventPlanFromTournament(t,'local')),[localRecords]);
  const online=useMemo(()=>onlineRecords.map(r=>eventPlanFromTournament(r.tournament,'online')),[onlineRecords]);
  const records=new Map<string,{tournament:DemoTournament;revision?:number}>([...localRecords.map(t=>['local:'+t.id,{tournament:t}] as const),...onlineRecords.map(r=>['online:'+r.tournament.id,r] as const)]);
@@ -225,13 +228,14 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   <section className="card event-management" aria-label="Veranstaltungen">
    <div className={'event-toolbar event-compact-toolbar'+(event?.source==='local'?' is-local-event':'')}>
    {!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
-   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit} onClick={()=>{resetMemberFilter();setView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
+   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>{resetMemberFilter();setView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige lokale Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
    {!overview&&<div className="event-day-field"><label htmlFor="event-playing-day">Spieltag</label><select id="event-playing-day" value={chosen} disabled={savingStart||savingEvent||hallEditing||!!edit||!!editor||!days.length} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></div>}
    {(!overview||!!editor||events.some(item=>item.source==='online'))&&(!event||event.source==='online'||editor?.source==='online')&&(signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>)}
    {event&&<div className="event-view-switch" role="group" aria-label="Veranstaltungsansicht">
     <button className="btn small" aria-pressed={view==='schedule'} disabled={hallEditing||savingEvent||savingStart} onClick={()=>setView('schedule')}>Zeitplanung</button>
     <button className="btn small" aria-pressed={view==='hall'} disabled={!!edit||!!editor||savingEvent||savingStart} onClick={()=>setView('hall')}>Hallenplan</button>
+    <button className="btn small" aria-pressed={view==='control'} disabled={!!edit||!!editor||savingEvent||savingStart||hallEditing} onClick={()=>setView('control')}>Turnierleitung</button>
    </div>}
    {message&&<span className="event-save-message" role="status">{message}</span>}
    </div>
@@ -295,7 +299,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   {onlineError&&<p role="alert" className="field-error">{onlineError}</p>}
   {!overview&&<>{draftError&&<p role="alert" className="field-error">Gespeicherte Entwürfe konnten nicht geladen werden.</p>}
   {signedIn&&(!event?sources.online:event.source==='online')&&!onlineLoaded&&!busy&&<p className="muted">Online-Turniere sind noch nicht geladen. Die angezeigte Auswahl kann unvollständig sein.</p>}
-  {event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
+  {event&&(view==='control'||(view==='hall'&&liveControl))?<EventLivePanel key={event.id} event={event} showQueue={view==='control'}/>:event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
    competitions={event.members.map(id=>({id,tournament:records.get(event.source+':'+id)?.tournament}))}
    busy={savingEvent} onEditingChange={setHallEditing} onSave={persistVenue}/>:<>
   <section className="event-schedule-kpis" aria-label="Tageskennzahlen">
@@ -342,7 +346,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
       <div className="event-row-start">
        <strong>{p.start===null?'–':time(p.start)} – {p.end===null?'–':time(p.end)}</strong>
        <small>· {disciplineLabel(p.discipline)} · <span title={p.participants+' Teilnehmer'}>{p.participants} TN</span>{p.source==='draft'?' · Entwurf':''}</small>
-       {event&&<button className="btn small" aria-expanded={edit?.key===p.key} aria-controls={edit?.key===p.key?'event-start-collapse':undefined} disabled={!!edit&&edit.key!==p.key||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>{if(edit?.key===p.key){setEdit(null);setStartError('');}else beginEdit(p);}} aria-label={p.name+' Startzeit ändern'}>{edit?.key===p.key?'Einklappen':'Ändern'}</button>}
+       {event&&<button className="btn small" aria-expanded={edit?.key===p.key} aria-controls={edit?.key===p.key?'event-start-collapse':undefined} disabled={!!liveControl||!!edit&&edit.key!==p.key||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>{if(edit?.key===p.key){setEdit(null);setStartError('');}else beginEdit(p);}} aria-label={p.name+' Startzeit ändern'}>{edit?.key===p.key?'Einklappen':'Ändern'}</button>}
       </div>
      </div>
      <div className={'event-track'+(index%2?' is-alternate':'')+(edit?.key===p.key?' is-editing':'')}>
