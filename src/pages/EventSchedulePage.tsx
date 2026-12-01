@@ -252,23 +252,27 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    <h2>Geplanter Ablauf {chosen&&'· '+dateLabel(chosen)}</h2>
    <p className="muted">Rechnerische Prognose aus der gespeicherten Phasenplanung.</p>
    {edit&&<section id="event-start-collapse" className="event-start-collapse" aria-labelledby="event-start-heading">
-    <header className="event-start-collapse-head">
-     <div><h3 id="event-start-heading">Startzeit ändern</h3><span>{edit.original.name} · {dateLabel(edit.original.scheduledStart!.slice(0,10))}</span></div>
-     <button type="button" className="btn small event-start-close" aria-label="Startzeitbearbeitung einklappen" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>×</button>
-    </header>
+    <button type="button" className="btn small event-start-close" aria-label="Startzeitbearbeitung einklappen" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>×</button>
     <div className="event-start-collapse-body">
+    <div className="event-start-time-column">
+     <header className="event-start-collapse-head">
+      <div><h3 id="event-start-heading">Startzeit ändern</h3><span>{edit.original.name} · {dateLabel(edit.original.scheduledStart!.slice(0,10))}</span></div>
+     </header>
     <fieldset className="event-action-fields" disabled={savingStart}>
      <label className="event-start-label" htmlFor="event-new-start">Neue Startzeit</label>
      <div className="event-start-controls"><ClockTimePicker id="event-new-start" label="Startzeit" value={edit.time} onChange={value=>setEdit(old=>old?{...old,time:value}:old)}/>
       <div className="event-start-adjust">{[-15,-5,5,15].map(delta=><button type="button" key={delta} className="btn small" disabled={!parseClockTime(edit.time)} onClick={()=>{const parsed=parseClockTime(edit.time);if(!parsed)return;const n=Math.max(0,Math.min(1439,parsed.hour*60+parsed.minute+delta));setEdit({...edit,time:formatClockTime(Math.floor(n/60),n%60)!});}}>{delta>0?'+':''}{delta} Min.</button>)}</div>
      </div>
     </fieldset>
+    </div>
+    <div className="event-start-result-column">
     <div className="event-start-comparison">
      <div/><span>Bisher</span><span>Neu</span>
      <strong>Start</strong><strong>{edit.original.scheduledStart!.slice(11)}</strong><strong>{edit.time}</strong>
      <strong>Spielende</strong><strong>{comparisonEnd(eventPlanFromTournament(edit.original,'local').end)}</strong><strong>{comparisonEnd(preview?eventPlanFromTournament(preview,'local').end:null)}</strong>
     </div>
     <div className="actions event-start-actions"><button type="button" className="btn danger event-start-cancel" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>Abbrechen</button><button type="button" className="btn primary event-start-save" disabled={!preview||savingStart||preview.scheduledStart===edit.original.scheduledStart} onClick={()=>void saveStart()}>{savingStart?'Speichere …':'Startzeit übernehmen'}</button></div>
+    </div>
     </div>
     {previewError&&<p role="alert" className="field-error">{previewError}</p>}{startError&&<p role="alert" className="field-error">{startError} {edit.key.startsWith('online:')&&<a href={onlineWorkspaceUrl(edit.original.id)}>Einzelturnier zur Klärung öffnen</a>}</p>}
     <p className="muted">Der Ablaufplan zeigt die Vorschau. Erst beim Übernehmen wird der neue Zeitplan im ausgewählten Turnier gespeichert.</p>

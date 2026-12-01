@@ -1856,6 +1856,11 @@ try {
   const comparisonBounds=await startEditor.locator('.event-start-comparison').boundingBox();
   assert.ok(comparisonBounds.height>controlBoxes[0].height,'comparison block extends above controls');
   assert.ok(Math.abs(comparisonBounds.y+comparisonBounds.height-(controlBoxes[0].center+controlBoxes[0].height/2))<=1.5,'comparison and controls share the same bottom edge');
+  const contextBounds=await startEditor.locator('.event-start-collapse-head span').boundingBox();
+  const timeColumn=await startEditor.locator('.event-start-time-column').boundingBox();
+  const resultColumn=await startEditor.locator('.event-start-result-column').boundingBox();
+  assert.ok(timeColumn.x+timeColumn.width<=resultColumn.x+1,'desktop editor uses adjacent columns');
+  assert.ok(controlBoxes[0].center-controlBoxes[0].height/2-(contextBounds.y+contextBounds.height)<=12,'competition name sits immediately above time controls');
   await startEditor.getByRole('button',{name:'+15 Min.',exact:true}).click();
   assert.equal(await saveStartButton.isEnabled(),true);
   assert.equal(await saveStartButton.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 128, 61)');
