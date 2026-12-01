@@ -9465,3 +9465,17 @@ html:has(.participant-step) { scrollbar-gutter: stable; }
 .event-legend .pause i { background:#e2e8f0;border:1px dashed #94a3b8; }
 .event-legend .demand i { background:#cbd5e1; }
 @media(max-width:600px){ .event-schedule-page .event-toolbar { align-items:stretch; } .event-toolbar .field { flex:1 1 135px; } }
+
+.event-management{display:grid;gap:12px}
+.event-editor,.event-start-editor{background:#f8fafc;border:1px solid #dce5f1;border-radius:10px;padding:12px;display:grid;gap:10px}
+.event-member-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:7px;max-height:300px;overflow:auto}
+.event-member-list label{display:flex;align-items:center;gap:9px;padding:8px 10px;background:white;border:1px solid #dce5f1;border-radius:8px;cursor:pointer}
+.event-member-list label span{display:grid;gap:4px;overflow-wrap:anywhere;min-width:0}
+.event-member-list label small{font-size:.74rem;color:#64748b}
+.event-row-start{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.event-row-start strong{font-variant-numeric:tabular-nums;font-size:.78rem}
+.event-row-start .btn{font-size:.72rem;padding:3px 7px;min-height:24px}
+.event-start-editor{margin:8px 0}
+.event-start-editor .actions{gap:4px}
+.event-start-editor .field{min-width:115px}
+.event-schedule-name,.event-track{min-height:74px}

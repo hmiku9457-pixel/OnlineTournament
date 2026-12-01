@@ -11,3 +11,6 @@ Eine turnierübergreifende Queue mit Wettbewerb, Phase, Wartezeit und Priorität
 
 ## Schritt 4 – Live-Zeitplanung
 Verspätungen und erwartete Endzeiten neu prognostizieren. Konflikte bei Flächen und gemeinsamen Personen zeigen, Änderungen nur bewusst bestätigen. Hallenansicht, Aushang, Gesamtstatus und Generalprobe mit sechs Wettbewerben, parallelen Starts, Pausen, Ausfällen und Wechsel der Tischkontingente. Keine Produktion ohne entsprechende Abnahme.
+
+## Implementierter Zwischenstand – Veranstaltung und Startzeiten
+Veranstaltungen speichern Namen, Mitglieds-IDs, Speicherart und Flächenzahl in separater browserlokaler IndexedDB (Online-Zuordnungen kontogebunden). Keine Turnierkopie. Zentraler Plan mit Startzeitvorschau und expliziter Übernahme je nicht gestartetem Turnier am vorhandenen Starttag. Automatische Siegerehrungen werden nachgeführt; manuelle Termine und feste Pausen bleiben absolut, Konflikte verhindern die Übernahme. Online-Schreibvorgang verwendet bestehende eigentümergebundene RPCs, Lease, Revisionsvergleich und dauerhaften Outbox-Beleg. Keine gemeinsame Cloud-Veranstaltung, keine atomare Änderung mehrerer Online-Turniere oder gemeinsame Tischreservierung. Online-Ansichten bei Bedarf durch Öffnen des Einzelturnier-Arbeitsbereichs aktualisieren. Veranstaltungszuordnungen sind nicht Teil vorhandener Turnier-JSON-Sicherungen.
