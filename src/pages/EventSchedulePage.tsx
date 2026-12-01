@@ -6,7 +6,7 @@ import { testEventDraft } from '@/domain/eventTestCopy';
 import { EventVenuePanel } from '@/components/EventVenuePanel';
 import type { EventVenue } from '@/domain/eventVenue';
 import type { DemoTournament } from '@/data/demoTournaments';
-import { listEvents,saveEvent,type TournamentEvent,type EventDraft } from '@/domain/eventStore';
+import { listEvents,saveEvent,occupiedEventMembers,type TournamentEvent,type EventDraft } from '@/domain/eventStore';
 import { useAccount } from '@/lib/useAccount';
 import { getAllMockTournaments,rescheduleLocalTournament,copyLocalEventTournaments,removeUnchangedEventCopies } from '@/services/mockTournamentStore';
 import { listSavedCreationDraftsAtomic } from '@/domain/savedCreationDraftStore';
@@ -190,11 +190,13 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    if(alive.current){setEvents(old=>old.map(e=>e.id===saved.id?saved:e));setMessage('Hallenplan gespeichert.');}
   }finally{if(alive.current)setSavingEvent(false);}
  }
- const editorPlans=editor?.source==='online'?online:local;
+ const editorCatalog=editor?.source==='online'?online:local;
+ const occupied=editor?occupiedEventMembers(events,{id:editor.id,source:editor.source,ownerId:editor.source==='online'?ownerId:null}):new Set<string>();
+ const editorPlans=editorCatalog.filter(p=>!occupied.has(p.id));
  const memberQuery=memberSearch.trim().toLocaleLowerCase('de-DE');
  const memberMatches=(name:string,selected:boolean)=>(memberFilter==='all'||(memberFilter==='selected'?selected:!selected))&&name.toLocaleLowerCase('de-DE').includes(memberQuery);
  const visibleMemberPlans=editorPlans.filter(p=>memberMatches(p.name+' '+(p.date?dateLabel(p.date):''),!!editor?.members.includes(p.id)));
- const unknownMembers=editor?.members.filter(id=>!editorPlans.some(p=>p.id===id))??[];
+ const unknownMembers=editor?.members.filter(id=>!editorCatalog.some(p=>p.id===id)||occupied.has(id))??[];
  const visibleUnknownMembers=unknownMembers.filter(()=>memberMatches('Zuordnung derzeit nicht verfügbar',true));
  const days=eventDays(all);
  const chosen=days.includes(date)?date:days.slice().sort((a,b)=>plansOnDay(all,b).length-plansOnDay(all,a).length||a.localeCompare(b))[0]??'';
@@ -250,7 +252,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     <div className="event-member-list" role="region" aria-label="Turnierauswahl" tabIndex={0}>
      {visibleMemberPlans.map(p=><label key={p.key} className={editor.members.includes(p.id)?'is-selected':''}><input type="checkbox" disabled={savingEvent} checked={editor.members.includes(p.id)} onChange={e=>setEditor({...editor,members:e.target.checked?[...editor.members,p.id]:editor.members.filter(id=>id!==p.id)})}/><span><strong>{p.name}</strong><small>{p.date?dateLabel(p.date):'Termin offen'} · {p.start===null?'–':time(p.start)} · {p.tables} Flächen</small></span></label>)}
      {visibleUnknownMembers.map(id=><label key={id} className="is-selected"><input type="checkbox" disabled={savingEvent} checked onChange={()=>setEditor({...editor,members:editor.members.filter(v=>v!==id)})}/><span><strong>Zuordnung derzeit nicht verfügbar</strong><small>Abwählen zum Entfernen</small></span></label>)}
-     {!visibleMemberPlans.length&&!visibleUnknownMembers.length&&<p className="muted event-editor-note">Keine passenden Turniere.</p>}
+     {!visibleMemberPlans.length&&!visibleUnknownMembers.length&&<p className="muted event-editor-note">{!editorPlans.length&&!unknownMembers.length?'Keine freien Turniere zur Auswahl. Bereits anderen Veranstaltungen zugeordnete Turniere werden ausgeblendet.':'Keine passenden Turniere.'}</p>}
     </div>
     <div className="event-editor-footer"><p className="muted">{editor.members.length} Turniere zugeordnet. Entfernen einer Zuordnung löscht kein Turnier.</p>
      <div className="actions"><button type="button" className="btn danger" disabled={savingEvent} onClick={()=>{setEditor(null);setEventError('');}}>Abbrechen</button><button type="button" className="btn primary event-editor-save" disabled={savingEvent||!editor.name.trim()||!editor.members.length} onClick={()=>void persistEvent()}>{savingEvent?'Speichere …':'Veranstaltung speichern'}</button></div>

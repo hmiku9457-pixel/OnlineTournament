@@ -2062,6 +2062,35 @@ try {
   await eventPage.reload();
   await eventPage.getByRole('heading',{name:'Ortsturnier Testlauf',exact:true}).waitFor();
   assert.equal(await chart.locator('.event-phase-bar').count(),6);
+  // Assignment is exclusive for new memberships, including direct store writes.
+  await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
+  await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).waitFor();
+  await eventPage.getByRole('button',{name:'+ Veranstaltung erstellen',exact:true}).click();
+  await eventEditor.waitFor();
+  assert.equal(await eventEditor.locator('.event-member-list input[type=checkbox]').count(),0,'assigned original and copy tournaments are hidden for new events');
+  await eventEditor.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  const rejectedDuplicate=await eventPage.evaluate(async()=>{
+    const {listEvents,saveEvent}=await import('/src/domain/eventStore.ts');
+    const events=await listEvents(null);
+    try{await saveEvent({name:'Duplicate membership',source:'local',members:[events[0].members[0]],capacity:null},null);return false;}
+    catch(e){return String(e).includes('anderen Veranstaltung');}
+  });
+  assert.equal(rejectedDuplicate,true,'store also rejects duplicate assignments');
+  await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).click();
+  await eventPage.getByRole('heading',{name:'Ortsturnier Testlauf',exact:true}).waitFor();
+  await eventToolbar.getByRole('button',{name:'Veranstaltung bearbeiten',exact:true}).click();
+  await editEvent.waitFor();
+  const ownChoices=editEvent.locator('.event-member-list input[type=checkbox]');
+  assert.equal(await ownChoices.count(),6,'only own members are shown when editing');
+  assert.equal(await editEvent.locator('input[type=checkbox]:checked').count(),6);
+  await ownChoices.first().uncheck();
+  await editEvent.getByRole('button',{name:'Veranstaltung speichern',exact:true}).click();
+  await eventPage.getByText('Veranstaltung gespeichert.',{exact:true}).waitFor();
+  await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
+  await eventPage.getByRole('button',{name:'+ Veranstaltung erstellen',exact:true}).click();
+  await eventEditor.waitFor();
+  assert.equal(await eventEditor.locator('.event-member-list input[type=checkbox]').count(),1,'removed tournament is available again');
+  await eventEditor.getByRole('button',{name:'Abbrechen',exact:true}).click();
   assert.deepEqual(eventErrors,[]);
   await eventContext.close();
 
