@@ -1593,8 +1593,8 @@ try {
   assert.equal(await doublesPage.locator('.participant-roster-row').count(),0);
   await doublesPage.getByRole('button',{name:'Rückgängig',exact:true}).click();
   assert.equal((await badge.innerText()).trim(),'1');
-  await doublesPage.getByRole('button',{name:'19 Testspieler erzeugen'}).click();
-  await doublesPage.getByRole('dialog',{name:'19 Testspieler erzeugen?'}).getByRole('button',{name:'18 Testspieler hinzufügen'}).click();
+  await doublesPage.getByRole('button',{name:'19 Testdoppel erzeugen'}).click();
+  await doublesPage.getByRole('dialog',{name:'19 Testdoppel erzeugen?'}).getByRole('button',{name:'18 Testdoppel hinzufügen'}).click();
   assert.equal((await badge.innerText()).trim(),'19');
   async function stableDoublesLayout(){
     await doublesPage.waitForTimeout(160);
