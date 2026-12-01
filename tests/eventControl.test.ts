@@ -3,7 +3,7 @@ import {createMockTournament,updateMockTournamentStatus} from '@/services/mockTo
 import {startFirstStage} from '@/services/mockPhaseLifecycle';
 import {assignMockEventMatch,assignMockMatchToTable,completeMockMatch,getEventRuntimeSnapshot,getMockRuntimeMatches,unassignMockMatch} from '@/services/mockRuntime';
 import {createEventVenue} from '@/domain/eventVenue';
-import {eventPeople,eventPersonConflict,linkEventPeople} from '@/domain/eventPeople';
+import {eventPeople,eventPersonConflict,linkEventPeople,eventIdentityQuestions,eventPersonRelation,type EventPerson} from '@/domain/eventPeople';
 import {saveEventControlState,eventControlState,type EventControlState} from '@/services/eventControlState';
 
 const storage=new Map<string,string>();
@@ -58,5 +58,50 @@ describe('central event allocator',()=>{
   expect(eventPersonConflict(left,right,distinct)).toBeNull();
   const linked=linkEventPeople(people,{},left.key,right.key);
   expect(eventPersonConflict(left,right,linked)).toMatch(/anderen Spiel/);
+ });
+});
+
+describe('guided duplicate identity comparisons',()=>{
+ const people:EventPerson[]=['a','b','c','d'].map(key=>({key,tournamentId:key,tournamentName:'Wettbewerb '+key,name:'Anna A'}));
+ const [a,b,c,d]=people;
+ it('discovers normalized name matches without merging anyone',()=>{
+  const questions=eventIdentityQuestions([{...a,name:' ANNA  A '},b,{...c,name:'Andere Person'}],{});
+  expect(questions).toHaveLength(1);
+  expect(questions[0].a.key).toBe('a');
+  expect(questions[0].b.key).toBe('b');
+ });
+ it('recognizes transitive confirmations and asks only remaining comparisons',()=>{
+  let links=linkEventPeople(people,{},'a','b');
+  expect(eventIdentityQuestions(people,links)).toHaveLength(3);
+  links=linkEventPeople(people,links,'b','c');
+  expect(eventPersonRelation(a,c,links)).toBe('same');
+  expect(eventIdentityQuestions(people,links)).toHaveLength(1);
+  links=linkEventPeople(people,links,'a','d',true);
+  expect(eventIdentityQuestions(people,links)).toEqual([]);
+  expect(eventPersonRelation(c,d,links)).toBe('different');
+  expect(()=>linkEventPeople(people,links,'c','d')).toThrow();
+ });
+ it('does not infer differences from unrelated pair answers',()=>{
+  let links=linkEventPeople(people,{},'a','b',true);
+  links=linkEventPeople(people,links,'c','d',true);
+  expect(eventIdentityQuestions(people,links)).toHaveLength(4);
+  expect(eventPersonConflict(a,c,links)).toMatch(/Namensgleichheit/);
+  links=linkEventPeople(people,links,'a','c');
+  expect(eventPersonRelation(a,d,links)).toBe('different');
+  expect(eventPersonRelation(b,c,links)).toBe('different');
+  expect(eventPersonRelation(b,d,links)).toBe('unknown');
+  expect(eventIdentityQuestions(people,links)).toHaveLength(1);
+ });
+ it('rechecks legacy unrelated identities rather than assuming different people',()=>{
+  const legacy={a:{identity:'old-a',nameKey:'anna a'},b:{identity:'old-b',nameKey:'anna a'}};
+  expect(eventIdentityQuestions([a,b],legacy)).toHaveLength(1);
+  expect(eventPersonConflict(a,b,legacy)).toMatch(/Namensgleichheit/);
+ });
+ it('includes individual doubles partners in the guided questions',()=>{
+  const {left,right,people:roster}=setup();
+  const questions=eventIdentityQuestions(roster,{});
+  expect(questions).toHaveLength(1);
+  expect(new Set([questions[0].a.key,questions[0].b.key])).toEqual(new Set([left.key,right.key]));
+  expect(right.entryName).toContain(' / ');
  });
 });

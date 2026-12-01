@@ -1791,7 +1791,7 @@ try {
     for(let i=0;i<6;i++)await createMockTournamentAtomic({
       name:i===0?'Ortsturnier Freizeit Erwachsene Doppel':'Ortsturnier Wettbewerb '+(i+1),sport:'table_tennis',discipline:'SINGLES',
       tables:2,minimumMatches:2,estimatedDurationMinutes:60,scheduledStart:'2030-10-24T09:00',
-      participantNames:['A','B','C','D'].map(n=>n+i),
+      participantNames:['A','B','C','D'].map(n=>i<2&&n==='A'?'Anna Gleich':i<2&&n==='B'?'Berta Gleich':n+i),
       phases:[{type:'ROUND_ROBIN',label:'Liga',bestOf:3,entrantCount:4,groupCount:1,swissRounds:1,knockoutBestOf:[]}]
     });
   });
@@ -2098,6 +2098,25 @@ try {
   await eventPage.getByRole('button',{name:'Zentrale Leitung aktivieren',exact:true}).click();
   const central=eventPage.getByRole('region',{name:'Zentrale Veranstaltungsleitung',exact:true});
   await central.waitFor();
+  const identityQuestion=eventPage.getByRole('dialog',{name:'Namensgleiche Spieler prüfen',exact:true});
+  await identityQuestion.waitFor();
+  assert.match(await identityQuestion.innerText(),/Anna Gleich/);
+  assert.equal(await identityQuestion.locator('.event-identity-person').count(),2);
+  assert.match(await identityQuestion.innerText(),/Ortsturnier Freizeit Erwachsene Doppel/);
+  assert.match(await identityQuestion.innerText(),/Ortsturnier Wettbewerb 2/);
+  await identityQuestion.getByRole('button',{name:'Später klären',exact:true}).click();
+  await identityQuestion.waitFor({state:'hidden'});
+  await central.getByRole('button',{name:/Teilnehmer verknüpfen.*prüfen/}).click();
+  await identityQuestion.getByRole('button',{name:'Dieselbe Person',exact:true}).click();
+  await identityQuestion.getByText('Berta Gleich',{exact:true}).first().waitFor();
+  await identityQuestion.getByRole('button',{name:'Unterschiedliche Spieler',exact:true}).click();
+  await identityQuestion.waitFor({state:'hidden'});
+  assert.equal(await central.getByText(/offene Vergleiche/).count(),0);
+  await eventPage.reload();
+  await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
+  await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
+  await central.waitFor();
+  assert.equal(await identityQuestion.isVisible(),false,'confirmed identity answers survive reload');
   const firstCompetition=central.locator('.event-live-competition').filter({hasText:'Ortsturnier Freizeit Erwachsene Doppel'});
   await firstCompetition.getByRole('button',{name:'Turnier starten',exact:true}).click();
   const startCompetition=eventPage.getByRole('dialog',{name:'Turnier starten',exact:true});
