@@ -47,6 +47,9 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const [eventsLoaded,setEventsLoaded]=useState(false);
  const [eventError,setEventError]=useState('');
  const [editor,setEditor]=useState<EventDraft|null>(null);
+ const [memberSearch,setMemberSearch]=useState('');
+ const [memberFilter,setMemberFilter]=useState<'all'|'selected'|'available'>('all');
+ function resetMemberFilter(){setMemberSearch('');setMemberFilter('all');}
  const [savingEvent,setSavingEvent]=useState(false);
  const [copyName,setCopyName]=useState<string|null>(null);
  const [copyError,setCopyError]=useState('');
@@ -125,7 +128,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   setView('schedule');setHallEditing(false);setEditor(null);setEdit(null);setCopyName(null);setDate('');setExcluded(new Set());setMessage('');setStartError('');
  },[routeKey]);
  function openNew(){
-  setView('schedule');setEdit(null);setEditor({name:'',source:'local',members:[],capacity:null});setEventError('');
+  resetMemberFilter();setView('schedule');setEdit(null);setEditor({name:'',source:'local',members:[],capacity:null});setEventError('');
  }
  async function persistEvent(){
   if(!editor||savingEvent)return;
@@ -188,6 +191,11 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   }finally{if(alive.current)setSavingEvent(false);}
  }
  const editorPlans=editor?.source==='online'?online:local;
+ const memberQuery=memberSearch.trim().toLocaleLowerCase('de-DE');
+ const memberMatches=(name:string,selected:boolean)=>(memberFilter==='all'||(memberFilter==='selected'?selected:!selected))&&name.toLocaleLowerCase('de-DE').includes(memberQuery);
+ const visibleMemberPlans=editorPlans.filter(p=>memberMatches(p.name+' '+(p.date?dateLabel(p.date):''),!!editor?.members.includes(p.id)));
+ const unknownMembers=editor?.members.filter(id=>!editorPlans.some(p=>p.id===id))??[];
+ const visibleUnknownMembers=unknownMembers.filter(()=>memberMatches('Zuordnung derzeit nicht verfügbar',true));
  const days=eventDays(all);
  const chosen=days.includes(date)?date:days.slice().sort((a,b)=>plansOnDay(all,b).length-plansOnDay(all,a).length||a.localeCompare(b))[0]??'';
  const rows=plansOnDay(all,chosen);
@@ -214,8 +222,8 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   </header>
   <section className="card event-management" aria-label="Veranstaltungen">
    <div className={'event-toolbar event-compact-toolbar'+(event?.source==='local'?' is-local-event':'')}>
-   {!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
-   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing} onClick={()=>{setView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
+   {!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
+   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit} onClick={()=>{resetMemberFilter();setView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige lokale Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
    {!overview&&<div className="event-day-field"><label htmlFor="event-playing-day">Spieltag</label><select id="event-playing-day" value={chosen} disabled={savingStart||savingEvent||hallEditing||!!edit||!!editor||!days.length} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></div>}
    {(!overview||!!editor||events.some(item=>item.source==='online'))&&(!event||event.source==='online'||editor?.source==='online')&&(signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>)}
@@ -226,17 +234,28 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {message&&<span className="event-save-message" role="status">{message}</span>}
    </div>
    {!overview&&!event&&<div className="event-source-filter">{(['local','draft','online'] as const).map(s=><label key={s}><input type="checkbox" checked={sources[s]} onChange={e=>setSources(old=>({...old,[s]:e.target.checked}))}/>{s==='draft'?'Entwürfe':sourceLabels[s]} ({s==='local'?local.length:s==='draft'?drafts.length:online.length})</label>)}</div>}
-   {editor&&<div className="event-editor">
-    <div className="event-toolbar"><label className="field">Veranstaltungsname<input maxLength={100} disabled={savingEvent} value={editor.name} onChange={e=>setEditor({...editor,name:e.target.value})}/></label>
-    <label className="field">Speicherart<select disabled={!!editor.id||savingEvent} value={editor.source} onChange={e=>setEditor({...editor,source:e.target.value as 'local'|'online',members:[]})}><option value="local">Lokale Turniere</option>{signedIn&&<option value="online">Online-Turniere</option>}</select></label>
+   {editor&&<section className="event-editor event-editor-compact" aria-label={editor.id?'Veranstaltung bearbeiten':'Veranstaltung erstellen'}>
+    <div className="event-editor-fields">
+     <label className="field">Veranstaltungsname<input maxLength={100} disabled={savingEvent} value={editor.name} onChange={e=>setEditor({...editor,name:e.target.value})}/></label>
+     <label className="field">Speicherart<select disabled={!!editor.id||savingEvent} value={editor.source} onChange={e=>{resetMemberFilter();setEditor({...editor,source:e.target.value as 'local'|'online',members:[]});}}><option value="local">Lokale Turniere</option>{signedIn&&<option value="online">Online-Turniere</option>}</select></label>
     </div>
-    <div className="actions"><h3>Bestehende Turniere zuordnen</h3><button className="btn small" disabled={savingEvent||!editorPlans.length} onClick={()=>setEditor({...editor,members:[...new Set([...editor.members,...editorPlans.map(p=>p.id)])]})}>Alle angezeigten auswählen</button><button className="btn small" disabled={savingEvent||!editor.members.length} onClick={()=>setEditor({...editor,members:[]})}>Auswahl aufheben</button></div>
-    {editor.source==='online'&&!onlineLoaded&&<p className="muted">Online-Turniere zuerst über den Ladebutton abrufen.</p>}
-    <div className="event-member-list">{editorPlans.map(p=><label key={p.key}><input type="checkbox" disabled={savingEvent} checked={editor.members.includes(p.id)} onChange={e=>setEditor({...editor,members:e.target.checked?[...editor.members,p.id]:editor.members.filter(id=>id!==p.id)})}/><span><strong>{p.name}</strong><small>{p.date?dateLabel(p.date):'Termin offen'} · {p.start===null?'–':time(p.start)} · {p.tables} Flächen</small></span></label>)}
-    {editor.members.filter(id=>!editorPlans.some(p=>p.id===id)).map(id=><label key={id}><input type="checkbox" disabled={savingEvent} checked onChange={()=>setEditor({...editor,members:editor.members.filter(v=>v!==id)})}/><span>Zuordnung derzeit nicht verfügbar (abwählen zum Entfernen)</span></label>)}</div>
-    <p className="muted">{editor.members.length} Turniere zugeordnet. Entfernen einer Zuordnung löscht kein Turnier.</p>
-    <div className="actions"><button className="btn primary" disabled={savingEvent||!editor.name.trim()||!editor.members.length} onClick={()=>void persistEvent()}>{savingEvent?'Speichere …':'Veranstaltung speichern'}</button><button className="btn" disabled={savingEvent} onClick={()=>setEditor(null)}>Abbrechen</button></div>
-   </div>}
+    <div className="event-member-tools">
+     <h3>Turniere zuordnen <span className="event-member-count">{editor.members.length} ausgewählt</span></h3>
+     <input type="search" aria-label="Turniere suchen" placeholder="Turniere suchen …" disabled={savingEvent} value={memberSearch} onChange={e=>setMemberSearch(e.target.value)}/>
+     <select aria-label="Turnierauswahl filtern" disabled={savingEvent} value={memberFilter} onChange={e=>setMemberFilter(e.target.value as typeof memberFilter)}><option value="all">Alle Turniere</option><option value="selected">Zugeordnet</option><option value="available">Nicht zugeordnet</option></select>
+     <button type="button" className="btn small" disabled={savingEvent||!visibleMemberPlans.some(p=>!editor.members.includes(p.id))} onClick={()=>setEditor({...editor,members:[...new Set([...editor.members,...visibleMemberPlans.map(p=>p.id)])]})}>Alle angezeigten auswählen</button>
+     <button type="button" className="btn small" disabled={savingEvent||!editor.members.length} onClick={()=>setEditor({...editor,members:[]})}>Auswahl aufheben</button>
+    </div>
+    {editor.source==='online'&&!onlineLoaded&&<p className="muted event-editor-note">Online-Turniere zuerst über den Ladebutton abrufen.</p>}
+    <div className="event-member-list" role="region" aria-label="Turnierauswahl" tabIndex={0}>
+     {visibleMemberPlans.map(p=><label key={p.key} className={editor.members.includes(p.id)?'is-selected':''}><input type="checkbox" disabled={savingEvent} checked={editor.members.includes(p.id)} onChange={e=>setEditor({...editor,members:e.target.checked?[...editor.members,p.id]:editor.members.filter(id=>id!==p.id)})}/><span><strong>{p.name}</strong><small>{p.date?dateLabel(p.date):'Termin offen'} · {p.start===null?'–':time(p.start)} · {p.tables} Flächen</small></span></label>)}
+     {visibleUnknownMembers.map(id=><label key={id} className="is-selected"><input type="checkbox" disabled={savingEvent} checked onChange={()=>setEditor({...editor,members:editor.members.filter(v=>v!==id)})}/><span><strong>Zuordnung derzeit nicht verfügbar</strong><small>Abwählen zum Entfernen</small></span></label>)}
+     {!visibleMemberPlans.length&&!visibleUnknownMembers.length&&<p className="muted event-editor-note">Keine passenden Turniere.</p>}
+    </div>
+    <div className="event-editor-footer"><p className="muted">{editor.members.length} Turniere zugeordnet. Entfernen einer Zuordnung löscht kein Turnier.</p>
+     <div className="actions"><button type="button" className="btn danger" disabled={savingEvent} onClick={()=>{setEditor(null);setEventError('');}}>Abbrechen</button><button type="button" className="btn primary event-editor-save" disabled={savingEvent||!editor.name.trim()||!editor.members.length} onClick={()=>void persistEvent()}>{savingEvent?'Speichere …':'Veranstaltung speichern'}</button></div>
+    </div>
+   </section>}
    {requestedEvent&&!event&&<p role="status">{eventsLoaded?'Diese Veranstaltung ist in diesem Browser oder Konto nicht verfügbar.':'Veranstaltung wird geladen …'}</p>}
    {eventError&&<p role="alert" className="field-error">{eventError}</p>}
    {missingMembers.length>0&&<p role="status">Für {missingMembers.length} verknüpfte Turniere liegen noch keine Daten vor. Online-Stand laden oder Zuordnung prüfen.</p>}
