@@ -9352,3 +9352,72 @@ button.swiss-cutoff-fixture { width: 100%; cursor: pointer; }
 
 .spectator-phase-nav label{display:grid;gap:.4rem;max-width:26rem;margin-bottom:.6rem}.spectator-short-row{display:flex;justify-content:space-between;align-items:center;gap:.65rem;padding:.6rem 0;border-bottom:1px solid var(--border,#ccc);flex-wrap:wrap}.spectator-short-row small,.spectator-qualification{display:block;font-size:.75rem;margin-top:.2rem}.spectator-qualification{font-weight:600;color:var(--text,#374151)}
 @media print{.online-spectator{display:block!important;width:100%!important;max-width:none!important;padding:0!important;color:#000!important;background:#fff!important}.online-spectator .card{box-shadow:none!important;border:1px solid #ccc!important;color:#000!important;background:#fff!important;margin:0 0 12pt!important;break-inside:auto}.online-spectator .btn,.online-spectator input,.online-spectator select,.online-spectator nav,.online-spectator .control-match-filter-fields,.online-spectator .spectator-phase-nav,.online-spectator .online-hall-controls{display:none!important}.online-spectator .table-wrap{overflow:visible!important}.online-spectator tr,.online-spectator .spectator-short-row{break-inside:avoid}.online-spectator .muted{color:#333!important}}
+
+/* Compact storage selection in the final wizard step. The recovery and
+   sign-in notices remain separate rows and can grow without clipping. */
+.wizard-workspace-review .creation-storage-selector {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #dce5f1;
+  border-radius: 10px;
+  background: #f8fafc;
+  min-width: 0;
+}
+.wizard-workspace-review .creation-storage-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-width: 0;
+}
+.wizard-workspace-review .creation-storage-label {
+  color: #162b4b;
+  font-size: .82rem;
+  font-weight: 700;
+}
+.wizard-workspace-review .creation-storage-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #dce5f1;
+  border-radius: 8px;
+  background: #edf2f7;
+  max-width: 100%;
+}
+.wizard-workspace-review .creation-storage-options .btn {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  padding: 5px 10px;
+  font-size: .78rem;
+  line-height: 1.3;
+  min-height: 29px;
+}
+.wizard-workspace-review .creation-storage-options .btn[aria-pressed="true"] {
+  border-color: #b9c9e2;
+  background: #fff;
+  color: #163f78;
+  box-shadow: 0 1px 2px rgb(16 24 40 / 8%);
+}
+.wizard-workspace-review .creation-storage-options .btn:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: #e0e8f3;
+}
+.wizard-workspace-review .creation-storage-hint,
+.wizard-workspace-review .creation-storage-login {
+  margin: 0;
+  color: #667085;
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.wizard-workspace-review .creation-storage-hint {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+@media (max-width: 600px) {
+  .wizard-workspace-review .creation-storage-hint {
+    flex-basis: 100%;
+  }
+}

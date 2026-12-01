@@ -363,6 +363,19 @@ try {
   assert.match(await page.locator('.wizard-side-minimum-warning').innerText(), /Garantiert 3 von gewünschten 4/);
   await page.locator('.wizard-continue-button').click();
   await page.waitForSelector('.schedule-wizard-step');
+  const storageSelector=page.locator('.creation-storage-selector');
+  const storageGroup=page.getByRole('group',{name:'Speicherort',exact:true});
+  await storageSelector.waitFor();
+  assert.ok((await storageSelector.boundingBox()).height<=64,'storage selector must stay compact on desktop');
+  assert.equal(await storageGroup.getByRole('button',{name:'Lokal',exact:true}).getAttribute('aria-pressed'),'true');
+  await storageGroup.getByRole('button',{name:'Online (Testbetrieb)',exact:true}).click();
+  assert.equal(await storageGroup.getByRole('button',{name:'Online (Testbetrieb)',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('.wizard-create-button').isEnabled(),false,'online creation without an account remains blocked');
+  assert.match(await storageSelector.innerText(),/Bitte zuerst/);
+  await storageGroup.getByRole('button',{name:'Lokal',exact:true}).click();
+  await page.setViewportSize({width:390,height:844});
+  assert.equal(await storageSelector.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'storage selector must not overflow on mobile');
+  await page.setViewportSize({width:1440,height:960});
   assert.match(await page.locator('.wizard-review-check').innerText(), /Die erste Phase garantiert nur 3/);
   assert.equal(await page.locator('.wizard-create-button').isEnabled(), true);
 

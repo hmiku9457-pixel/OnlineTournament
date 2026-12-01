@@ -3885,15 +3885,17 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </div>
               </div>
             </div>
-            <div className="card" style={{ marginBottom: 12 }}>
-              <h3>Speicherort</h3>
-              <div className="actions" role="group" aria-label="Speicherort">
-                <button type="button" className={onlineCreation ? 'btn' : 'btn primary'} aria-pressed={!onlineCreation} disabled={submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(false)}>Lokal</button>
-                <button type="button" className={onlineCreation ? 'btn primary' : 'btn'} aria-pressed={onlineCreation} disabled={submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(true)}>Online (Testbetrieb)</button>
+            <div className="creation-storage-selector">
+              <div className="creation-storage-row">
+                <span className="creation-storage-label">Speicherort</span>
+                <div className="creation-storage-options" role="group" aria-label="Speicherort" aria-describedby="creation-storage-hint">
+                  <button type="button" className="btn small" aria-pressed={!onlineCreation} disabled={submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(false)}>Lokal</button>
+                  <button type="button" className="btn small" aria-pressed={onlineCreation} disabled={submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(true)}>Online (Testbetrieb)</button>
+                </div>
+                <p id="creation-storage-hint" className="creation-storage-hint">{onlineCreation ? 'Privat in Supabase · Internetverbindung erforderlich' : 'Nur in diesem Browser gespeichert'}</p>
               </div>
-              <p className="muted">{onlineCreation ? 'Das Turnier wird direkt und privat in Supabase gespeichert. Internetverbindung erforderlich.' : 'Das Turnier wird ausschließlich in diesem Browser gespeichert.'}</p>
               {onlineAttempt.current && !submittingTournament && <div className="callout"><p>Eine frühere Online-Erstellung wurde noch nicht bestätigt. Prüfe die ursprüngliche Anfrage, ohne ein zweites Turnier anzulegen.</p><button type="button" className="btn primary" onClick={() => void retryOnlineCreation()}>Ursprüngliche Speicherung erneut versuchen</button></div>}
-              {onlineCreation && !session && <p role="status">Bitte zuerst in einem anderen Tab <a href="#/login" target="_blank" rel="noopener noreferrer">anmelden</a>. Der Entwurf bleibt erhalten.</p>}
+              {onlineCreation && !session && <p className="creation-storage-login" role="status">Bitte zuerst in einem anderen Tab <a href="#/login" target="_blank" rel="noopener noreferrer">anmelden</a>. Der Entwurf bleibt erhalten.</p>}
             </div>
             {minimumMatchesShortfall > 0 && (
               <div className="wizard-review-check" role="status">
