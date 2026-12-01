@@ -671,51 +671,70 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const [rosterPageSize, setRosterPageSize] = useState(8);
   useEffect(() => {
     if (step !== 2 || prestart) return;
+    let frame = 0;
     const updatePageSize = () => {
-      const rect = rosterRef.current?.getBoundingClientRect();
-      // Each rendered row may hold 1, 2, or 3 cards depending on the real
-      // available width. The page budget must count GRID ROWS, not entries.
-      const list = rosterRef.current?.querySelector<HTMLElement>('.participant-roster-multi');
-      // Use the actually rendered CSS grid rather than guessing 1/2/3 columns
-      // from fixed pixel thresholds (which disregard padding and grid gaps).
-      const columns = list ? Math.max(1, getComputedStyle(list).gridTemplateColumns.split(/\s+/).filter((track) => parseFloat(track) > 0).length) : 1;
-      // Measure ALL actually rendered cards. A long doubles/team name can
-      // make cards taller than the first entry and must limit page capacity.
-      const cards = list ? Array.from(list.querySelectorAll<HTMLElement>('.participant-roster-row')) : [];
+      const roster = rosterRef.current;
+      const list = roster?.querySelector<HTMLElement>('.participant-roster-multi');
+      const card = roster?.closest<HTMLElement>('.wizard-card');
+      if (!roster || !list || !card) return;
+      const style = getComputedStyle(list);
+      const columns = Math.max(1, style.gridTemplateColumns.split(/\s+/).filter((track) => parseFloat(track) > 0).length);
+      // The visible cards have fixed discipline-specific heights. Measure
+      // their real border boxes, never the empty-state placeholder.
+      const cards = Array.from(list.querySelectorAll<HTMLElement>('.participant-roster-row'));
       const height = cards.length
-        ? Math.max(...cards.map((card) => card.getBoundingClientRect().height))
-        : list?.querySelector<HTMLElement>('.participant-empty')?.getBoundingClientRect().height ?? 56;
-      const gap = list ? parseFloat(getComputedStyle(list).rowGap) || 8 : 8;
-      const listBounds = list?.getBoundingClientRect();
-      const workspaceBounds = rosterRef.current?.closest<HTMLElement>('.wizard-workspace')?.getBoundingClientRect();
-      // Reserve actual content beneath the roster rather than a fixed 155 px.
-      const below = listBounds && workspaceBounds ? Math.max(0, workspaceBounds.bottom - listBounds.bottom) : 155;
-      const available = Math.max(height, window.innerHeight - Math.max(0, listBounds?.top ?? rect?.top ?? 0) - below - 12);
+        ? Math.max(...cards.map((entry) => entry.getBoundingClientRect().height))
+        : discipline === 'DOUBLES' ? 76 : 42;
+      const gap = parseFloat(style.rowGap) || 0;
+      const listBounds = list.getBoundingClientRect();
+      // Use document coordinates: scrolling or scroll anchoring must not
+      // change the capacity. Only reserve content below THIS roster in
+      // its own card, not the unrelated (possibly taller) right sidebar.
+      // The difference is independent of the number of rendered grid rows.
+      const top = listBounds.top + window.scrollY;
+      const below = Math.max(0, card.getBoundingClientRect().bottom - listBounds.bottom);
+      const padding = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0);
+      const bottomMargin = Math.max(12, parseFloat(getComputedStyle(card).marginBottom) || 0);
+      const available = Math.max(height, window.innerHeight - Math.max(0, top) - below - padding - bottomMargin);
       const rows = Math.max(1, Math.floor((available + gap) / (height + gap)));
-      setRosterPageSize(Math.max(1, Math.min(48, rows * columns)));
+      const size = Math.max(1, Math.min(48, rows * columns));
+      setRosterPageSize((previous) => previous === size ? previous : size);
+    };
+    // Batch resize notifications from the cards, warnings, and viewport.
+    // Avoid synchronous writes in a ResizeObserver delivery cycle.
+    const schedule = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => { frame = 0; updatePageSize(); });
     };
     updatePageSize();
-    window.addEventListener('resize', updatePageSize);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updatePageSize);
-    if (rosterRef.current && observer) {
-      observer.observe(rosterRef.current);
-      const list = rosterRef.current.querySelector('.participant-roster-multi');
-      if (list) observer.observe(list);
-    }
-    return () => { window.removeEventListener('resize', updatePageSize); observer?.disconnect(); };
+    window.addEventListener('resize', schedule);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule);
+    const roster = rosterRef.current;
+    const card = roster?.closest<HTMLElement>('.wizard-card');
+    const list = roster?.querySelector('.participant-roster-multi');
+    if (roster) observer?.observe(roster);
+    if (card) observer?.observe(card);
+    if (list) observer?.observe(list);
+    return () => {
+      window.removeEventListener('resize', schedule);
+      observer?.disconnect();
+      if (frame) window.cancelAnimationFrame(frame);
+    };
   }, [step, prestart, discipline]);
+  const finalRosterPage = Math.floor(Math.max(0, participants.length - 1) / rosterPageSize) * rosterPageSize;
+  // Derive a valid page during render, not after a paint with an invalid
+  // offset. Deleting the sole entry on the last page shows its predecessor.
+  const visibleRosterStart = Math.min(Math.floor(rosterFirstIndex / rosterPageSize) * rosterPageSize, finalRosterPage);
   useEffect(() => {
-    const finalPage = Math.max(0, Math.floor(Math.max(0, participants.length - 1) / rosterPageSize) * rosterPageSize);
-    setRosterFirstIndex((start) => Math.min(start, finalPage));
-    setRosterBackStack((history) => history.filter((start) => start < finalPage));
-  }, [participants.length, rosterPageSize]);
+    setRosterFirstIndex((start) => Math.min(Math.floor(start / rosterPageSize) * rosterPageSize, finalRosterPage));
+    setRosterBackStack((history) => {
+      const valid = history.filter((start) => start < finalRosterPage);
+      return valid.length === history.length ? history : valid;
+    });
+  }, [finalRosterPage, rosterPageSize]);
   useEffect(() => {
-    // Old page offsets are meaningless once real card measurements change the
-    // number of visible entries. Keep the currently viewed entry on-screen.
-    setRosterFirstIndex((start) => Math.floor(start / rosterPageSize) * rosterPageSize);
-    setRosterBackStack([]);
+    setRosterBackStack((history) => history.length ? [] : history);
   }, [rosterPageSize]);
-  const visibleRosterStart = Math.min(rosterFirstIndex, Math.max(0, participants.length - 1));
   function rosterNextPage() {
     setRosterBackStack((history) => [...history, visibleRosterStart]);
     setRosterFirstIndex(visibleRosterStart + rosterPageSize);

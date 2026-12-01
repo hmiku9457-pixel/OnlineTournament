@@ -9421,3 +9421,7 @@ button.swiss-cutoff-fixture { width: 100%; cursor: pointer; }
     flex-basis: 100%;
   }
 }
+
+/* Do not change the participant-grid width when adding/removing a warning
+   makes the document scrollbar appear. No nested roster scrollbar. */
+html:has(.participant-step) { scrollbar-gutter: stable; }

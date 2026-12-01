@@ -1583,6 +1583,62 @@ try {
   const topNavigation = doublesPage.getByRole('navigation', { name: 'Teilnehmerseiten' });
   assert.equal(await topNavigation.evaluate((el) => Boolean(el.nextElementSibling?.classList.contains('participant-roster-multi'))), true,
     'pagination now sits between roster header and the first card');
+  // Removing a doubles entry must actually update the roster and settle,
+  // even when a new undo notice changes the available height.
+  const doublesErrors=[];
+  doublesPage.on('pageerror',error=>doublesErrors.push(error.message));
+  const badge=doublesPage.locator('.participant-roster-head .badge');
+  await doublesCard.getByRole('button',{name:/entfernen$/}).click();
+  await doublesPage.waitForFunction(()=>document.querySelector('.participant-roster-head .badge')?.textContent?.trim()==='0');
+  assert.equal(await doublesPage.locator('.participant-roster-row').count(),0);
+  await doublesPage.getByRole('button',{name:'Rückgängig',exact:true}).click();
+  assert.equal((await badge.innerText()).trim(),'1');
+  await doublesPage.getByRole('button',{name:'19 Testspieler erzeugen'}).click();
+  await doublesPage.getByRole('dialog',{name:'19 Testspieler erzeugen?'}).getByRole('button',{name:'18 Testspieler hinzufügen'}).click();
+  assert.equal((await badge.innerText()).trim(),'19');
+  async function stableDoublesLayout(){
+    await doublesPage.waitForTimeout(160);
+    const samples=await doublesPage.evaluate(async()=>{
+      const values=[];
+      for(let i=0;i<20;i++){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        const list=document.querySelector('.participant-roster-multi');
+        const nav=document.querySelector('.creation-roster-pagination');
+        values.push(JSON.stringify({range:nav?.textContent,rows:list?.querySelectorAll('.participant-roster-row').length,height:Math.round(list?.getBoundingClientRect().height??0),scroll:Math.round(window.scrollY)}));
+      }
+      return values;
+    });
+    assert.equal(new Set(samples).size,1,'doubles pagination and vertical layout settle after deletion');
+  }
+  for(const [width,height] of [[1280,720],[1440,900],[1920,1080]]){
+    await doublesPage.setViewportSize({width,height});
+    await stableDoublesLayout();
+    const nextPage=topNavigation.getByRole('button',{name:'Weiter',exact:true});
+    for(let i=0;i<20&&await nextPage.isEnabled();i++){
+      await nextPage.click();
+      await doublesPage.waitForTimeout(50);
+    }
+    const last=doublesPage.locator('.participant-roster-row').last();
+    const removedName=await last.getByRole('button',{name:/entfernen$/}).getAttribute('aria-label');
+    const before=Number((await badge.innerText()).trim());
+    await last.getByRole('button',{name:/entfernen$/}).click();
+    await doublesPage.waitForFunction(n=>Number(document.querySelector('.participant-roster-head .badge')?.textContent)===n,before-1);
+    assert.equal(await doublesPage.getByRole('button',{name:removedName,exact:true}).count(),0);
+    await stableDoublesLayout();
+    await doublesPage.waitForFunction(n=>{
+      const raw=sessionStorage.getItem('online-tournament:creation-draft:v1:new');
+      return raw&&JSON.parse(raw).participants.length===n;
+    },before-1);
+    await doublesPage.getByRole('button',{name:'Rückgängig',exact:true}).click();
+    assert.equal((await badge.innerText()).trim(),String(before));
+    await stableDoublesLayout();
+  }
+  await doublesPage.locator('.participant-roster-row').last().getByRole('button',{name:/entfernen$/}).click();
+  await doublesPage.waitForFunction(()=>JSON.parse(sessionStorage.getItem('online-tournament:creation-draft:v1:new')??'{}').participants?.length===18);
+  await doublesPage.reload();
+  await badge.waitFor();
+  assert.equal((await badge.innerText()).trim(),'18','deletion persists across reload');
+  assert.deepEqual(doublesErrors,[],'no React or browser exceptions during doubles removal');
   await doublesContext.close();
 
   // Multi-day phase planning creates successive day cards from "bis Runde"
