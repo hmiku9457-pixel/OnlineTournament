@@ -9482,3 +9482,8 @@ html:has(.participant-step) { scrollbar-gutter: stable; }
 
 .event-editor .actions h3{margin:0;margin-right:auto;font-size:.95rem}
 .event-start-editor .field-error a{color:inherit;text-decoration:underline}
+
+/* The intrinsic chart width must not size the dashboard grid track. */
+.event-schedule-page { grid-template-columns:minmax(0,1fr); min-width:0; }
+.event-schedule-page > section { min-width:0; }
+.event-schedule-scroll { width:100%; max-width:100%; min-width:0; overflow-x:auto; }
