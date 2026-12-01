@@ -9558,3 +9558,7 @@ html:has(.participant-step) { scrollbar-gutter: stable; }
 .event-venue-selection label:not(.field){display:flex;align-items:center;gap:6px;font-size:.8rem}
 .event-venue-setup .hall-editor{min-width:0}
 @media(max-width:850px){.event-venue-workspace{grid-template-columns:minmax(0,1fr)}}
+
+.event-venue-grid-row{display:flex;align-items:stretch;gap:6px;min-width:max-content}
+.event-venue-desk-side{display:grid;place-items:center;min-width:32px}
+.event-venue-scroll > .event-venue-desk{margin:4px 0}

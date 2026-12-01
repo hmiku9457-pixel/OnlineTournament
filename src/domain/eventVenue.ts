@@ -43,6 +43,3 @@ export function eligibleEventTables(v:EventVenue,competitionId:string):number[]{
 export function eventTableLimit(v:EventVenue,competitionId:string,configured:number):number{
  return Math.min(v.limits[competitionId]??configured,configured,v.tableCount);
 }
-
-## Gemeinsamer Hallenplan – Konfiguration
-Ein physischer Tischpool je Veranstaltung (1–200 Tische), eigener Rasterplan mit vorhandenen Layout-Werkzeugen, optionaler Import eines bestehenden Wettbewerbsplans, feste exklusive Reservierungen oder frei teilbarer Pool und Sperren. Pro Wettbewerb gilt eine zusätzliche Obergrenze; sie erhöht dessen vorhandene konfigurierte Tischanzahl nicht. Speicherung in derselben revisionsgeprüften browserlokalen Veranstaltungsdatei. Entfernen eines Wettbewerbs gibt dessen Reservierungen frei. Bestehende Turniere und deren lokale Tischnummern werden nicht verändert. Diese Konfiguration ist noch keine Live-Zuweisung und wird von den Einzelturnierleitungen noch nicht erzwungen. Keine gemeldete tatsächliche Belegung; unbekannte Belegung nicht als frei darstellen.

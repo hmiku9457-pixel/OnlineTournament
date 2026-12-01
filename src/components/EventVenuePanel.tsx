@@ -80,6 +80,8 @@ export function EventVenuePanel({event,competitions,busy,onEditingChange,onSave}
     <div className="event-venue-preview"><h3>Floorplan</h3>
      <div className="event-venue-scroll" role="region" aria-label="Physischer Tischplan" tabIndex={0}>
      {dock==='top'&&<div className="event-venue-desk">Turnierleitung</div>}
+     <div className="event-venue-grid-row">
+     {dock==='left'&&<div className="event-venue-desk event-venue-desk-side">TL</div>}
      <div className="event-venue-grid" style={{gridTemplateColumns:'repeat('+previewColumns+', minmax(105px, 1fr))',gridTemplateRows:'repeat('+physical!.rows+', minmax(76px, auto))'}}>
       {physical!.cells.map((cell,i)=>{
        const pos={gridColumn:i%previewColumns+1,gridRow:Math.floor(i/previewColumns)+1};
@@ -92,7 +94,9 @@ export function EventVenuePanel({event,competitions,busy,onEditingChange,onSave}
         <strong>Tisch {t.number}</strong><span>{label}</span>{t.blocked&&t.reservedFor&&<span title={name(t.reservedFor)}>Reservierung: {name(t.reservedFor)}</span>}</button>;
       })}
      </div>
-     {dock&&dock!=='none'&&dock!=='top'&&<div className="event-venue-desk">Turnierleitung · {dock==='left'?'links':dock==='right'?'rechts':'unten'}</div>}
+     {dock==='right'&&<div className="event-venue-desk event-venue-desk-side">TL</div>}
+     </div>
+     {dock==='bottom'&&<div className="event-venue-desk">Turnierleitung</div>}
      </div>
      {selectedRule&&<div className="event-venue-selection"><strong>Tisch {selectedRule.number}</strong>
       {editing?<><label className="field">Reserviert für<select disabled={locked} value={selectedRule.reservedFor??''} onChange={e=>changeRule({reservedFor:e.target.value||null})}><option value="">Flexibler Pool</option>{competitions.map(c=><option key={c.id} value={c.id}>{name(c.id)}</option>)}</select></label>
