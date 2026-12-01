@@ -1,3 +1,4 @@
+import { rescheduleEventTournament } from '@/domain/eventSchedule';
 import { localTournamentStorage, flushPendingLocalTournamentWrites } from '@/services/localTournamentStorage';
 import { buildPlannedTimeline, plannedActiveBreakMinutes, validatePlannedSchedule, isValidLocalDateTime, isStartAtOrAfterNow, type PlannedScheduleItem } from '@/domain/tournamentSchedule';
 import { getPhaseLifecycle, resetPrestartPhaseLifecycle } from '@/services/mockPhaseLifecycle';
@@ -770,6 +771,16 @@ export async function updatePrestartTournamentPhasesSafely(
   });
 }
 
+export async function rescheduleLocalTournament(id:string,expected:DemoTournament,newStart:string):Promise<DemoTournament>{
+ await flushPendingLocalTournamentWrites();
+ const all=readLocalTournaments(),current=all.find(t=>t.id===id);
+ if(!current||JSON.stringify(current)!==JSON.stringify(expected))throw new Error('Turnierstand geändert. Bitte Planung neu laden.');
+ const next=rescheduleEventTournament(current,newStart,getPhaseLifecycle(current).startedStageIds);
+ writeLocalTournaments(all.map(t=>t.id===id?next:t));
+ await flushPendingLocalTournamentWrites();
+ window.dispatchEvent(new Event('mock-runtime-change'));
+ return next;
+}
 export function getAllMockTournaments(): DemoTournament[] {
   return readLocalTournaments();
 }

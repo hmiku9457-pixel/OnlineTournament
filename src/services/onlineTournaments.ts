@@ -1,3 +1,4 @@
+import { rescheduleEventTournament } from '@/domain/eventSchedule';
 import {initialPublicationHealth,type PublicationHealth} from '@/domain/workspaceHealth';
 import { buildPublicMatchOverview } from '@/services/onlinePublicOverview';
 import type { DirectorMatchCall } from '@/domain/onlineMatchCalls';
@@ -12,7 +13,7 @@ import { getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatche
 import { isStageStarted } from '@/services/mockPhaseLifecycle';
 import { persistOnlineOperation, removeOnlineOperation, listPendingOnlineOperations, type PendingOnlineOperation } from '@/services/onlineOutbox';
 import { supabase } from '@/lib/supabase';
-import { backupTournamentName, captureTournamentBackup, validateTournamentBackup,
+import { backupTournamentRecord, backupTournamentName, captureTournamentBackup, validateTournamentBackup,
   initializeRemoteTournamentStorage, runRemoteTournamentBatch, invalidateRemoteTournamentStorage, initialTournamentBackup, hasPendingRemoteWrites, getTournamentStorageError, markRemoteWorkspaceStale, RemoteWriteUnavailableError, type TournamentBackup } from '@/services/localTournamentStorage';
 
 import { buildNewTournament, type CreateMockTournamentInput } from '@/services/mockTournamentStore';
@@ -166,6 +167,28 @@ async function releaseWorkspace(id:string,token:string): Promise<void> {
   if(!supabase) return;
   const {error}=await supabase.rpc('release_online_workspace',{p_id:id,p_token:token}).abortSignal(AbortSignal.timeout(8000));
   if(error) throw new Error(error.message);
+}
+/** Plan an unstarted online competition without replacing a mounted runtime. */
+export async function rescheduleOnlineTournament(id:string,expectedRevision:number,newStart:string):Promise<{tournament:DemoTournament;revision:number}>{
+ const {userId}=await account();
+ if((await listPendingOnlineOperations(userId,id)).length)throw new Error('Bitte zuerst die ungeklärte Speicherung des Turniers auflösen.');
+ const token=crypto.randomUUID();
+ if(!await claimWorkspace(id,token,false))throw new WorkspaceBusyError('Turnierleitung noch geöffnet. Bitte Bearbeitung zuerst freigeben.');
+ try{
+  const loaded=await load(id);
+  if((await account()).userId!==userId||loaded.revision!==expectedRevision)throw new Error('Online-Stand geändert. Bitte aktualisieren.');
+  if((await listPendingOnlineOperations(userId,id)).length)throw new Error('Ungeklärte Speicherung vorhanden.');
+  const current=backupTournamentRecord(loaded.payload);
+  const lifecycle=JSON.parse(loaded.payload.entries['online-tournament:mock-phase-lifecycle:v1']) as Array<{tournamentId:string;startedStageIds:string[]}>;
+  const next=rescheduleEventTournament(current,newStart,lifecycle.find(x=>x.tournamentId===id)?.startedStageIds??[]);
+  const key='online-tournament:local-prototype-tournaments:v1:record:'+id;
+  const snapshot=validateTournamentBackup({...loaded.payload,exportedAt:new Date().toISOString(),entries:{...loaded.payload.entries,[key]:JSON.stringify({...JSON.parse(loaded.payload.entries[key]),tournament:next})}});
+  const op:PendingOnlineOperation={ownerId:userId,tournamentId:id,expectedRevision,operationId:crypto.randomUUID(),snapshot,createdAt:new Date().toISOString()};
+  await persistOnlineOperation(op);
+  const revision=await commit(snapshot,expectedRevision,userId,op.operationId,token);
+  try{await removeOnlineOperation(op.operationId);}catch{throw new RemoteWriteUnavailableError('Gespeichert, aber Speicherbeleg muss noch geklärt werden.');}
+  return {tournament:next,revision};
+ }finally{await releaseWorkspace(id,token).catch(()=>{});}
 }
 export async function releaseCurrentOnlineWorkspace(): Promise<void> {
   const workspace=workspaceRevision;

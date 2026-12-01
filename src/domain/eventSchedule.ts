@@ -1,11 +1,11 @@
 import type { DemoTournament } from '@/data/demoTournaments';
 import type { SavedCreationDraft } from '@/domain/creationDraft';
 import type { Discipline } from '@/domain/types';
-import { initialPrestartPhases } from '@/domain/prestartPhasePlanning';
+import { initialPrestartPhases, hasStartedAnyStage } from '@/domain/prestartPhasePlanning';
 import { estimatePhaseMetrics, estimateKnockoutRoundMinutes, estimateRoundRobinRoundMinutes, type TournamentDurationPhaseInput } from '@/domain/tournamentCreation';
 import { sportScoring } from '@/domain/sportScoring';
 import { planningMinutesPerSet } from '@/domain/sports';
-import { buildPlannedTimeline, parseLocalDateTime, toLocalDateTime, type SchedulePhaseProposal } from '@/domain/tournamentSchedule';
+import { buildPlannedTimeline, parseLocalDateTime, toLocalDateTime, validatePlannedSchedule, plannedTimelineConflicts, playingDayOverflowWarnings, plannedActiveBreakMinutes, type SchedulePhaseProposal } from '@/domain/tournamentSchedule';
 import { nextTournamentCalendarDate } from '@/domain/tournamentLocalTime';
 import { playingRounds } from '@/domain/playingDays';
 
@@ -23,23 +23,26 @@ interface PlanInput {
 }
 /** Same estimators and time-zone handling as the creation wizard. The
  * result is planning-only, never a live timetable or a resource reservation. */
-function makePlan(input:PlanInput):EventPlan {
- const start=parseLocalDateTime(input.scheduledStart)?.getTime()??null;
- const warnings=[...(input.warnings??[])];
+function timelineFor(input:PlanInput){
  const timing=sportScoring(input.sport).mode==='score'
   ?{matchDurationMinutes:input.matchMinutes,venueTurnoverMinutes:input.turnover}
   :{minutesPerSet:planningMinutesPerSet(input.sport)};
- const base={key:input.source+':'+input.id,id:input.id,source:input.source,name:input.name||'Unbenannter Entwurf',sport:input.sport,discipline:input.discipline,participants:input.participants,tables:input.tables,date:start===null?'':input.scheduledStart.slice(0,10),start,warnings,ceremony:input.ceremony};
- if(start===null||!input.phases.some(p=>p.type!=='BREAK')||input.participants<2){
-  warnings.push('Kein vollständiger Zeitplan verfügbar.');
-  return {...base,end:null,segments:[]};
- }
- const timeline=buildPlannedTimeline(input.scheduledStart,input.phases.map(p=>({
+ return buildPlannedTimeline(input.scheduledStart,input.phases.map(p=>({
   ...p,estimatedMinutes:estimatePhaseMetrics(p,input.tables,timing).estimatedDurationMinutes,
   roundCount:playingRounds(p)||undefined,
   roundDurationsMinutes:p.type==='KNOCKOUT'?estimateKnockoutRoundMinutes(p.entrantCount,input.tables,p.bestOf,p.knockoutBestOf??[],timing)
    :p.type==='GROUPS'||p.type==='ROUND_ROBIN'?estimateRoundRobinRoundMinutes(p.type,p.entrantCount,p.groupCount??1,input.tables,p.bestOf,timing):undefined,
  })));
+}
+function makePlan(input:PlanInput):EventPlan {
+ const start=parseLocalDateTime(input.scheduledStart)?.getTime()??null;
+ const warnings=[...(input.warnings??[])];
+ const base={key:input.source+':'+input.id,id:input.id,source:input.source,name:input.name||'Unbenannter Entwurf',sport:input.sport,discipline:input.discipline,participants:input.participants,tables:input.tables,date:start===null?'':input.scheduledStart.slice(0,10),start,warnings,ceremony:input.ceremony};
+ if(start===null||!input.phases.some(p=>p.type!=='BREAK')||input.participants<2){
+  warnings.push('Kein vollständiger Zeitplan verfügbar.');
+  return {...base,end:null,segments:[]};
+ }
+ const timeline=timelineFor(input);
  warnings.push(...timeline.warnings.map(w=>w.message));
  const end=parseLocalDateTime(timeline.estimatedEnd)?.getTime()??null;
  const segments:EventSegment[]=[];
@@ -52,13 +55,14 @@ function makePlan(input:PlanInput):EventPlan {
  }
  return {...base,end,segments,ceremony:input.autoCeremony?timeline.estimatedEnd:input.ceremony};
 }
-export function eventPlanFromTournament(t:DemoTournament,source:'local'|'online'):EventPlan{
+function tournamentInput(t:DemoTournament,source:'local'|'online'):PlanInput{
  const ceremony=t.plannedSchedule?.find(x=>x.id==='award-ceremony');
- return makePlan({id:t.id,source,name:t.name,sport:t.sport,discipline:t.discipline,participants:t.participants,tables:t.tables,
+ return {id:t.id,source,name:t.name,sport:t.sport,discipline:t.discipline,participants:t.participants,tables:t.tables,
   scheduledStart:t.scheduledStart??'',phases:initialPrestartPhases(t),matchMinutes:t.matchDurationMinutes??15,turnover:t.venueTurnoverMinutes??0,
   ceremony:ceremony?.at??null,autoCeremony:ceremony?.autoTime===true,
-  warnings:t.hasStarted?['Bereits gestartet: nur rechnerischer Plan, keine Live-Prognose.']:[]});
+  warnings:t.hasStarted?['Bereits gestartet: nur rechnerischer Plan, keine Live-Prognose.']:[]};
 }
+export function eventPlanFromTournament(t:DemoTournament,source:'local'|'online'):EventPlan{return makePlan(tournamentInput(t,source));}
 export function eventPlanFromDraft(item:SavedCreationDraft):EventPlan{
  const d=item.draft;
  return makePlan({id:item.id,source:'draft',name:d.name,sport:d.sport,discipline:d.discipline,participants:d.participants.length,tables:d.tables,
@@ -106,4 +110,29 @@ export function tableDemand(plans:EventPlan[],day:string):DemandSlice[]{
   if(active.size)result.push({start:t,end:times[i+1],demand:[...active.values()].reduce((sum,p)=>sum+p.tables,0),keys:[...active.keys()].sort()});
  }
  return result;
+}
+
+/** Edit only the original itinerary, without changing sporting identities. */
+export function rescheduleEventTournament(t:DemoTournament,newStart:string,startedIds:string[]=[]):DemoTournament{
+ if(hasStartedAnyStage(t,startedIds))throw new Error('Das Turnier wurde bereits gestartet oder beendet.');
+ if(!t.scheduledStart||!parseLocalDateTime(newStart)||newStart.slice(0,10)!==t.scheduledStart.slice(0,10))throw new Error('Bitte eine gültige Uhrzeit am bisherigen Starttag wählen.');
+ if(!t.stages.some(p=>p.type!=='BREAK')||t.participants<2)throw new Error('Kein vollständiger Turnierplan vorhanden.');
+ const phases=initialPrestartPhases(t);
+ if(phases.some(p=>(p.type==='BREAK'&&p.breakKind==='until'&&!p.breakUntilDate)
+  ||(p.inlineBreakAfterRound>0&&p.inlineBreakKind==='until'&&!p.inlineBreakUntilDate)
+  ||p.extraInlineBreaks?.some(x=>x.kind==='until'&&!x.untilDate)))throw new Error('Bitte zuerst die festen Pausendaten in der Turnierplanung bestätigen.');
+ const input={...tournamentInput(t,'local'),scheduledStart:newStart,phases};
+ const timeline=timelineFor(input);
+ const warnings=[...timeline.warnings.map(x=>x.message),...plannedTimelineConflicts(timeline),...playingDayOverflowWarnings(timeline,t.tournamentMode!=='multi')];
+ const other=(t.plannedSchedule??[]).filter(x=>x.type==='other').map(x=>({...x}));
+ const awards=other.find(x=>x.id==='award-ceremony');
+ if(awards?.autoTime)awards.at=timeline.estimatedEnd;
+ else if(awards&&awards.at<timeline.estimatedEnd)warnings.push('Die manuell geplante Siegerehrung liegt vor dem neuen Turnierende.');
+ const plannedSchedule=[...timeline.items,...other].sort((a,b)=>a.at.localeCompare(b.at));
+ warnings.push(...validatePlannedSchedule(plannedSchedule));
+ if(warnings.length)throw new Error(warnings[0]);
+ const timing=sportScoring(t.sport).mode==='score'?{matchDurationMinutes:t.matchDurationMinutes??15,venueTurnoverMinutes:t.venueTurnoverMinutes??0}:{minutesPerSet:planningMinutesPerSet(t.sport)};
+ const mins=phases.reduce((sum,p)=>sum+(p.type==='BREAK'?0:estimatePhaseMetrics(p,t.tables,timing).estimatedDurationMinutes),0)+plannedActiveBreakMinutes(timeline);
+ const h=Math.floor(mins/60),m=mins%60;
+ return {...t,scheduledStart:newStart,plannedSchedule,estimatedDuration:'ca. '+(h?h+'h'+(m?' '+m+'min':''):m+'min')};
 }

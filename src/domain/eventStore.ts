@@ -1,0 +1,42 @@
+export interface TournamentEvent {
+ id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;
+}
+export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'>>;
+const DB='online-tournament:events:v1',STORE='events';
+function open():Promise<IDBDatabase>{
+ return new Promise((resolve,reject)=>{
+  const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:'id'});
+  req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('Veranstaltungsspeicher blockiert.'));
+ });
+}
+function valid(value:unknown):value is TournamentEvent{
+ if(!value||typeof value!=='object')return false;
+ const e=value as TournamentEvent;
+ return typeof e.id==='string'&&Number.isInteger(e.revision)&&e.revision>0&&typeof e.name==='string'&&e.name.trim().length>0&&e.name.length<=100
+  &&(e.source==='local'?e.ownerId===null:e.source==='online'&&typeof e.ownerId==='string'&&!!e.ownerId)
+  &&Array.isArray(e.members)&&e.members.length>0&&e.members.length<=500&&new Set(e.members).size===e.members.length&&e.members.every(id=>typeof id==='string'&&/^local-[a-zA-Z0-9-]{1,140}$/.test(id))
+  &&(e.capacity===null||Number.isInteger(e.capacity)&&e.capacity>0&&e.capacity<=9999);
+}
+export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>{
+ const db=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).getAll();let rows:TournamentEvent[]=[];
+  req.onsuccess=()=>{rows=req.result.filter(valid).filter(e=>e.source==='local'||e.ownerId===ownerId).sort((a,b)=>a.name.localeCompare(b.name,'de-DE'));};
+  tx.oncomplete=()=>resolve(rows);tx.onerror=tx.onabort=()=>reject(tx.error??new Error('Veranstaltungen konnten nicht geladen werden.'));
+ });}finally{db.close();}
+}
+export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<TournamentEvent>{
+ const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity};
+ if(!valid(candidate))throw new Error('Bitte Name, Turnierauswahl und gültige Spielflächenzahl prüfen.');
+ const db=await open();
+ try{return await new Promise((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),req=store.get(candidate.id);
+  let conflict=false;
+  req.onsuccess=()=>{
+   const old=req.result;
+   if(draft.id?(!valid(old)||old.revision!==draft.revision||old.ownerId!==candidate.ownerId||old.source!==candidate.source):!!old){conflict=true;tx.abort();return;}
+   store.put(candidate);
+  };
+  tx.oncomplete=()=>resolve(candidate);tx.onerror=tx.onabort=()=>reject(conflict?new Error('Veranstaltung wurde geändert. Bitte neu öffnen.'):tx.error??new Error('Veranstaltung konnte nicht gespeichert werden.'));
+ });}finally{db.close();}
+}

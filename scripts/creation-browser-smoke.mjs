@@ -1785,7 +1785,7 @@ try {
   const eventErrors=[];
   eventPage.on('pageerror',e=>eventErrors.push(e.message));
   await eventPage.goto(base+'/#/');
-  await eventPage.getByRole('heading',{name:'Turniere',exact:true}).waitFor();
+  await eventPage.getByRole('main').getByRole('heading',{name:'Turniere',exact:true}).waitFor();
   await eventPage.evaluate(async()=>{
     const {createMockTournamentAtomic}=await import('/src/services/mockTournamentStore.ts');
     for(let i=0;i<6;i++)await createMockTournamentAtomic({
