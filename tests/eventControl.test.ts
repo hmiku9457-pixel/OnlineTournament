@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {createMockTournament,updateMockTournamentStatus,getAllMockTournaments,localEventPlaceholderPlan,fillLocalEventPlaceholders} from '@/services/mockTournamentStore';
+import {createMockTournament,updateMockTournamentStatus} from '@/services/mockTournamentStore';
 import {startFirstStage} from '@/services/mockPhaseLifecycle';
 import {assignMockEventMatch,assignMockMatchToTable,completeMockMatch,getEventRuntimeSnapshot,getMockRuntimeMatches,unassignMockMatch} from '@/services/mockRuntime';
 import {createEventVenue} from '@/domain/eventVenue';
@@ -103,35 +103,5 @@ describe('guided duplicate identity comparisons',()=>{
   expect(questions).toHaveLength(1);
   expect(new Set([questions[0].a.key,questions[0].b.key])).toEqual(new Set([left.key,right.key]));
   expect(right.entryName).toContain(' / ');
- });
-});
-
-describe('bulk event placeholder participants',()=>{
- function ready(name:string,names:string[],discipline:'SINGLES'|'DOUBLES'='SINGLES'){
-  return createMockTournament({name,sport:'table_tennis',discipline,tables:2,minimumMatches:1,participantNames:names,estimatedDurationMinutes:45,phases:[{type:'ROUND_ROBIN',label:'Liga',bestOf:1,entrantCount:names.length,groupCount:1,swissRounds:1,knockoutBestOf:[]}]});
- }
- it('fills independent tournaments, preserves existing entrants and skips started tournaments',async()=>{
-  const a=ready('Einzel Platzhalter',['Anna A','Testspieler 001']);
-  const b=ready('Doppel Platzhalter',['Berta B / Cora C','Dora D / Edda E'],'DOUBLES');
-  const c=running('Laufend',['Fritz F','Gustav G']);
-  const other=ready('Nicht zugeordnet',['Hanna H','Ida I']);
-  const ids=[a.id,b.id,c.id];
-  const preview=localEventPlaceholderPlan(ids,4);
-  expect(preview.map(r=>r.add)).toEqual([2,2,0]);
-  expect(preview[2].reason).toMatch(/gestartet/);
-  expect(await fillLocalEventPlaceholders(ids,4,preview)).toBe(4);
-  const rows=getAllMockTournaments();
-  const aa=rows.find(t=>t.id===a.id)!,bb=rows.find(t=>t.id===b.id)!;
-  expect(aa.participantNames?.slice(0,2)).toEqual(a.participantNames);
-  expect(bb.participantNames?.slice(0,2)).toEqual(b.participantNames);
-  expect(aa.participants).toBe(4);expect(bb.participants).toBe(4);
-  const generated=[...(aa.participantNames??[]).slice(2),...(bb.participantNames??[]).slice(2).flatMap(name=>name.split(' / '))];
-  expect(generated).toHaveLength(6);expect(new Set(generated).size).toBe(6);
-  expect(generated).not.toContain('Testspieler 001');
-  expect((bb.participantNames??[]).slice(2).every(name=>name.split(' / ').length===2)).toBe(true);
-  for(const name of a.participantNames??[]){expect(aa.participantIds?.[name]).toBe(a.participantIds?.[name]);expect(aa.participantCodes?.[name]).toBe(a.participantCodes?.[name]);}
-  expect(rows.find(t=>t.id===c.id)).toEqual(c);expect(rows.find(t=>t.id===other.id)).toEqual(other);
-  expect(await fillLocalEventPlaceholders(ids,4,localEventPlaceholderPlan(ids,4))).toBe(0);
-  await expect(fillLocalEventPlaceholders(ids,4,preview)).rejects.toThrow(/Teilnehmerbestand/);
  });
 });

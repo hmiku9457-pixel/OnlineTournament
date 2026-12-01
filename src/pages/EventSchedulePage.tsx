@@ -269,7 +269,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   {copyName!==null&&event&&<EventActionDialog title="Veranstaltung kopieren" locked={savingEvent} onClose={()=>setCopyName(null)}>
    <div className="event-action-context"><strong>{event.name}</strong><span>{event.members.length} Wettbewerbe · lokale Testkopie</span></div>
    <label className="field">Name der Testkopie<input maxLength={100} disabled={savingEvent} value={copyName} onChange={e=>{setCopyName(e.target.value);setCopyError('');}}/></label>
-   <p className="muted">Alle zugeordneten, noch nicht gestarteten Turniere werden mit neuen Kennungen kopiert. Teilnehmer, Zeitplan, Hallenplan und Tischkontingente bleiben erhalten. Auslosungen, Spielstände, Sperren einzelner Turniere und Zugänge werden nicht übernommen. Das Original bleibt unverändert.</p>
+   <p className="muted">Alle zugeordneten, noch nicht gestarteten Turniere werden mit neuen Kennungen kopiert. Teilnehmerzahl, Doppelpaare, Zeitplan, Hallenplan und Tischkontingente bleiben erhalten. Alle Teilnehmer erhalten neue, eindeutige Testnamen; die Originalmeldungen bleiben unverändert. Auslosungen, Spielstände, Sperren einzelner Turniere und Zugänge werden nicht übernommen. Das Original bleibt unverändert.</p>
    {copyError&&<p role="alert" className="field-error">{copyError}</p>}
    <div className="actions"><button type="button" className="btn" disabled={savingEvent} onClick={()=>setCopyName(null)}>Abbrechen</button><button type="button" className="btn primary" disabled={savingEvent||!copyName.trim()} onClick={()=>void copyEvent()}>{savingEvent?'Kopiere …':'Testkopie erstellen'}</button></div>
   </EventActionDialog>}

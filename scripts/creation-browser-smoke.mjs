@@ -2047,6 +2047,22 @@ try {
   for(const original of sourceRecords)assert.deepEqual(allCopies.find(t=>t.id===original.id),original);
   const copies=allCopies.filter(t=>!sourceRecords.some(o=>o.id===t.id));
   assert.ok(copies.every(t=>t.status==='READY'&&!t.hasStarted));
+  const copiedNames=copies.flatMap(t=>t.participantNames.flatMap(n=>n.split(' / ')));
+  assert.equal(new Set(copiedNames).size,copiedNames.length,'test copies contain globally unique player names');
+  assert.ok(copiedNames.every(n=>n.startsWith('Test Spieler ')));
+  for(const copy of copies){
+    const original=sourceRecords.find(t=>copy.name===t.name+' (Testkopie)');
+    assert.equal(copy.participants,original.participants);
+    assert.equal(copy.participantNames.length,original.participantNames.length);
+  }
+  await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Zentrale Leitung aktivieren',exact:true}).click();
+  const copyCentral=eventPage.getByRole('region',{name:'Zentrale Veranstaltungsleitung',exact:true});
+  await copyCentral.getByRole('button',{name:'Leitung beenden',exact:true}).waitFor();
+  assert.equal(await eventPage.getByRole('dialog',{name:'Namensgleiche Spieler prüfen',exact:true}).isVisible(),false);
+  assert.equal(await copyCentral.getByRole('button',{name:'Platzhalter-Teilnehmer',exact:true}).count(),0);
+  await copyCentral.getByRole('button',{name:'Leitung beenden',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Zentrale Leitung aktivieren',exact:true}).waitFor();
   await eventPage.getByRole('button',{name:'Hallenplan',exact:true}).click();
   assert.equal(await hall.locator('.event-physical-table').count(),6);
   assert.match(await hall.locator('.event-physical-table').nth(0).innerText(),/Ortsturnier Wettbewerb 6 \(Testkopie\)/);
@@ -2117,30 +2133,6 @@ try {
   await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
   await central.waitFor();
   assert.equal(await identityQuestion.isVisible(),false,'confirmed identity answers survive reload');
-  const placeholdersBefore=JSON.parse(await snapshot());
-  await central.getByRole('button',{name:'Platzhalter-Teilnehmer',exact:true}).click();
-  const placeholderDialog=eventPage.getByRole('dialog',{name:'Platzhalter-Teilnehmer hinzufügen',exact:true});
-  await placeholderDialog.getByLabel('Zielanzahl je Turnier').fill('5');
-  assert.match(await placeholderDialog.innerText(),/6 zusätzliche Meldungen insgesamt/);
-  await placeholderDialog.getByRole('button',{name:'Platzhalter hinzufügen',exact:true}).click();
-  await placeholderDialog.waitFor({state:'hidden'});
-  await central.getByText('6 Platzhalter-Meldungen hinzugefügt.',{exact:true}).waitFor();
-  const placeholdersAfter=JSON.parse(await snapshot());
-  const placeholderNames=[];
-  for(const original of placeholdersBefore){
-    const changed=placeholdersAfter.find(t=>t.id===original.id);
-    if(!original.name.includes('(Testkopie)')){
-      assert.equal(changed.participantNames.length,5);
-      assert.deepEqual(changed.participantNames.slice(0,4),original.participantNames);
-      placeholderNames.push(changed.participantNames[4]);
-      for(const name of original.participantNames){
-        assert.equal(changed.participantIds[name],original.participantIds[name]);
-        assert.equal(changed.participantCodes[name],original.participantCodes[name]);
-      }
-    }else assert.deepEqual(changed,original);
-  }
-  assert.equal(new Set(placeholderNames).size,6);
-  assert.equal(await identityQuestion.isVisible(),false,'new placeholders do not create duplicate-name questions');
   const firstCompetition=central.locator('.event-live-competition').filter({hasText:'Ortsturnier Freizeit Erwachsene Doppel'});
   await firstCompetition.getByRole('button',{name:'Turnier starten',exact:true}).click();
   const startCompetition=eventPage.getByRole('dialog',{name:'Turnier starten',exact:true});

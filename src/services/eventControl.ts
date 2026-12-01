@@ -1,7 +1,7 @@
 import {listEvents,type TournamentEvent} from '@/domain/eventStore';
 import {validateEventVenue} from '@/domain/eventVenue';
 import {eventControlForTournament,eventControlState,saveEventControlState,removeEventControlState,type EventControlState} from '@/services/eventControlState';
-import {getAllMockTournaments,fillLocalEventPlaceholders,type EventPlaceholderRow} from '@/services/mockTournamentStore';
+import {getAllMockTournaments} from '@/services/mockTournamentStore';
 import {getMockRuntimeMatches,getEventRuntimeSnapshot,assignMockEventMatch,eventAssignmentReason} from '@/services/mockRuntime';
 import {flushPendingLocalTournamentWrites,isRemoteTournamentStorage,getTournamentStorageError,runLocalEventBatch} from '@/services/localTournamentStorage';
 
@@ -48,11 +48,4 @@ export async function autoAssignEvent(eventId:string){
  }});
  await flushPendingLocalTournamentWrites();
  return count;
-}
-
-export async function fillEventPlaceholders(event:TournamentEvent,target:number,expected:readonly EventPlaceholderRow[]){
- if(event.source!=='local')throw new Error('Platzhalter sind nur für lokale Veranstaltungen verfügbar.');
- const latest=(await listEvents(null)).find(e=>e.id===event.id);
- if(!latest||latest.revision!==event.revision)throw new Error('Veranstaltung wurde geändert. Bitte neu öffnen.');
- return fillLocalEventPlaceholders(latest.members,target,expected);
 }

@@ -1560,6 +1560,9 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
 
   function generateTestParticipants() {
     const targetCount = 19;
+    // Each generation has its own namespace even across independent drafts
+    // and browser tabs. Never recycle the same A/B/C test names per tournament.
+    const testNamespace = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
     setRemovalHistory([]);
     setParticipants((current) => {
       const next = [...current];
@@ -1579,10 +1582,10 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
         }
         const candidate: ParticipantFields = {
           firstName: discipline === 'TEAMS' ? '' : 'Test',
-          lastName: discipline === 'TEAMS' ? '' : `Spieler ${suffix}`,
+          lastName: discipline === 'TEAMS' ? '' : `Spieler ${suffix} ${testNamespace}`,
           partnerFirstName: discipline === 'DOUBLES' ? 'Test' : '',
-          partnerLastName: discipline === 'DOUBLES' ? `Partner ${suffix}` : '',
-          teamName: discipline === 'TEAMS' ? `Test Mannschaft ${suffix}` : '',
+          partnerLastName: discipline === 'DOUBLES' ? `Partner ${suffix} ${testNamespace}` : '',
+          teamName: discipline === 'TEAMS' ? `Test Mannschaft ${suffix} ${testNamespace}` : '',
         };
         const keys = discipline === 'TEAMS'
           ? [participantNameKey(candidate.teamName ?? '')]
