@@ -1847,7 +1847,15 @@ try {
   assert.equal(await eventPage.getByRole('dialog',{name:'Startzeit ändern',exact:true}).count(),0,'editing must not block the timeline');
   const editorBounds=await startEditor.boundingBox(),chartBounds=await chart.locator('.event-schedule-scroll').boundingBox();
   assert.ok(editorBounds.y+editorBounds.height<=chartBounds.y+1,'editor stays above the timeline without overlap');
+  const cancelStart=startEditor.getByRole('button',{name:'Abbrechen',exact:true});
+  const saveStartButton=startEditor.getByRole('button',{name:'Startzeit übernehmen',exact:true});
+  assert.equal(await saveStartButton.isDisabled(),true);
+  assert.equal(await cancelStart.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(180, 35, 24)');
+  const controlBoxes=await startEditor.locator('.event-start-controls button.clock-picker-trigger, .event-start-adjust button, .event-start-actions button').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {center:(r.top+r.bottom)/2,height:r.height};}));
+  assert.ok(controlBoxes.every(r=>Math.abs(r.center-controlBoxes[0].center)<=1.5&&Math.abs(r.height-controlBoxes[0].height)<=1.5),'desktop start controls and actions share one line and height');
   await startEditor.getByRole('button',{name:'+15 Min.',exact:true}).click();
+  assert.equal(await saveStartButton.isEnabled(),true);
+  assert.equal(await saveStartButton.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 128, 61)');
   assert.equal(await snapshot(),before,'inline preview does not persist');
   await startEditor.getByRole('button',{name:'Abbrechen',exact:true}).click();
   assert.equal(await startEditor.isVisible(),false);

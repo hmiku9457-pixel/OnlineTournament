@@ -197,10 +197,11 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const colors=new Map(rows.map((p,i)=>[p.key,palette[(event?Math.max(0,event.members.indexOf(p.id)):i)%palette.length]]));
  const duplicate=selected.some(p=>selected.some(q=>p.key!==q.key&&p.name.trim().toLocaleLowerCase('de-DE')===q.name.trim().toLocaleLowerCase('de-DE')));
  const axisLabel=(n:number)=>n===bounds?.[1]?'24:00':time(n);
+ const comparisonEnd=(end:number|null)=>{if(end===null)return '–';const value=toLocalDateTime(new Date(end));return value.slice(0,10)===edit?.original.scheduledStart?.slice(0,10)?value.slice(11):dateLabel(value.slice(0,10))+' '+value.slice(11);};
  return <div className="tournament-dashboard event-schedule-page">
   <header className="dashboard-page-hero event-page-heading"><div><h1>{event?event.name:'Tagesübersicht'}</h1><p className="muted">{event?event.members.length+' verknüpfte Turniere · '+sourceLabels[event.source]+' · Veranstaltung in diesem Browser gespeichert':'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div><Link className="btn small" to="/">Zurück zu Turnieren</Link></header>
   <section className="card event-management" aria-label="Veranstaltungen">
-   <div className="event-toolbar event-compact-toolbar"><label className="field event-selection-field">Veranstaltung<select value={event?.id??''} disabled={savingEvent||savingStart||hallEditing} onChange={e=>selectEvent(e.target.value)}><option value="">Alle Turniere – Tagesübersicht</option>{events.map(e=><option key={e.id} value={e.id}>{e.name} ({e.source==='local'?'Lokal':'Online'})</option>)}</select></label>
+   <div className={'event-toolbar event-compact-toolbar'+(event?.source==='local'?' is-local-event':'')}><label className="field event-selection-field">Veranstaltung<select value={event?.id??''} disabled={savingEvent||savingStart||hallEditing} onChange={e=>selectEvent(e.target.value)}><option value="">Alle Turniere – Tagesübersicht</option>{events.map(e=><option key={e.id} value={e.id}>{e.name} ({e.source==='local'?'Lokal':'Online'})</option>)}</select></label>
    <button className="btn primary" disabled={savingStart||savingEvent||hallEditing} onClick={openNew}>+ Veranstaltung erstellen</button>
    {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing} onClick={()=>{setView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige lokale Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
@@ -257,7 +258,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     </header>
     <div className="event-start-collapse-body">
     <fieldset className="event-action-fields" disabled={savingStart}>
-     <label className="field" htmlFor="event-new-start">Neue Startzeit</label>
+     <label className="event-start-label" htmlFor="event-new-start">Neue Startzeit</label>
      <div className="event-start-controls"><ClockTimePicker id="event-new-start" label="Startzeit" value={edit.time} onChange={value=>setEdit(old=>old?{...old,time:value}:old)}/>
       <div className="event-start-adjust">{[-15,-5,5,15].map(delta=><button type="button" key={delta} className="btn small" disabled={!parseClockTime(edit.time)} onClick={()=>{const parsed=parseClockTime(edit.time);if(!parsed)return;const n=Math.max(0,Math.min(1439,parsed.hour*60+parsed.minute+delta));setEdit({...edit,time:formatClockTime(Math.floor(n/60),n%60)!});}}>{delta>0?'+':''}{delta} Min.</button>)}</div>
      </div>
@@ -265,9 +266,9 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     <div className="event-start-comparison">
      <div/><span>Bisher</span><span>Neu</span>
      <strong>Start</strong><strong>{edit.original.scheduledStart!.slice(11)}</strong><strong>{edit.time}</strong>
-     <strong>Spielende</strong><strong>{(()=>{const end=eventPlanFromTournament(edit.original,'local').end;return end===null?'–':toLocalDateTime(new Date(end)).replace('T',' ');})()}</strong><strong>{(()=>{const end=preview?eventPlanFromTournament(preview,'local').end:null;return end===null?'–':toLocalDateTime(new Date(end)).replace('T',' ');})()}</strong>
+     <strong>Spielende</strong><strong>{comparisonEnd(eventPlanFromTournament(edit.original,'local').end)}</strong><strong>{comparisonEnd(preview?eventPlanFromTournament(preview,'local').end:null)}</strong>
     </div>
-    <div className="actions"><button type="button" className="btn" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>Abbrechen</button><button type="button" className="btn primary" disabled={!preview||savingStart||preview.scheduledStart===edit.original.scheduledStart} onClick={()=>void saveStart()}>{savingStart?'Speichere …':'Startzeit übernehmen'}</button></div>
+    <div className="actions event-start-actions"><button type="button" className="btn danger event-start-cancel" disabled={savingStart} onClick={()=>{setEdit(null);setStartError('');}}>Abbrechen</button><button type="button" className="btn primary event-start-save" disabled={!preview||savingStart||preview.scheduledStart===edit.original.scheduledStart} onClick={()=>void saveStart()}>{savingStart?'Speichere …':'Startzeit übernehmen'}</button></div>
     </div>
     {previewError&&<p role="alert" className="field-error">{previewError}</p>}{startError&&<p role="alert" className="field-error">{startError} {edit.key.startsWith('online:')&&<a href={onlineWorkspaceUrl(edit.original.id)}>Einzelturnier zur Klärung öffnen</a>}</p>}
     <p className="muted">Der Ablaufplan zeigt die Vorschau. Erst beim Übernehmen wird der neue Zeitplan im ausgewählten Turnier gespeichert.</p>
