@@ -102,6 +102,7 @@ export function AppShell() {
             <h2 id="sidebar-tournaments-heading" className="sidebar-tournament-heading">Turniere</h2>
             <nav className="nav sidebar-navigation" aria-label="Turniernavigation">
               <NavLink to="/" end><SidebarIcon name="grid"/><span>Alle Turniere anzeigen</span></NavLink>
+              <NavLink to="/events/schedule"><SidebarIcon name="calendar"/><span>Tagesübersicht</span></NavLink>
               <NavLink to="/tournaments/new"><SidebarIcon name="plus"/><span>Turnier erstellen</span></NavLink>
               <NavLink to="/login" className="sidebar-mobile-login"><SidebarIcon name="user"/><span>Anmelden</span></NavLink>
             </nav>

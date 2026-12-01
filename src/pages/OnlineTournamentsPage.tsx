@@ -17,7 +17,7 @@ export function OnlineTournamentsPage() {
   const {session,loading}=useAccount();
   if(loading) return <p>Konto wird geladen …</p>;
   return <div className="tournament-dashboard">
-    <header className="dashboard-page-hero"><div><h1>Online-Turniere</h1><p className="muted">Experimenteller Entwicklungsmodus – noch nicht für echte Veranstaltungen freigegeben.</p></div><Link className="btn" to="/">Lokale Turniere</Link></header>
+    <header className="dashboard-page-hero"><div><h1>Online-Turniere</h1><p className="muted">Experimenteller Entwicklungsmodus – noch nicht für echte Veranstaltungen freigegeben.</p></div><div className="actions"><Link className="btn" to="/events/schedule">Tagesübersicht</Link><Link className="btn" to="/">Lokale Turniere</Link></div></header>
     {session?.user.id ? <OnlineCatalog key={session.user.id}/> : <div className="card"><p>Bitte melde dich an, um Online-Turniere anzulegen.</p><Link className="btn primary" to="/login">Anmelden</Link></div>}
   </div>;
 }

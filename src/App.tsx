@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
 import { DashboardPage } from '@/pages/DashboardPage';
+import { EventSchedulePage } from '@/pages/EventSchedulePage';
 import { CreateTournamentPage } from '@/pages/CreateTournamentPage';
 import { TournamentPage } from '@/pages/TournamentPage';
 import { TournamentControlPage } from '@/pages/TournamentControlPage';
@@ -85,6 +86,7 @@ export default function App() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/backups" element={<BackupsPage />} />
         <Route path="/online" element={<OnlineTournamentsPage />} />
+        <Route path="/events/schedule" element={<EventSchedulePage />} />
         <Route path="/tournaments/new" element={<CreateTournamentRoute />} />
         <Route path="/tournaments/:tournamentId" element={<TournamentPage />} />
         <Route path="/tournaments/:tournamentId/control" element={<TournamentControlRoute />} />

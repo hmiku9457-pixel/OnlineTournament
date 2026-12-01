@@ -1,0 +1,13 @@
+# Veranstaltungsplanung und zentrale Turnierleitung
+
+## Schritt 1 – Tagesübersicht
+Lokale Turniere und gespeicherte Entwürfe, optional angemeldete Online-Turniere über die bestehende eigentümergebundene Lese-API. Auswahl pro Spieltag und Wettbewerb, Phasenzeitachse, Pausen, geplante Flächenkontingente, Kapazitätswarnung. Keine Mutation bestehender Turniere. Planwerte sind keine Live-Prognose; Entwürfe sind keine steuerbaren Turniere. Namensgleiche Entwürfe und Turniere nicht versehentlich doppelt zählen.
+
+## Schritt 2 – Veranstaltung als gespeicherte Einheit
+Eigene ID, Name, Zeitraum, verknüpfte Wettbewerbs-IDs und Speicherart. Keine automatische Gruppierung nur nach Datum. Bestehende Turniere bleiben unabhängig; Zuordnung ohne Neuanlage. Gemeinsamer Hallenplan mit stabilen physischen Tisch-IDs, festen Kontingenten und flexiblem Pool; Tischkontingente je Wettbewerb begrenzen. Lokale und Online-Veranstaltungen benötigen getrennte konsistente Speichergrenzen; keine stille Mischung von Schreibpfaden.
+
+## Schritt 3 – Zentrale Leitung
+Eine turnierübergreifende Queue mit Wettbewerb, Phase, Wartezeit und Priorität. Ein physischer Tisch kann genau eine aktive Begegnung haben; Ergebnisdialog wird im Kontext der Originalbegegnung geöffnet. Freigaben, Pausen und einzelne Turniere bleiben getrennt. Sportlich gültige Bereitschaft bleibt Aufgabe der Turnierengine. Teilnehmerüberschneidungen: explizite gemeinsame Personenidentitäten, insbesondere bei Doppeln; Namensgleichheit nur Warnung, keine automatische Zusammenführung. Atomare Reservierung und Spielstart, keine clientseitige Doppelbelegung. Online benötigt eine eigene Veranstaltungs-Lease und transaktionale globale Belegung, keine parallelen isolierten Workspaces als vermeintliche Sicherheit.
+
+## Schritt 4 – Live-Zeitplanung
+Verspätungen und erwartete Endzeiten neu prognostizieren. Konflikte bei Flächen und gemeinsamen Personen zeigen, Änderungen nur bewusst bestätigen. Hallenansicht, Aushang, Gesamtstatus und Generalprobe mit sechs Wettbewerben, parallelen Starts, Pausen, Ausfällen und Wechsel der Tischkontingente. Keine Produktion ohne entsprechende Abnahme.

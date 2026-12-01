@@ -507,6 +507,10 @@ export function initialTournamentBackup(tournament: DemoTournament): TournamentB
   for (const key of OBJECT_KEYS) entries[key] = '{}';
   return validateTournamentBackup({ version: 1, tournamentId: tournament.id, exportedAt: new Date().toISOString(), entries });
 }
+/** Extract the already validated tournament without mounting its runtime or changing local storage. */
+export function backupTournamentRecord(backup: TournamentBackup): DemoTournament {
+  return JSON.parse(backup.entries[RECORD_PREFIX + backup.tournamentId]).tournament as DemoTournament;
+}
 export function backupTournamentName(backup: TournamentBackup): string {
   return JSON.parse(backup.entries[RECORD_PREFIX + backup.tournamentId]).tournament.name as string;
 }
