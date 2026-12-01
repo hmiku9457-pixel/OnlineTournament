@@ -1,3 +1,5 @@
+import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
+import { deleteSingleLocalTournament } from '@/services/localDeletion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { disciplineLabel } from '@/domain/sports';
@@ -18,7 +20,7 @@ const filters: Array<{ value: DashboardFilter; name: string }> = [
   { value: 'finished', name: 'Beendet' },
 ];
 
-function TournamentCard({ item }: { item: DashboardTournament }) {
+function TournamentCard({ item,onDelete }: { item: DashboardTournament;onDelete:()=>void }) {
   const { tournament } = item;
   const progress = Math.max(0, Math.min(100, item.percent));
   const open = `/tournaments/${tournament.id}/control`;
@@ -95,7 +97,7 @@ function TournamentCard({ item }: { item: DashboardTournament }) {
         <Link className="btn primary dashboard-tournament-open" to={open}>Turnierleitung öffnen</Link>
         <div className="dashboard-tournament-secondary-actions">
           <Link to={`/player/${tournament.id}`} title="Spieleransicht öffnen">Spieleransicht</Link>
-          <Link to={`/live/${tournament.id}`} title="Zuschaueransicht öffnen">Zuschaueransicht</Link>
+          <Link to={`/live/${tournament.id}`} title="Zuschaueransicht öffnen">Zuschaueransicht</Link><button className="btn small danger-outline" type="button" onClick={onDelete}>Löschen</button>
         </div>
       </div>
     </article>
@@ -108,6 +110,7 @@ export function DashboardPage() {
   const [filter, setFilter] = useState<DashboardFilter>('all');
   const [sort, setSort] = useState<DashboardSort>('recent');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [deleting,setDeleting]=useState<DashboardTournament|null>(null);
   const resetDialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -252,7 +255,7 @@ export function DashboardPage() {
           </div>
         ) : (
           <div className="dashboard-tournament-grid">{visible.map((item) =>
-            <TournamentCard key={item.tournament.id} item={item} />)}</div>
+            <TournamentCard key={item.tournament.id} item={item} onDelete={()=>setDeleting(item)} />)}</div>
         )}
       </section>
 
@@ -264,6 +267,7 @@ export function DashboardPage() {
         </details>
       )}
 
+      {deleting&&<TypedDeleteDialog title="Turnier löschen?" name={deleting.tournament.name} description="Alle Teilnehmer, Spielstände, Auslosungen und Protokolle dieses lokalen Turniers werden gelöscht. Bestehende Veranstaltungszuordnungen müssen vorher entfernt werden." onCancel={()=>setDeleting(null)} onDelete={async()=>{await deleteSingleLocalTournament(deleting.tournament.id);setDeleting(null);setTournaments(getAllMockTournaments());}}/>}
       {resetConfirmOpen && <div className="dashboard-reset-backdrop" role="presentation">
         <div className="dashboard-reset-dialog" ref={resetDialogRef} role="alertdialog" aria-modal="true"
           aria-labelledby="dashboard-reset-title" aria-describedby="dashboard-reset-description">

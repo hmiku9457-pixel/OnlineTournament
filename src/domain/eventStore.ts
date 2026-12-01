@@ -57,3 +57,23 @@ export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<To
   tx.oncomplete=()=>{resolve(candidate);if(typeof window!=='undefined')window.dispatchEvent(new Event('tournament-events-change'));};tx.onerror=tx.onabort=()=>reject(conflict?new Error(conflict):tx.error??new Error('Veranstaltung konnte nicht gespeichert werden.'));
  });}finally{db.close();}
 }
+
+/** Revision-checked removal of a browser-local event record. The caller
+ * decides separately whether to remove its tournaments. */
+export async function deleteEvent(expected:TournamentEvent,ownerId:string|null):Promise<void>{
+ if(eventControlState(expected.id))throw new Error('Bitte zuerst die zentrale Leitung beenden.');
+ const db=await open();
+ try{await new Promise<void>((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),req=store.get(expected.id);
+  let conflict='';
+  req.onsuccess=()=>{
+   const old:unknown=req.result;
+   if(!valid(old)||old.revision!==expected.revision||old.source!==expected.source||old.ownerId!==expected.ownerId||(old.source==='online'&&old.ownerId!==ownerId)||eventControlState(expected.id)){
+    conflict='Veranstaltung wurde geändert oder wird zentral gesteuert. Bitte neu öffnen.';tx.abort();return;
+   }
+   store.delete(expected.id);
+  };
+  tx.oncomplete=()=>{resolve();window.dispatchEvent(new Event('tournament-events-change'));};
+  tx.onerror=tx.onabort=()=>reject(new Error(conflict||'Veranstaltung konnte nicht gelöscht werden.'));
+ });}finally{db.close();}
+}

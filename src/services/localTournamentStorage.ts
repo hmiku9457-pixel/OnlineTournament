@@ -669,3 +669,25 @@ export async function restoreTournamentBackup(input: unknown): Promise<string> {
   window.dispatchEvent(new Event('mock-draw-change'));
   return id;
 }
+
+/** Delete only selected local records and their scoped engine data. Backups
+ * already exported by the user are intentionally not affected. */
+export async function deleteLocalTournamentRecords(ids:readonly string[]):Promise<void>{
+ await flushPendingLocalTournamentWrites();
+ if(remote)throw new Error('Online-Turniere können hier nicht gelöscht werden.');
+ requireHealthyStorage();
+ const selected=new Set(ids);
+ runLocalEventBatch(()=>{
+  const current:unknown=JSON.parse(localTournamentStorage.getItem(INDEX)??'[]');
+  if(!Array.isArray(current)||!current.every(id=>typeof id==='string'))throw new Error('Ungültiger Turnierindex.');
+  if(!ids.length||ids.some(id=>!current.includes(id)||!localTournamentStorage.getItem(RECORD_PREFIX+id)))throw new Error('Turnierbestand wurde geändert. Bitte neu laden.');
+  const changes=new Map<string,string>();
+  for(const key of ARRAY_KEYS)changes.set(key,JSON.stringify(parseArray(localTournamentStorage.getItem(key)).filter(item=>!ids.some(id=>belongsToTournament(key,item,id)))));
+  for(const key of OBJECT_KEYS)changes.set(key,JSON.stringify(Object.fromEntries(Object.entries(parseMap(localTournamentStorage.getItem(key))).filter(([entry])=>!ids.some(id=>belongsMapKey(key,entry,id))))));
+  for(const [key,value] of changes)localTournamentStorage.setItem(key,value);
+  localTournamentStorage.setItem(INDEX,JSON.stringify(current.filter(id=>!selected.has(id))));
+  for(const id of selected)localTournamentStorage.removeItem(RECORD_PREFIX+id);
+ });
+ await flushPendingLocalTournamentWrites();
+ for(const event of ['mock-runtime-change','mock-phase-change','mock-draw-change','mock-audit-change','tournament-canonical-refresh'])window.dispatchEvent(new Event(event));
+}

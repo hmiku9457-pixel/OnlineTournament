@@ -1,8 +1,10 @@
+import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
+import { deleteSingleLocalTournament } from '@/services/localDeletion';
 import { eventControlForTournament } from '@/services/eventControlState';
 import { planControlAssignments } from '@/domain/controlAssignment';
 import { prestartRecoveryStorageKey } from '@/services/localTournamentStorage';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { PrestartDrawEditor } from '@/components/PrestartDrawEditor';
 import { DrawActionButton } from '@/components/DrawActionButton';
 import { StageCard } from '@/components/StageCard';
@@ -576,8 +578,13 @@ function ParticipantEditFields({ name, code, isTeam, isDouble, usedCodes, onSave
 export function TournamentControlPage() {
   const { tournamentId } = useParams();
   const navigate = useNavigate();
+  const location=useLocation();
+  const [deleteOpen,setDeleteOpen]=useState(false),[eventHelpOpen,setEventHelpOpen]=useState(false);
   const initialTournament = useMemo(() => getMockTournament(tournamentId), [tournamentId]);
   const [tournament, setTournament] = useState(initialTournament);
+  const centralEvent=eventControlForTournament(tournament.id);
+  const eventReturn=centralEvent?'/events/schedule?event='+encodeURIComponent(centralEvent.eventId)+'&view=control':null;
+  const returnToEvent=location.state?.eventReturn===eventReturn?eventReturn:null;
   const venue = getVenueTerminology(tournament.sport);
   const venueName = (name: string) => displayVenueName(tournament.sport, name);
   const venueMessage = (message: string) => displayVenueMessage(tournament.sport, message);
@@ -1252,6 +1259,7 @@ export function TournamentControlPage() {
 
   return (
     <>
+      {deleteOpen&&<TypedDeleteDialog title="Turnier löschen?" name={tournament.name} description="Teilnehmer, Ergebnisse, Auslosungen und Protokolle werden endgültig entfernt. Veranstaltungszuordnungen müssen vorher entfernt sein." onCancel={()=>setDeleteOpen(false)} onDelete={async()=>{await deleteSingleLocalTournament(tournament.id);setDeleteOpen(false);navigate('/',{replace:true});}}/>}
       <header className="control-head">
         <div className="control-hero-bar">
           <div className="control-identity">
@@ -1259,9 +1267,10 @@ export function TournamentControlPage() {
             <div className="tournament-page-status-row">
               <h1>{tournament.name}</h1>
               <span className={`badge control-tournament-status status-${tournament.status.toLowerCase()}`}>Status: {statusLabel(tournament.status)}</span>
+              {eventReturn&&<span className="central-event-tag-wrap"><button type="button" className="central-event-tag" aria-expanded={eventHelpOpen} aria-describedby="central-event-help" onClick={()=>setEventHelpOpen(v=>!v)} onKeyDown={e=>{if(e.key==='Escape')setEventHelpOpen(false);}}>Zentrale Leitung ⓘ</button><span id="central-event-help" className={'central-event-tooltip'+(eventHelpOpen?' is-open':'')}>Die Tischnummern hier sind interne Slots. Physische Tischzuweisungen erfolgen in der <Link to={eventReturn}>zentralen Veranstaltungsleitung</Link>.</span></span>}
             </div>
             <p className="muted">{disciplineLabel(tournament.discipline)} · {participants.length} Teilnehmer · {tournament.tables} {venue.plural} · {tournament.stages.length} Phasen</p>
-            {eventControlForTournament(tournament.id)&&<p className="muted">Zentrale Veranstaltungsleitung aktiv. Die hier angezeigten Tischnummern sind interne Slots. Physische Tischzuweisungen erfolgen ausschließlich im <a href={'#/events/schedule?event='+encodeURIComponent(eventControlForTournament(tournament.id)!.eventId)}>gemeinsamen Hallenplan</a>.</p>}
+
           </div>
           <div className="control-header-tools no-print">
             <div className="actions control-primary-actions">
@@ -1293,11 +1302,11 @@ export function TournamentControlPage() {
             )}
             </div>
             <div className="control-utility-bar">
-              <button className="btn small control-back-button" type="button" onClick={() => navigate(-1)}>← Zurück</button>
+              <button className="btn small control-back-button" type="button" onClick={() => returnToEvent?navigate(returnToEvent):navigate(-1)}>← Zurück</button>
               <div className="control-utility-links">
                 {!new URLSearchParams(window.location.search).has('online') && <>
                   <Link className="btn small" to={`/player/${tournament.id}`}>Spieleransicht</Link>
-                  <Link className="btn small" to={`/live/${tournament.id}`}>Zuschaueransicht</Link>
+                  <Link className="btn small" to={`/live/${tournament.id}`}>Zuschaueransicht</Link><button className="btn small danger-outline" disabled={!!centralEvent||prestartDirty} title={centralEvent?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Turnier löschen</button>
                 </>}
                 <button className="btn small control-help-main-button" type="button" onClick={() => setHelpTopic('start')}>Anleitung & Hilfe</button>
               </div>
@@ -1578,7 +1587,7 @@ export function TournamentControlPage() {
                       {isBusy && <span className="queue-conflict-hint">Zuweisung möglich, sobald {busyPlayers.length === 1 ? 'dieser Teilnehmer wieder frei ist.' : 'beide Teilnehmer wieder frei sind.'}</span>}
                       {!isBusy && !canAssign && tournament.status === 'RUNNING' && freeTables.length === 0 && <span className="queue-conflict-hint">Aktuell kein freier, ungesperrter {venue.singular} verfügbar.</span>}
                       {!canAssign && tournament.status === 'PAUSED' && <span className="queue-conflict-hint">Neue Zuweisungen während der Turnierpause gesperrt.</span>}
-                      {otherBlockReason && <span className="queue-conflict-hint">Derzeit nicht zuweisbar: {venueMessage(otherBlockReason)}</span>}
+                      {otherBlockReason && !centralEvent && <span className="queue-conflict-hint">Derzeit nicht zuweisbar: {venueMessage(otherBlockReason)}</span>}
                       {assigningMatchId === match.id && canAssign && (
                         <div className="table-assignment-picker">
                           {eligibleTables.map((table) => (
@@ -1641,7 +1650,7 @@ export function TournamentControlPage() {
       )}
 
       {tab === 'audit' && (
-        <section className="card control-tab-panel">
+        <section className="card control-tab-panel control-audit-compact">
           <div className="control-section-head"><div><div className="control-help-title"><h2>Änderungsprotokoll</h2><ControlHelpButton topic="audit" onOpen={setHelpTopic} /></div><p className="muted">Nachvollziehbare lokale Änderungen an Spielflächen, Ergebnissen, Bestätigungen und Turnierpause. „Turnierleitung (lokal)“ ist im Prototyp keine verifizierte Benutzeridentität.</p></div></div>
           <div className="audit-list">
             {auditEntries.length === 0 && <p className="muted">Noch keine Aktionen protokolliert.</p>}
@@ -1766,7 +1775,7 @@ export function TournamentControlPage() {
       )}
 
       {tab === 'matches' && (
-        <section className="card control-tab-panel">
+        <section className="card control-tab-panel control-games-compact">
           <div className="control-section-head"><div><div className="control-help-title"><h2>Alle Spiele</h2><ControlHelpButton topic="matches" onOpen={setHelpTopic} /></div><p className="muted">Partien nach Status, Phase, Spielort oder Teilnehmer eingrenzen.</p></div></div>
           {allTournamentMatches.length === 0 && <p className="muted">Noch keine Spiele verfügbar. Die Paarungen erscheinen hier, sobald du die erste Phase gestartet hast. Die Auslosung kannst du vorher im Turnierverlauf bearbeiten.</p>}
           {allTournamentMatches.length > 0 && <>

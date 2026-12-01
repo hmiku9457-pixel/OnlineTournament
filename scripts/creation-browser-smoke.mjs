@@ -2140,6 +2140,15 @@ try {
   await central.getByRole('button',{name:'Automatisch zuweisen',exact:true}).click();
   await central.locator('.event-live-table.occupied').first().waitFor();
   assert.ok(await central.locator('.event-live-table.occupied').count()<=2);
+  await firstCompetition.getByRole('link',{name:'Einzelturnier',exact:true}).click();
+  const centralTag=eventPage.getByRole('button',{name:'Zentrale Leitung ⓘ',exact:true});
+  await centralTag.waitFor();
+  await centralTag.click();
+  await eventPage.getByText('Die Tischnummern hier sind interne Slots.',{exact:false}).waitFor();
+  await eventPage.getByRole('button',{name:'← Zurück',exact:true}).click();
+  await central.getByRole('button',{name:'Leitung beenden',exact:true}).waitFor();
+  assert.equal(await eventPage.getByRole('group',{name:'Veranstaltungsansicht'}).getByRole('button',{name:'Turnierleitung',exact:true}).getAttribute('aria-pressed'),'true');
+  await central.locator('.event-live-table.occupied').first().waitFor();
   assert.equal(await central.getByRole('button',{name:'Leitung beenden',exact:true}).isDisabled(),true);
   await eventPage.reload();
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
@@ -2154,6 +2163,40 @@ try {
   }
   await central.getByRole('button',{name:'Leitung beenden',exact:true}).click();
   await eventPage.getByRole('button',{name:'Zentrale Leitung aktivieren',exact:true}).waitFor();
+  // Permanent deletion requires typed confirmation and remains scoped.
+  await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
+  await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Veranstaltung löschen',exact:true}).click();
+  const deletion=eventPage.getByRole('dialog',{name:'Veranstaltung löschen?',exact:true});
+  await deletion.waitFor();
+  const destructive=deletion.getByRole('button',{name:'Endgültig löschen',exact:true});
+  assert.equal(await destructive.isDisabled(),true);
+  await deletion.getByLabel('Bestätigung').fill('Nein');
+  assert.equal(await destructive.isDisabled(),true);
+  await deletion.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await deletion.waitFor({state:'hidden'});
+  await eventPage.getByRole('button',{name:'Veranstaltung löschen',exact:true}).click();
+  await deletion.getByLabel('Auch alle zugeordneten Turniere und deren Ergebnisse löschen').check();
+  await deletion.getByLabel('Bestätigung').fill('Löschen');
+  await destructive.click();
+  await eventPage.getByRole('heading',{name:'Veranstaltungen',exact:true}).waitFor();
+  assert.equal(await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).count(),0);
+  assert.equal(await eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true}).count(),1);
+  const remaining=JSON.parse(await snapshot());
+  assert.equal(remaining.length,7,'only the five still assigned copies were removed');
+  const unassigned=remaining.find(t=>t.name.includes('(Testkopie)'));
+  assert.ok(unassigned);
+  await eventPage.getByRole('navigation',{name:'Turniernavigation'}).getByRole('link',{name:'Lokale Turniere',exact:true}).click();
+  const card=eventPage.locator('.dashboard-tournament-card').filter({has:eventPage.getByRole('link',{name:unassigned.name,exact:true})});
+  await card.getByRole('button',{name:'Löschen',exact:true}).click();
+  const deleteTournament=eventPage.getByRole('dialog',{name:'Turnier löschen?',exact:true});
+  await deleteTournament.getByLabel('Bestätigung').fill('Löschen');
+  await deleteTournament.getByRole('button',{name:'Endgültig löschen',exact:true}).click();
+  await card.waitFor({state:'detached'});
+  assert.equal(JSON.parse(await snapshot()).length,6);
+  await eventPage.reload();
+  await eventPage.getByRole('main').getByRole('heading',{name:'Turniere',exact:true}).waitFor();
+  assert.equal(JSON.parse(await snapshot()).length,6,'deletions survive reload');
   assert.deepEqual(eventErrors,[]);
   await eventContext.close();
 

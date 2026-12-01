@@ -136,7 +136,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
        {active&&active.type!=='BREAK'&&t.status==='RUNNING'&&<button className="btn small" disabled={locked||stale} onClick={()=>void run(()=>lifecycle(t.id,'pause'))}>Pausieren</button>}
        {active&&active.type!=='BREAK'&&t.status==='PAUSED'&&inline?.state!=='running'&&<button className="btn small" disabled={locked||stale} onClick={()=>void run(()=>lifecycle(t.id,'resume'))}>Fortsetzen</button>}
        {approval&&<button className="btn small primary" disabled={locked||stale} onClick={()=>setReviewId(t.id)}>Abschlusskontrolle</button>}
-       <Link className="btn small" to={'/tournaments/'+t.id+'/control'}>Einzelturnier</Link>
+       <Link className="btn small" to={'/tournaments/'+t.id+'/control'} state={{eventReturn:'/events/schedule?event='+encodeURIComponent(event.id)+'&view=control'}}>Einzelturnier</Link>
       </div>
      </div>;
     })}

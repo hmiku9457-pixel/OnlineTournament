@@ -1,3 +1,5 @@
+import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
+import { deleteStoredEvent } from '@/services/localDeletion';
 import { useEffect,useMemo,useRef,useState,Fragment,type ReactNode } from 'react';
 import { Link,useSearchParams,useLocation,useNavigate } from 'react-router-dom';
 import './EventSchedulePage.css';
@@ -55,7 +57,15 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const [savingEvent,setSavingEvent]=useState(false);
  const [copyName,setCopyName]=useState<string|null>(null);
  const [copyError,setCopyError]=useState('');
- const [view,setView]=useState<'schedule'|'hall'|'control'>('schedule');
+ const routeView=(): 'schedule'|'hall'|'control'=>params.get('view')==='control'?'control':params.get('view')==='hall'?'hall':'schedule';
+ const [view,setView]=useState<'schedule'|'hall'|'control'>(routeView);
+ const [deleteOpen,setDeleteOpen]=useState(false);
+ function changeView(next:'schedule'|'hall'|'control'){
+  const query=new URLSearchParams(location.search);
+  if(next==='schedule')query.delete('view');else query.set('view',next);
+  const target=location.pathname+(query.size?'?'+query.toString():'');
+  previousRoute.current=target;setView(next);navigate(target,{replace:true});
+ }
  const [hallEditing,setHallEditing]=useState(false);
  const [edit,setEdit]=useState<{key:string;time:string;original:DemoTournament;revision?:number}|null>(null);
  const [savingStart,setSavingStart]=useState(false);
@@ -123,12 +133,12 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const missingMembers=event?event.members.filter(id=>!basePlans.some(p=>p.id===id)):[];
  function selectEvent(id:string){
   const target=id?'/events/schedule?event='+encodeURIComponent(id):'/events';
-  previousRoute.current=target;navigate(target);setView('schedule');setHallEditing(false);setEditor(null);setEdit(null);setDate('');setExcluded(new Set());setMessage('');setEventError('');
+  previousRoute.current=target;navigate(target);setView('schedule');setHallEditing(false);setEditor(null);setEdit(null);setDeleteOpen(false);setDate('');setExcluded(new Set());setMessage('');setEventError('');
  }
  useEffect(()=>{
   if(previousRoute.current===routeKey)return;
   previousRoute.current=routeKey;
-  setView('schedule');setHallEditing(false);setEditor(null);setEdit(null);setCopyName(null);setDate('');setExcluded(new Set());setMessage('');setStartError('');
+  setView(routeView());setHallEditing(false);setEditor(null);setEdit(null);setCopyName(null);setDeleteOpen(false);setDate('');setExcluded(new Set());setMessage('');setStartError('');
  },[routeKey]);
  function openNew(){
   resetMemberFilter();setView('schedule');setEdit(null);setEditor({name:'',source:'local',members:[],capacity:null});setEventError('');
@@ -228,14 +238,15 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   <section className="card event-management" aria-label="Veranstaltungen">
    <div className={'event-toolbar event-compact-toolbar'+(event?.source==='local'?' is-local-event':'')}>
    {!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
-   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>{resetMemberFilter();setView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
+   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>{resetMemberFilter();changeView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige lokale Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
+   {event&&<button type="button" className="btn small danger-outline" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!liveControl} title={liveControl?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Veranstaltung löschen</button>}
    {!overview&&<div className="event-day-field"><label htmlFor="event-playing-day">Spieltag</label><select id="event-playing-day" value={chosen} disabled={savingStart||savingEvent||hallEditing||!!edit||!!editor||!days.length} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></div>}
    {(!overview||!!editor||events.some(item=>item.source==='online'))&&(!event||event.source==='online'||editor?.source==='online')&&(signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>)}
    {event&&<div className="event-view-switch" role="group" aria-label="Veranstaltungsansicht">
-    <button className="btn small" aria-pressed={view==='schedule'} disabled={hallEditing||savingEvent||savingStart} onClick={()=>setView('schedule')}>Zeitplanung</button>
-    <button className="btn small" aria-pressed={view==='hall'} disabled={!!edit||!!editor||savingEvent||savingStart} onClick={()=>setView('hall')}>Hallenplan</button>
-    <button className="btn small" aria-pressed={view==='control'} disabled={!!edit||!!editor||savingEvent||savingStart||hallEditing} onClick={()=>setView('control')}>Turnierleitung</button>
+    <button className="btn small" aria-pressed={view==='schedule'} disabled={hallEditing||savingEvent||savingStart} onClick={()=>changeView('schedule')}>Zeitplanung</button>
+    <button className="btn small" aria-pressed={view==='hall'} disabled={!!edit||!!editor||savingEvent||savingStart} onClick={()=>changeView('hall')}>Hallenplan</button>
+    <button className="btn small" aria-pressed={view==='control'} disabled={!!edit||!!editor||savingEvent||savingStart||hallEditing} onClick={()=>changeView('control')}>Turnierleitung</button>
    </div>}
    {message&&<span className="event-save-message" role="status">{message}</span>}
    </div>
@@ -266,6 +277,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {eventError&&<p role="alert" className="field-error">{eventError}</p>}
    {missingMembers.length>0&&<p role="status">Für {missingMembers.length} verknüpfte Turniere liegen noch keine Daten vor. Online-Stand laden oder Zuordnung prüfen.</p>}
   </section>
+  {deleteOpen&&event&&<TypedDeleteDialog title="Veranstaltung löschen?" name={event.name} description="Der Veranstaltungsdatensatz einschließlich Hallenplan und Zuordnungen wird gelöscht. Die Turniere bleiben standardmäßig erhalten." allowCascade={event.source==='local'} onCancel={()=>setDeleteOpen(false)} onDelete={async cascade=>{try{await deleteStoredEvent(event,ownerId,cascade);}catch(e){const rows=await listEvents(ownerId);setEvents(rows);if(!rows.some(r=>r.id===event.id)){setDeleteOpen(false);selectEvent('');setEventError(e instanceof Error?e.message:'Teilweise gelöscht.');return;}throw e;}setEvents(old=>old.filter(r=>r.id!==event.id));setDeleteOpen(false);selectEvent('');setMessage('Veranstaltung gelöscht.');}}/>}
   {copyName!==null&&event&&<EventActionDialog title="Veranstaltung kopieren" locked={savingEvent} onClose={()=>setCopyName(null)}>
    <div className="event-action-context"><strong>{event.name}</strong><span>{event.members.length} Wettbewerbe · lokale Testkopie</span></div>
    <label className="field">Name der Testkopie<input maxLength={100} disabled={savingEvent} value={copyName} onChange={e=>{setCopyName(e.target.value);setCopyError('');}}/></label>
