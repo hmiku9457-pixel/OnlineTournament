@@ -680,7 +680,11 @@ try {
   await a.getByRole('button',{name:'Veranstaltung speichern',exact:true}).click();
   await a.getByRole('heading',{name:'Online Veranstaltung',exact:true}).waitFor();
   await a.getByRole('button',{name:'Online Veranstaltungsplanung Startzeit ändern',exact:true}).click();
-  await a.getByLabel('Neue Startzeit').fill('11:00');
+  await a.getByRole('dialog',{name:'Startzeit ändern',exact:true}).getByRole('button',{name:/Startzeit einstellen, aktuell/}).click();
+  const clock=a.getByRole('dialog',{name:'Startzeit einstellen',exact:true});
+  await clock.getByRole('button',{name:'11 Uhr',exact:true}).click();
+  await clock.getByRole('button',{name:'0 Minuten',exact:true}).click();
+  await clock.getByRole('button',{name:'Übernehmen',exact:true}).click();
   assert.deepEqual(rows.get(scheduled),originalSchedule);
   leases.set(scheduled,crypto.randomUUID());
   await a.getByRole('button',{name:'Startzeit übernehmen',exact:true}).click();

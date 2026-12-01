@@ -394,7 +394,7 @@ try {
   await changedDraftTab.close();
   await page.locator('.wizard-create-button').click();
   await page.getByRole('alertdialog', { name: 'Turnier erstellt – Entwurf bleibt erhalten' }).waitFor();
-  assert.equal(await page.locator('.sidebar-draft-item').count(), 1);
+  assert.equal(await page.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 1);
   await page.getByRole('button', { name: 'Zur Turnierleitung' }).click();
   await page.waitForURL(/\/tournaments\/[^/]+\/control/, { timeout: 20000 });
   await page.locator('.control-hero-bar h1').waitFor({ state: 'visible', timeout: 20000 });
@@ -420,7 +420,7 @@ try {
   await page.locator('.control-tabs').getByRole('button', { name: 'Phasen bearbeiten' }).click();
   assert.equal(await prestartBestOf.inputValue(), '3', 'prestart phase edits must survive director tab switches');
   // The sidebar is also protected; rejecting navigation must retain all edits.
-  await page.locator('.sidebar-navigation').getByRole('link', { name: 'Alle Turniere anzeigen' }).click();
+  await page.locator('.sidebar-navigation').getByRole('link', { name: 'Lokale Turniere', exact: true }).click();
   const navigationDialog = page.getByRole('alertdialog', { name: 'Ungespeicherte Phasenänderungen' });
   await navigationDialog.waitFor();
   await navigationDialog.getByRole('button', { name: 'Weiter bearbeiten' }).click();
@@ -847,8 +847,8 @@ try {
   await draftPage.goto(base + '/#/tournaments/new');
   await draftPage.locator('#name').fill('Entwurf A');
   await draftPage.getByRole('button', { name: 'Entwurf speichern' }).click();
-  await draftPage.locator('.sidebar-draft-item').first().waitFor();
-  assert.equal(await draftPage.locator('.sidebar-draft-item').count(), 1);
+  await draftPage.locator('.sidebar-your-tournaments .sidebar-draft-item').first().waitFor();
+  assert.equal(await draftPage.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 1);
   await draftPage.reload();
   assert.equal(await draftPage.locator('#name').inputValue(), 'Entwurf A');
   // Saving an already saved draft adds a status line, but must not move
@@ -872,7 +872,7 @@ try {
   await draftPage.getByRole('button', { name: 'Gespeicherten Stand laden' }).click();
   await draftPage.waitForFunction(() => document.querySelector('#name')?.value === 'Entwurf A');
   await draftPage.getByRole('button', { name: 'Entwurf kopieren' }).click();
-  await draftPage.waitForFunction(() => document.querySelectorAll('.sidebar-draft-item').length === 2);
+  await draftPage.waitForFunction(() => document.querySelectorAll('.sidebar-your-tournaments .sidebar-draft-item').length === 2);
   // Draft-list notification can arrive before the route has finished loading
   // the newly saved copy from IndexedDB.
   await draftPage.waitForFunction(() => document.querySelector('#name')?.value?.includes('(Kopie)'));
@@ -894,7 +894,7 @@ try {
   await draftPage.getByRole('button', { name: 'Entwurf speichern' }).click();
   await draftPage.getByRole('alertdialog', { name: 'Dieser Entwurf wurde zwischenzeitlich geändert' }).waitFor();
   await draftPage.getByRole('button', { name: 'Meine Fassung als Kopie speichern' }).click();
-  await draftPage.waitForFunction(() => document.querySelectorAll('.sidebar-draft-item').length === 3);
+  await draftPage.waitForFunction(() => document.querySelectorAll('.sidebar-your-tournaments .sidebar-draft-item').length === 3);
   // Two genuinely concurrent writes must serialize in one IDB transaction.
   // Exactly one tab may update the shared revision; the other must conflict.
   const racingTab = await draftsContext.newPage();
@@ -926,14 +926,14 @@ try {
   });
   const freshPage = await freshContext.newPage();
   await freshPage.goto(base + '/#/tournaments/new');
-  await freshPage.waitForFunction(() => document.querySelector('.sidebar-drafts-section') === null);
-  assert.equal(await freshPage.locator('.sidebar-draft-item').count(), 0);
+  await freshPage.waitForFunction(() => document.querySelector('.sidebar-your-tournaments .sidebar-drafts-section') === null);
+  assert.equal(await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 0);
   await freshPage.locator('#name').fill('Neuer Entwurf');
   await freshPage.getByRole('button', { name: 'Entwurf speichern' }).click();
-  await freshPage.locator('.sidebar-draft-item').first().waitFor();
+  await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').first().waitFor();
   await freshPage.reload();
-  await freshPage.locator('.sidebar-draft-item').first().waitFor();
-  assert.equal(await freshPage.locator('.sidebar-draft-item').count(), 1);
+  await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').first().waitFor();
+  assert.equal(await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 1);
 
   // Current-format drafts are validated on read; one corrupted record must
   // not hide a separately saved valid draft or block its editor.
@@ -954,14 +954,14 @@ try {
     db.close();
   });
   await freshPage.reload();
-  await freshPage.locator('.sidebar-draft-item').first().waitFor();
-  assert.equal(await freshPage.locator('.sidebar-draft-item').count(), 1,
+  await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').first().waitFor();
+  assert.equal(await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 1,
     'an invalid current draft must not hide a valid draft');
   await freshPage.getByRole('button', { name: 'Entwurf zurücksetzen' }).waitFor();
   freshPage.once('dialog', (dialog) => dialog.accept());
   await freshPage.getByRole('button', { name: 'Entwurf zurücksetzen' }).click();
   await freshPage.getByRole('button', { name: 'Entwurf zurücksetzen' }).waitFor({ state: 'hidden' });
-  assert.equal(await freshPage.locator('.sidebar-draft-item').count(), 1);
+  assert.equal(await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 1);
   await freshContext.close();
 
   // Blocked IndexedDB must visibly warn even when there are no old cached
@@ -972,8 +972,8 @@ try {
   });
   const blockedPage = await blockedContext.newPage();
   await blockedPage.goto(base + '/#/tournaments/new');
-  await blockedPage.locator('.sidebar-storage-warning').waitFor();
-  assert.equal(await blockedPage.locator('.sidebar-draft-item').count(), 0);
+  await blockedPage.locator('.sidebar-your-tournaments .sidebar-storage-warning').waitFor();
+  assert.equal(await blockedPage.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 0);
   await blockedPage.locator('#name').fill('Temporär');
   await blockedPage.getByRole('button', { name: 'Entwurf speichern' }).click();
   await blockedPage.getByText('IndexedDB ist in diesem Browser nicht verfügbar.', { exact: false }).waitFor();
@@ -1797,7 +1797,7 @@ try {
   });
   const snapshot=()=>eventPage.evaluate(async()=>JSON.stringify((await import('/src/services/mockTournamentStore.ts')).getAllMockTournaments()));
   const before=await snapshot();
-  await eventPage.getByRole('link',{name:'Tagesübersicht',exact:true}).first().click();
+  await eventPage.getByRole('navigation',{name:'Turniernavigation'}).getByRole('link',{name:'Veranstaltungen',exact:true}).click();
   await eventPage.getByRole('heading',{name:'Tagesübersicht',exact:true}).waitFor();
   const chart=eventPage.getByRole('region',{name:'Gemeinsamer Zeitplan'});
   await chart.getByText('Ortsturnier Wettbewerb 6',{exact:true}).waitFor();
@@ -1841,8 +1841,12 @@ try {
   assert.equal(chartMetrics.overflow,false);
   assert.ok(chartMetrics.texts.every(t=>!t.includes('Lokal')&&!t.includes('Flächen')&&t.includes('TN')),'hide source and venue count in chart rows');
   await eventPage.getByRole('button',{name:'Ortsturnier Wettbewerb 6 Startzeit ändern',exact:true}).click();
-  await eventPage.getByLabel('Neue Startzeit').fill('12:00');
-  await eventPage.getByText(/Vorschau – noch nicht gespeichert/).waitFor();
+  await eventPage.getByRole('dialog',{name:'Startzeit ändern',exact:true}).getByRole('button',{name:/Startzeit einstellen, aktuell/}).click();
+  const clock=eventPage.getByRole('dialog',{name:'Startzeit einstellen',exact:true});
+  await clock.getByRole('button',{name:'12 Uhr',exact:true}).click();
+  await clock.getByRole('button',{name:'0 Minuten',exact:true}).click();
+  await clock.getByRole('button',{name:'Übernehmen',exact:true}).click();
+  await eventPage.getByRole('dialog',{name:'Startzeit ändern',exact:true}).getByText(/Der Ablaufplan zeigt die Vorschau/).waitFor();
   assert.equal(await snapshot(),before,'editing preview does not mutate tournament');
   await eventPage.getByRole('button',{name:'Startzeit übernehmen',exact:true}).click();
   await eventPage.getByText('Startzeit und Zeitplan gespeichert.',{exact:true}).waitFor();
@@ -1856,35 +1860,48 @@ try {
   await eventPage.getByRole('button',{name:'Hallenplan',exact:true}).click();
   const hall=eventPage.getByRole('region',{name:'Gemeinsamer Hallenplan'});
   await hall.getByRole('button',{name:'Hallenplan einrichten',exact:true}).click();
-  await hall.getByLabel('Anzahl physischer Tische').fill('6');
+  await hall.getByLabel('Anzahl physischer Tische').fill('5');
+  await hall.getByRole('button',{name:'Tischanzahl erhöhen'}).click();
+  assert.equal(await hall.getByLabel('Anzahl physischer Tische').inputValue(),'6');
+  await hall.getByRole('button',{name:'Tischanzahl verringern'}).click();
+  assert.equal(await hall.getByLabel('Anzahl physischer Tische').inputValue(),'5');
+  await hall.getByRole('button',{name:'Tischanzahl erhöhen'}).click();
   await hall.getByRole('button',{name:'Tischanzahl übernehmen',exact:true}).click();
   assert.equal(await hall.locator('.event-physical-table').count(),6);
   await hall.getByRole('button',{name:/^Tisch 1,/}).click();
-  await hall.getByLabel('Reserviert für').selectOption({label:'Ortsturnier Wettbewerb 6'});
+  const table1=eventPage.getByRole('dialog',{name:'Tisch 1 konfigurieren',exact:true});
+  await table1.getByLabel('Reserviert für').selectOption({label:'Ortsturnier Wettbewerb 6'});
+  await table1.getByRole('button',{name:'Übernehmen',exact:true}).click();
   await hall.getByRole('button',{name:/^Tisch 2,/}).click();
-  await hall.getByLabel('Tisch gesperrt').check();
-  const quotas=hall.locator('#event-venue-quotas');
+  const table2=eventPage.getByRole('dialog',{name:'Tisch 2 konfigurieren',exact:true});
+  await table2.getByLabel('Tisch gesperrt').check();
+  await table2.getByRole('button',{name:'Übernehmen',exact:true}).click();
+  const quotas=eventPage.getByRole('dialog',{name:'Tischkontingente je Wettbewerb',exact:true});
   const floorplan=hall.getByRole('region',{name:'Physischer Tischplan'});
   const workspace=hall.locator('.event-venue-workspace');
-  const showQuotas=hall.getByRole('button',{name:'Tischkontingente anzeigen'});
-  assert.equal(await showQuotas.getAttribute('aria-expanded'),'false');
-  assert.equal(await quotas.isVisible(),false,'quotas collapsed by default');
+  const showQuotas=hall.getByRole('button',{name:'Tischkontingente',exact:true});
+  assert.equal(await showQuotas.getAttribute('aria-haspopup'),'dialog');
+  assert.equal(await quotas.isVisible(),false,'quotas closed by default');
   const fullWidth=(await floorplan.boundingBox()).width;
   assert.ok(Math.abs(fullWidth-(await workspace.boundingBox()).width)<=2,'floorplan occupies entire workspace');
   assert.equal(await floorplan.evaluate(el=>el.scrollWidth>el.clientWidth+1),false,'six physical tables fit desktop floorplan');
   await showQuotas.click();
-  assert.equal(await quotas.isVisible(),true);
-  await hall.getByLabel('Tischobergrenze Ortsturnier Wettbewerb 6').fill('1');
-  await hall.getByRole('button',{name:'Tischkontingente ausblenden'}).click();
+  await quotas.waitFor();
+  assert.ok(Math.abs((await floorplan.boundingBox()).width-fullWidth)<=2,'modal must not narrow the floorplan');
+  await quotas.getByLabel('Tischobergrenze Ortsturnier Wettbewerb 6').fill('1');
+  await quotas.getByRole('button',{name:'Übernehmen',exact:true}).click();
   assert.equal(await quotas.isVisible(),false);
-  assert.ok(Math.abs((await floorplan.boundingBox()).width-fullWidth)<=2);
   await showQuotas.click();
-  assert.equal(await hall.getByLabel('Tischobergrenze Ortsturnier Wettbewerb 6').inputValue(),'1','collapsing preserves edited quota');
+  assert.equal(await quotas.getByLabel('Tischobergrenze Ortsturnier Wettbewerb 6').inputValue(),'1','reopening preserves applied quota');
+  await quotas.getByLabel('Tischobergrenze Ortsturnier Wettbewerb 6').fill('2');
+  await quotas.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await showQuotas.click();
+  assert.equal(await quotas.getByLabel('Tischobergrenze Ortsturnier Wettbewerb 6').inputValue(),'1','cancel discards tentative quota');
   await eventPage.setViewportSize({width:700,height:900});
-  const mobileFloor=await floorplan.boundingBox(),mobileQuotas=await quotas.boundingBox();
-  assert.ok(mobileQuotas.y>=mobileFloor.y+mobileFloor.height-1,'quotas stack below the floorplan on narrow screens');
+  const mobileQuotas=await quotas.boundingBox();
+  assert.ok(mobileQuotas.x>=0&&mobileQuotas.x+mobileQuotas.width<=701,'quota dialog fits narrow viewport');
   await eventPage.setViewportSize({width:1440,height:960});
-  await hall.getByRole('button',{name:'Tischkontingente ausblenden'}).click();
+  await quotas.getByRole('button',{name:'Abbrechen',exact:true}).click();
   await hall.getByRole('button',{name:'Hallenplan speichern',exact:true}).click();
   await hall.getByRole('button',{name:'Hallenplan bearbeiten',exact:true}).waitFor();
   assert.match(await hall.locator('.event-physical-table').nth(0).innerText(),/Ortsturnier Wettbewerb 6/);
@@ -1898,10 +1915,40 @@ try {
   assert.match(await hall.locator('.event-physical-table').nth(0).innerText(),/Ortsturnier Wettbewerb 6/);
   await hall.getByRole('button',{name:'Hallenplan bearbeiten',exact:true}).click();
   await hall.getByRole('button',{name:/^Tisch 1,/}).click();
-  await hall.getByLabel('Reserviert für').selectOption('');
+  await table1.getByLabel('Reserviert für').selectOption('');
+  await table1.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  assert.match(await hall.locator('.event-physical-table').nth(0).innerText(),/Ortsturnier Wettbewerb 6/);
   await hall.getByRole('button',{name:'Abbrechen',exact:true}).click();
   assert.match(await hall.locator('.event-physical-table').nth(0).innerText(),/Ortsturnier Wettbewerb 6/);
   await eventPage.getByRole('button',{name:'Zeitplanung',exact:true}).click();
+  assert.equal(await chart.locator('.event-phase-bar').count(),6);
+  // A test copy must be independently persisted, with remapped hall reservations.
+  const sourceRecords=JSON.parse(await snapshot());
+  await eventPage.getByRole('button',{name:'Testkopie erstellen',exact:true}).click();
+  const copyDialog=eventPage.getByRole('dialog',{name:'Veranstaltung kopieren',exact:true});
+  await copyDialog.getByLabel('Name der Testkopie').fill('Ortsturnier Testlauf');
+  await copyDialog.getByRole('button',{name:'Testkopie erstellen',exact:true}).click();
+  await eventPage.getByRole('heading',{name:'Ortsturnier Testlauf',exact:true}).waitFor();
+  assert.equal(await chart.locator('.event-phase-bar').count(),6);
+  const allCopies=JSON.parse(await snapshot());
+  assert.equal(allCopies.length,12);
+  for(const original of sourceRecords)assert.deepEqual(allCopies.find(t=>t.id===original.id),original);
+  const copies=allCopies.filter(t=>!sourceRecords.some(o=>o.id===t.id));
+  assert.ok(copies.every(t=>t.status==='READY'&&!t.hasStarted));
+  await eventPage.getByRole('button',{name:'Hallenplan',exact:true}).click();
+  assert.equal(await hall.locator('.event-physical-table').count(),6);
+  assert.match(await hall.locator('.event-physical-table').nth(0).innerText(),/Ortsturnier Wettbewerb 6 \(Testkopie\)/);
+  assert.match(await hall.locator('.event-physical-table').nth(1).innerText(),/Gesperrt/);
+  await eventPage.getByRole('button',{name:'Zeitplanung',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Ortsturnier Wettbewerb 6 (Testkopie) Startzeit ändern',exact:true}).click();
+  await eventPage.getByRole('dialog',{name:'Startzeit ändern',exact:true}).getByRole('button',{name:'+15 Min.',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Startzeit übernehmen',exact:true}).click();
+  await eventPage.getByText('Startzeit und Zeitplan gespeichert.',{exact:true}).waitFor();
+  const afterCopyEdit=JSON.parse(await snapshot());
+  assert.equal(afterCopyEdit.find(t=>t.name==='Ortsturnier Wettbewerb 6 (Testkopie)').scheduledStart,'2030-10-24T12:15');
+  for(const original of sourceRecords)assert.deepEqual(afterCopyEdit.find(t=>t.id===original.id),original);
+  await eventPage.reload();
+  await eventPage.getByRole('heading',{name:'Ortsturnier Testlauf',exact:true}).waitFor();
   assert.equal(await chart.locator('.event-phase-bar').count(),6);
   assert.deepEqual(eventErrors,[]);
   await eventContext.close();
