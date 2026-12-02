@@ -1,9 +1,9 @@
 import { eventControlState } from '@/services/eventControlState';
 import {reconcileEventVenue,validateEventVenue,type EventVenue} from '@/domain/eventVenue';
 export interface TournamentEvent {
- id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;
+ id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;cloud?:true;
 }
-export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'|'venue'>>;
+export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'|'venue'|'cloud'>>;
 /** Existing memberships remain editable, including legacy shared memberships.
  * New memberships must be unique within the local or account-specific online catalog. */
 export function occupiedEventMembers(events:TournamentEvent[],scope:Pick<TournamentEvent,'source'|'ownerId'> & {id?:string}):Set<string>{
@@ -22,6 +22,7 @@ export function isValidTournamentEvent(value:unknown):value is TournamentEvent{
  const e=value as TournamentEvent;
  return typeof e.id==='string'&&Number.isInteger(e.revision)&&e.revision>0&&typeof e.name==='string'&&e.name.trim().length>0&&e.name.length<=100
   &&(e.source==='local'?e.ownerId===null:e.source==='online'&&typeof e.ownerId==='string'&&!!e.ownerId)
+  &&(e.cloud===undefined||e.cloud===true&&e.source==='online')
   &&Array.isArray(e.members)&&e.members.length>0&&e.members.length<=500&&new Set(e.members).size===e.members.length&&e.members.every(id=>typeof id==='string'&&/^local-[a-zA-Z0-9-]{1,140}$/.test(id))
   &&(e.capacity===null||Number.isInteger(e.capacity)&&e.capacity>0&&e.capacity<=9999)
   &&(e.venue===undefined||e.capacity===e.venue.tableCount&&validateEventVenue(e.venue,e.members).length===0);
@@ -35,6 +36,7 @@ export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>
  });}finally{db.close();}
 }
 export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<TournamentEvent>{
+ if(draft.cloud)throw new Error('Online-Veranstaltung muss in der Cloud gespeichert werden.');
  if(draft.id&&eventControlState(draft.id))throw new Error('Zentrale Leitung zuerst beenden, bevor die Veranstaltung oder der Hallenplan geändert wird.');
  const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity};
  if(draft.venue!==undefined){
@@ -61,6 +63,7 @@ export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<To
 /** Revision-checked removal of a browser-local event record. The caller
  * decides separately whether to remove its tournaments. */
 export async function deleteEvent(expected:TournamentEvent,ownerId:string|null):Promise<void>{
+ if(expected.cloud)throw new Error('Online-Veranstaltung muss in der Cloud gelöscht werden.');
  if(eventControlState(expected.id))throw new Error('Bitte zuerst die zentrale Leitung beenden.');
  const db=await open();
  try{await new Promise<void>((resolve,reject)=>{

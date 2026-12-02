@@ -11,7 +11,8 @@ import { eventControlState } from '@/services/eventControlState';
 import { EventVenuePanel } from '@/components/EventVenuePanel';
 import type { EventVenue } from '@/domain/eventVenue';
 import type { DemoTournament } from '@/data/demoTournaments';
-import { listEvents,saveEvent,occupiedEventMembers,type TournamentEvent,type EventDraft } from '@/domain/eventStore';
+import { listEvents,saveEvent,deleteEvent,occupiedEventMembers,type TournamentEvent,type EventDraft } from '@/domain/eventStore';
+import { listOnlineEventDefinitions,saveOnlineEventDefinition,deleteOnlineEventDefinition } from '@/services/onlineEventDefinitions';
 import { useAccount } from '@/lib/useAccount';
 import { getAllMockTournaments,rescheduleLocalTournament,copyLocalEventTournaments,removeUnchangedEventCopies } from '@/services/mockTournamentStore';
 import { listSavedCreationDraftsAtomic } from '@/domain/savedCreationDraftStore';
@@ -50,6 +51,8 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const previousRoute=useRef(routeKey);
  const [events,setEvents]=useState<TournamentEvent[]>([]);
  const [eventsLoaded,setEventsLoaded]=useState(false);
+ const [cloudError,setCloudError]=useState('');
+ const eventSeq=useRef(0),newEventId=useRef('');
  const [eventError,setEventError]=useState('');
  const [editor,setEditor]=useState<EventDraft|null>(null);
  const [memberSearch,setMemberSearch]=useState('');
@@ -117,7 +120,20 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  }
  useEffect(()=>{
   let active=true;
-  const refresh=()=>void listEvents(ownerId).then(rows=>{if(active){setEvents(rows);setEventsLoaded(true);}}).catch(()=>{if(active){setEventsLoaded(true);setEventError('Veranstaltungen konnten nicht geladen werden.');}});
+  const refresh=()=>{
+   const generation=++eventSeq.current;
+   void Promise.allSettled([listEvents(ownerId),ownerId?listOnlineEventDefinitions(ownerId):Promise.resolve([] as TournamentEvent[])]).then(([localResult,cloudResult])=>{
+    if(!active||generation!==eventSeq.current)return;
+    setEvents(old=>{
+     const localRows=localResult.status==='fulfilled'?localResult.value:old.filter(e=>!e.cloud);
+     const cloudRows=cloudResult.status==='fulfilled'?cloudResult.value:old.filter(e=>e.cloud);
+     return [...new Map([...localRows,...cloudRows].map(e=>[e.id,e])).values()].sort((a,b)=>a.name.localeCompare(b.name,'de-DE'));
+    });
+    setCloudError(cloudResult.status==='rejected'?'Online-Veranstaltungen konnten nicht geladen werden. Lokale Veranstaltungen bleiben verfügbar.':'');
+    if(localResult.status==='rejected')setEventError('Lokale Veranstaltungen konnten nicht geladen werden.');
+    setEventsLoaded(true);
+   });
+  };
   refresh();window.addEventListener('focus',refresh);
   return()=>{active=false;window.removeEventListener('focus',refresh);};
  },[ownerId]);
@@ -142,18 +158,50 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   setView(routeView());setHallEditing(false);setEditor(null);setEdit(null);setCopyName(null);setDeleteOpen(false);setDate('');setExcluded(new Set());setMessage('');setStartError('');
  },[routeKey]);
  function openNew(){
-  resetMemberFilter();setView('schedule');setEdit(null);setEditor({name:'',source:'local',members:[],capacity:null});setEventError('');
+  newEventId.current=crypto.randomUUID();resetMemberFilter();setView('schedule');setEdit(null);setEditor({name:'',source:'local',members:[],capacity:null});setEventError('');
  }
  async function persistEvent(){
   if(!editor||savingEvent)return;
   setSavingEvent(true);setEventError('');
   try{
-   const saved=await saveEvent(editor,ownerId);
+   const useCloud=editor.source==='online'&&(!editor.id||editor.cloud);
+   if(useCloud&&cloudError)throw new Error('Online-Veranstaltungen zuerst neu laden.');
+   const saved=useCloud?await saveOnlineEventDefinition(editor,ownerId,newEventId.current):await saveEvent(editor,ownerId);
+   eventSeq.current++;
    if(!alive.current)return;
    setEvents(old=>[...old.filter(e=>e.id!==saved.id),saved].sort((a,b)=>a.name.localeCompare(b.name,'de-DE')));
    selectEvent(saved.id);setMessage('Veranstaltung gespeichert.');
   }catch(e){if(alive.current)setEventError(e instanceof Error?e.message:'Veranstaltung konnte nicht gespeichert werden.');}
   finally{if(alive.current)setSavingEvent(false);}
+ }
+ async function publishLegacy(){
+  if(!event||event.source!=='online'||event.cloud||savingEvent||cloudError)return;
+  setSavingEvent(true);setEventError('');
+  try{
+   const saved=await saveOnlineEventDefinition(event,ownerId,event.id);
+   eventSeq.current++;
+   if(!alive.current)return;
+   setEvents(old=>old.map(e=>e.id===saved.id?saved:e));
+   try{await deleteEvent(event,ownerId);setMessage('Veranstaltung in die Cloud übernommen.');}
+   catch{setEventError('Cloud-Speicherung bestätigt. Die alte Browserkopie konnte nicht entfernt werden.');}
+  }catch(e){if(alive.current)setEventError(e instanceof Error?e.message:'Übernahme nicht bestätigt.');}
+  finally{if(alive.current)setSavingEvent(false);}
+ }
+ async function removeEvent(event:TournamentEvent,cascade:boolean){
+  if(event.cloud){
+   // Remove any legacy shadow before deleting the confirmed cloud definition.
+   // If cleanup fails, the cloud record remains intact.
+   const legacy=(await listEvents(ownerId)).find(e=>e.id===event.id);
+   if(legacy)await deleteEvent(legacy,ownerId);
+   await deleteOnlineEventDefinition(event,ownerId);
+  }else{
+   try{await deleteStoredEvent(event,ownerId,cascade);}catch(e){
+    const rows=await listEvents(ownerId);
+    if(!rows.some(r=>r.id===event.id)){eventSeq.current++;setEvents(old=>old.filter(r=>r.id!==event.id));setDeleteOpen(false);selectEvent('');setEventError(e instanceof Error?e.message:'Teilweise gelöscht.');return;}
+    throw e;
+   }
+  }
+  eventSeq.current++;setEvents(old=>old.filter(r=>r.id!==event.id));setDeleteOpen(false);selectEvent('');setMessage('Veranstaltung gelöscht.');
  }
  async function copyEvent(){
   if(!event||event.source!=='local'||!copyName?.trim()||savingEvent)return;
@@ -200,7 +248,9 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   if(!event||savingEvent)throw new Error('Veranstaltung nicht verfügbar.');
   setSavingEvent(true);
   try{
-   const saved=await saveEvent({...event,venue,capacity:venue.tableCount},ownerId);
+   const draft={...event,venue,capacity:venue.tableCount};
+   const saved=event.cloud?await saveOnlineEventDefinition(draft,ownerId,event.id):await saveEvent(draft,ownerId);
+   eventSeq.current++;
    if(alive.current){setEvents(old=>old.map(e=>e.id===saved.id?saved:e));setMessage('Hallenplan gespeichert.');}
   }finally{if(alive.current)setSavingEvent(false);}
  }
@@ -233,7 +283,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const axisLabel=(n:number)=>n===bounds?.[1]?'24:00':time(n);
  const comparisonEnd=(end:number|null)=>{if(end===null)return '–';const value=toLocalDateTime(new Date(end));return value.slice(0,10)===edit?.original.scheduledStart?.slice(0,10)?value.slice(11):dateLabel(value.slice(0,10))+' '+value.slice(11);};
  return <div className="tournament-dashboard event-schedule-page">
-  <header className="dashboard-page-hero event-page-heading"><div><h1>{overview?'Veranstaltungen':event?event.name:'Tagesübersicht'}</h1><p className="muted">{overview?'Alle gespeicherten Veranstaltungen auf einen Blick.':event?event.members.length+' verknüpfte Turniere · '+sourceLabels[event.source]+' · Veranstaltung in diesem Browser gespeichert':'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div>
+  <header className="dashboard-page-hero event-page-heading"><div><h1>{overview?'Veranstaltungen':event?event.name:'Tagesübersicht'}</h1><p className="muted">{overview?'Alle gespeicherten Veranstaltungen auf einen Blick.':event?event.members.length+' verknüpfte Turniere · '+sourceLabels[event.source]+(event.cloud?' · In Supabase gespeichert':' · Veranstaltung in diesem Browser gespeichert'):'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div>
    {overview?<Link className="btn small" to="/events/schedule" aria-disabled={savingEvent||!!editor} onClick={e=>{if(savingEvent||editor)e.preventDefault();}}>Tagesübersicht aller Turniere</Link>:<Link className="btn small" to="/events" aria-disabled={savingEvent||savingStart||hallEditing||!!edit||!!editor} onClick={e=>{if(savingEvent||savingStart||hallEditing||edit||editor)e.preventDefault();}}>Zurück zu Veranstaltungen</Link>}
   </header>
   <section className="card event-management" aria-label="Veranstaltungen">
@@ -242,6 +292,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>{resetMemberFilter();changeView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige lokale Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
    {event&&<button type="button" className="btn small danger-outline" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!liveControl} title={liveControl?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Veranstaltung löschen</button>}
+   {event?.source==='online'&&!event.cloud&&<button className="btn small" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!cloudError} onClick={()=>void publishLegacy()}>In Cloud übernehmen</button>}
    {!overview&&<div className="event-day-field"><label htmlFor="event-playing-day">Spieltag</label><select id="event-playing-day" value={chosen} disabled={savingStart||savingEvent||hallEditing||!!edit||!!editor||!days.length} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></div>}
    {(!overview||!!editor||events.some(item=>item.source==='online'))&&(!event||event.source==='online'||editor?.source==='online')&&(signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>)}
    {event?.source==='local'&&<Link className="btn small" to={'/live/event/'+encodeURIComponent(event.id)} target="_blank" rel="noopener">Zuschaueransicht</Link>}
@@ -276,10 +327,11 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     </div>
    </section>}
    {requestedEvent&&!event&&<p role="status">{eventsLoaded?'Diese Veranstaltung ist in diesem Browser oder Konto nicht verfügbar.':'Veranstaltung wird geladen …'}</p>}
+   {cloudError&&<p role="alert" className="field-error">{cloudError}</p>}
    {eventError&&<p role="alert" className="field-error">{eventError}</p>}
    {missingMembers.length>0&&<p role="status">Für {missingMembers.length} verknüpfte Turniere liegen noch keine Daten vor. Online-Stand laden oder Zuordnung prüfen.</p>}
   </section>
-  {deleteOpen&&event&&<TypedDeleteDialog title="Veranstaltung löschen?" name={event.name} description="Der Veranstaltungsdatensatz einschließlich Hallenplan und Zuordnungen wird gelöscht. Die Turniere bleiben standardmäßig erhalten." allowCascade={event.source==='local'} onCancel={()=>setDeleteOpen(false)} onDelete={async cascade=>{try{await deleteStoredEvent(event,ownerId,cascade);}catch(e){const rows=await listEvents(ownerId);setEvents(rows);if(!rows.some(r=>r.id===event.id)){setDeleteOpen(false);selectEvent('');setEventError(e instanceof Error?e.message:'Teilweise gelöscht.');return;}throw e;}setEvents(old=>old.filter(r=>r.id!==event.id));setDeleteOpen(false);selectEvent('');setMessage('Veranstaltung gelöscht.');}}/>}
+  {deleteOpen&&event&&<TypedDeleteDialog title="Veranstaltung löschen?" name={event.name} description="Der Veranstaltungsdatensatz einschließlich Hallenplan und Zuordnungen wird gelöscht. Die Turniere bleiben standardmäßig erhalten." allowCascade={event.source==='local'} onCancel={()=>setDeleteOpen(false)} onDelete={cascade=>removeEvent(event,cascade)}/>}
   {copyName!==null&&event&&<EventActionDialog title="Veranstaltung kopieren" locked={savingEvent} onClose={()=>setCopyName(null)}>
    <div className="event-action-context"><strong>{event.name}</strong><span>{event.members.length} Wettbewerbe · lokale Testkopie</span></div>
    <label className="field">Name der Testkopie<input maxLength={100} disabled={savingEvent} value={copyName} onChange={e=>{setCopyName(e.target.value);setCopyError('');}}/></label>

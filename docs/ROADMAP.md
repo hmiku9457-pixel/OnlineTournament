@@ -26,3 +26,12 @@ Eine Implementierung gilt erst nach erfolgreicher CI als automatisch geprüft. E
 - Automatischer Rollback auf alte Online-Revisionen (würde abhängige Spielstände gefährden).
 
 Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md). Externe Sicherungen sind erst nach Konfiguration und nachgewiesener Wiederherstellung aktiv. API-weite Drosselung und vollständige unabhängige Qualifikationsberechnung sind offene Infrastruktur-/Architekturaufgaben.
+
+
+## Veranstaltungs-Ausbau (Stand 02.12.2026)
+- 18: Lokale Live-Zeitprognose; zukünftige Runden und Inline-Pausen bleiben Schätzungen.
+- 19: Lokale gemeinsame Zuschaueransicht; kein geräteübergreifender Veranstaltungsstream.
+- 20: Automatisierte Generalprobe mit sechs Wettbewerben, Wiederherstellung und UI-Regressionen; reale Generalprobe ausstehend.
+- 21: Lokale Gesamtveranstaltungssicherung und Wiederherstellung mit Journal; keine Cloud-Gesamtsicherung.
+- 22: Online-Veranstaltungsdefinitionen mit Eigentümerprüfung, Revision, eindeutigen Mitgliedschaften und Hallenplan in Supabase; zentrale Cloud-Spielsteuerung noch nicht freigegeben. Bestehende browserlokale Online-Zuordnungen werden nur explizit übernommen.
+- 23: Integrationstests für die Cloud-Definition; veranstaltungsweite Online-Lease, atomare sportliche Mehrturnier-Schreiboperationen, geräteübergreifende Live-Zuschaueransicht und Produktionsabnahme bleiben offen. Keine Freigabe auf Basis eines grünen Builds.

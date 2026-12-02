@@ -16,7 +16,7 @@ const segment = (value) => Buffer.from(JSON.stringify(value)).toString('base64ur
 const accessToken = segment({alg:'HS256',typ:'JWT'})+'.'+segment({sub:user.id,role:'authenticated',exp})+'.smoke';
 const session = { access_token: accessToken, refresh_token:'smoke-refresh', token_type:'bearer', expires_in:3600, expires_at:exp, user };
 const rows = new Map(), operations = new Map(), leases = new Map(), archives = new Map(), spectatorLinks = new Map(), detailSettings = new Set(), detailRows = new Map(), rankingRows = new Map(), bracketRows = new Map(), playerLinks = new Map(), playerRows = new Map(), reportFixtures = new Map(), reports = new Map(), reportGenerations=new Map(), calls = [];
-const matchCalls=new Map();
+const matchCalls=new Map(),eventDefinitions=new Map();
 let loseResponses = 0;
 async function install(context) {
   await context.route(api+'/**', async route => {
@@ -30,6 +30,21 @@ async function install(context) {
     if(path==='/auth/v1/user') return send(user);
     const body = req.method()==='POST' ? req.postDataJSON() : {};
     const record=id=>JSON.parse(rows.get(id).payload.entries['online-tournament:local-prototype-tournaments:v1:record:'+id]).tournament;
+    if(path.endsWith('/list_online_event_definitions')){assert.equal(req.headers()['authorization'],'Bearer '+accessToken);return send([...eventDefinitions.values()]);}
+    if(path.endsWith('/save_online_event_definition')){
+      assert.equal(req.headers()['authorization'],'Bearer '+accessToken);
+      const old=eventDefinitions.get(body.p_id);
+      if((old?.revision??0)!==body.p_expected_revision)return send({code:'40001',message:'event revision conflict'},409);
+      if(body.p_members.some(id=>!rows.has(id)||archives.has(id)))return send({code:'42501',message:'event member unavailable'},403);
+      if([...eventDefinitions.values()].some(e=>e.id!==body.p_id&&e.members.some(id=>body.p_members.includes(id))))return send({code:'23505',message:'event member already assigned'},409);
+      const event={id:body.p_id,revision:body.p_expected_revision+1,name:body.p_name,source:'online',ownerId:user.id,cloud:true,members:body.p_members,capacity:body.p_capacity,...(body.p_venue?{venue:body.p_venue}:{})};
+      eventDefinitions.set(event.id,event);return send(event);
+    }
+    if(path.endsWith('/delete_online_event_definition')){
+      assert.equal(req.headers()['authorization'],'Bearer '+accessToken);
+      if(eventDefinitions.get(body.p_id)?.revision!==body.p_revision)return send({code:'40001',message:'event revision conflict'},409);
+      eventDefinitions.delete(body.p_id);return send(true);
+    }
     function currentReportRows(id) {
       const published=reportFixtures.get(id);
       if(published?.revision!==rows.get(id)?.revision)return [];

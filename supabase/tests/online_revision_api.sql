@@ -13,6 +13,8 @@ declare
   v_corrected jsonb;
   v_later jsonb;
   v_match jsonb;
+  v_event jsonb;
+  v_event_id uuid := '30000000-0000-4000-8000-000000000001';
   bracket_fixture jsonb := '[{"phase":"KO","rounds":[{"label":"Halbfinale","matches":[{"a":{"kind":"participant","name":"A"},"b":{"kind":"bye"},"score":"Freilos","winner":"A","status":"FINISHED","sets":[]}]},{"label":"Finale","matches":[{"a":{"kind":"participant","name":"A"},"b":{"kind":"pending"},"score":"–","winner":"NONE","status":"WAITING","sets":[]}]}]}]';
   ranking_fixture jsonb := '[{"phase":"Liga","label":"Tabelle","kind":"ROUND_ROBIN","rows":[{"rank":1,"name":"A","played":1,"wins":1,"losses":0,"draws":0,"points":3,"buchholz":0.5,"sets":"1:0","setDifference":1,"balls":"11:8","ballDifference":3}]}]';
   detail_match jsonb := '[{"sideA":"A","sideB":"B","phase":"Liga","round":"Runde 1","status":"FINISHED","table":"Noch offen","score":"1:0","sets":[{"sideAScore":11,"sideBScore":8}]}]';
@@ -43,6 +45,22 @@ begin
  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',true);
  if public.commit_online_tournament(v_id,'Test',0,op1,v_payload) <> 1 then raise exception 'create'; end if;
  if public.commit_online_tournament(v_id,'Test',0,op1,v_payload) <> 1 then raise exception 'retry'; end if;
+ v_event:=public.save_online_event_definition(v_event_id,0,'Testveranstaltung',array[v_id],null,null);
+ if v_event->>'revision'<>'1' or v_event->'members'<>jsonb_build_array(v_id) or v_event->>'cloud'<>'true' then raise exception 'event create';end if;
+ if public.save_online_event_definition(v_event_id,0,'Testveranstaltung',array[v_id],null,null) is distinct from v_event then raise exception 'event retry';end if;
+ if public.list_online_event_definitions()<>jsonb_build_array(v_event) then raise exception 'event list';end if;
+ begin perform public.save_online_event_definition(v_event_id,0,'Changed',array[v_id],null,null);raise exception 'stale event accepted';exception when serialization_failure then null;end;
+ begin perform public.save_online_event_definition('30000000-0000-4000-8000-000000000002',0,'Duplicate',array[v_id],null,null);raise exception 'duplicate event membership';exception when unique_violation then null;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000b2',true);
+ if public.list_online_event_definitions()<>'[]'::jsonb then raise exception 'foreign event exposed';end if;
+ begin perform public.save_online_event_definition('30000000-0000-4000-8000-000000000002',0,'Foreign',array[v_id],null,null);raise exception 'foreign member accepted';exception when insufficient_privilege then null;end;
+ begin perform public.delete_online_event_definition(v_event_id,1);raise exception 'foreign deletion accepted';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',true);
+ v_event:=public.save_online_event_definition(v_event_id,1,'Neu',array[v_id],1,'{"tableCount":1,"layout":{"columns":1,"rows":1,"cells":["table:1"],"deskDock":"none"},"tables":[{"number":1,"blocked":false,"reservedFor":null}],"limits":{}}'::jsonb);
+ if v_event->>'revision'<>'2' or v_event->'venue'->>'tableCount'<>'1' then raise exception 'event venue update';end if;
+ if not public.delete_online_event_definition(v_event_id,2) or public.list_online_event_definitions()<>'[]'::jsonb then raise exception 'event delete';end if;
+ if has_function_privilege('anon','public.list_online_event_definitions()','EXECUTE') then raise exception 'anonymous event RPC exposed';end if;
+
  if public.manage_online_spectator(v_id,'read') is not null then raise exception 'spectator enabled by default'; end if;
  spectator:=public.manage_online_spectator(v_id,'enable');
  if spectator is null or public.manage_online_spectator(v_id,'enable') is distinct from spectator then raise exception 'spectator enable not idempotent'; end if;

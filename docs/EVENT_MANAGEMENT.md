@@ -54,3 +54,7 @@ Eine lokale JSON-Datei sichert den Veranstaltungsdatensatz, alle zugeordneten Tu
 
 ## Lokale Generalprobe (20)
 Automatisierte Tests prüfen sechs parallel gestartete Wettbewerbe, exklusiv reservierte/gesperrte Tische, Kontingente, Personenkonflikte, Rückzüge, Pausen, Ergebnisabschluss, Freigaben, Rücknavigation, Zuschaueransicht, Live-Prognose und Wiederherstellung in einem frischen Browser. Eine echte Veranstaltung mit realen Geräten, Teilnehmern und Ablaufzeiten muss zusätzlich pilotiert werden. Automatisierter Testbetrieb ist keine Produktionsfreigabe.
+
+
+## Online-Veranstaltungsdefinitionen
+Neu erstellte Online-Veranstaltungen speichern Name, Mitglieder, Kapazität und Hallenplan in Supabase. Ältere browserlokale Online-Veranstaltungen können ausdrücklich übernommen werden. Die Mitgliedschaft ist serverseitig eindeutig, Revisionen werden bei Änderungen geprüft, und ausschließlich der angemeldete Eigentümer hat RPC-Zugriff. Die Definition stellt keine zentrale Online-Spielsteuerung dar: Einzelturniere behalten ihre vorhandenen separaten Workspace-Leases. Vor einer zentralen Online-Leitung sind eine veranstaltungsweite Lease, serverseitig atomare Spiel- und Belegungsänderungen, Teilnehmerkonfliktprüfung, gemeinsamer Wiederherstellungsweg und Geräte-/Mehrbenutzer-Abnahme erforderlich.
