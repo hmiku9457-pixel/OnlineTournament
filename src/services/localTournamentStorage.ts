@@ -637,37 +637,40 @@ export function invalidateRemoteTournamentStorage(): void {
   signalError('Die Anmeldung hat sich geändert. Bitte den Online-Arbeitsbereich schließen und erneut anmelden.');
 }
 /** Restore only into an empty tournament ID. No existing tournament is overwritten. */
-export async function restoreTournamentBackup(input: unknown): Promise<string> {
-  const backup = validateTournamentBackup(input);
-  await flushPendingLocalTournamentWrites();
-  requireHealthyStorage();
-  const id = backup.tournamentId;
-  const ids: unknown = JSON.parse(localTournamentStorage.getItem(INDEX) ?? '[]');
-  if (!Array.isArray(ids) || !ids.every((v) => typeof v === 'string')) throw new Error('Ungültiger Turnierindex.');
-  if (ids.includes(id) || localTournamentStorage.getItem(RECORD_PREFIX + id)) throw new Error('Dieses Turnier existiert bereits lokal. Es wird nicht überschrieben.');
-  const changes: Record<string, string> = { [RECORD_PREFIX + id]: backup.entries[RECORD_PREFIX + id], [INDEX]: JSON.stringify([id, ...ids]) };
-  for (const k of ARRAY_KEYS) changes[k] = JSON.stringify([
-    ...parseArray(localTournamentStorage.getItem(k)).filter((item) => !belongsToTournament(k, item, id)), ...parseArray(backup.entries[k]),
-  ]);
-  for (const k of OBJECT_KEYS) changes[k] = JSON.stringify({
-    ...Object.fromEntries(Object.entries(parseMap(localTournamentStorage.getItem(k))).filter(([entry]) => !belongsMapKey(k, entry, id))),
-    ...parseMap(backup.entries[k]),
-  });
-  // Validate the merged state before scheduling any write.
-  const merged = new Map<string, string>();
-  for (let i = 0; i < localTournamentStorage.length; i++) {
-    const key = localTournamentStorage.key(i);
-    if (key?.startsWith(PREFIX)) { const value = localTournamentStorage.getItem(key); if (value !== null) merged.set(key, value); }
-  }
-  for (const [key, value] of Object.entries(changes)) merged.set(key, value);
-  if (inspectSnapshot([...merged].map(([key, value]) => ({key, value}))).corrupt.length) throw new Error('Die Wiederherstellung würde ungültige Turnierdaten erzeugen.');
-  // The existing IndexedDB commit batches this synchronous operation in one transaction.
-  for (const [key, value] of Object.entries(changes)) localTournamentStorage.setItem(key, value);
-  await flushPendingLocalTournamentWrites();
-  window.dispatchEvent(new Event('mock-runtime-change'));
-  window.dispatchEvent(new Event('mock-phase-change'));
-  window.dispatchEvent(new Event('mock-draw-change'));
-  return id;
+/** Capture every member from the same synchronous canonical view, after
+ * the caller has flushed pending writes. */
+export function captureLocalTournamentBatch(ids:readonly string[]):TournamentBackup[]{
+ requireHealthyStorage();
+ if(remote||!ids.length||new Set(ids).size!==ids.length)throw new Error('Ungültige lokale Turnierauswahl.');
+ return ids.map(id=>captureFromStorage(id,key=>localTournamentStorage.getItem(key)));
+}
+/** Prevalidate the entire merge before the first write. Caller must flush
+ * and use runLocalEventBatch to include its event restore journal. */
+export function mergeLocalTournamentBackups(input:readonly unknown[]):string[]{
+ requireHealthyStorage();
+ if(remote)throw new Error('Online-Arbeitsbereich zuerst schließen.');
+ const backups=input.map(validateTournamentBackup),incoming=backups.map(b=>b.tournamentId);
+ if(!incoming.length||new Set(incoming).size!==incoming.length)throw new Error('Doppelte oder fehlende Turniersicherungen.');
+ const ids:unknown=JSON.parse(localTournamentStorage.getItem(INDEX)??'[]');
+ if(!Array.isArray(ids)||!ids.every(id=>typeof id==='string'))throw new Error('Ungültiger Turnierindex.');
+ if(incoming.some(id=>ids.includes(id)||localTournamentStorage.getItem(RECORD_PREFIX+id)))throw new Error('Mindestens ein Turnier existiert bereits lokal. Es wird nicht überschrieben.');
+ const changes:Record<string,string>={[INDEX]:JSON.stringify([...incoming,...ids])};
+ for(const backup of backups)changes[RECORD_PREFIX+backup.tournamentId]=backup.entries[RECORD_PREFIX+backup.tournamentId];
+ for(const k of ARRAY_KEYS)changes[k]=JSON.stringify([...parseArray(localTournamentStorage.getItem(k)).filter(item=>!incoming.some(id=>belongsToTournament(k,item,id))),...backups.flatMap(backup=>parseArray(backup.entries[k]))]);
+ for(const k of OBJECT_KEYS)changes[k]=JSON.stringify({...Object.fromEntries(Object.entries(parseMap(localTournamentStorage.getItem(k))).filter(([entry])=>!incoming.some(id=>belongsMapKey(k,entry,id)))),...Object.assign({},...backups.map(backup=>parseMap(backup.entries[k])))});
+ const merged=new Map<string,string>();
+ for(let i=0;i<localTournamentStorage.length;i++){const key=localTournamentStorage.key(i);if(key?.startsWith(PREFIX)){const value=localTournamentStorage.getItem(key);if(value!==null)merged.set(key,value);}}
+ for(const [key,value] of Object.entries(changes))merged.set(key,value);
+ if(inspectSnapshot([...merged].map(([key,value])=>({key,value}))).corrupt.length)throw new Error('Die Wiederherstellung würde ungültige Turnierdaten erzeugen.');
+ for(const [key,value] of Object.entries(changes))localTournamentStorage.setItem(key,value);
+ return incoming;
+}
+export async function restoreTournamentBackup(input:unknown):Promise<string>{
+ await flushPendingLocalTournamentWrites();
+ const ids=runLocalEventBatch(()=>mergeLocalTournamentBackups([input]));
+ await flushPendingLocalTournamentWrites();
+ for(const event of ['mock-runtime-change','mock-phase-change','mock-draw-change','tournament-canonical-refresh'])window.dispatchEvent(new Event(event));
+ return ids[0];
 }
 
 /** Delete only selected local records and their scoped engine data. Backups

@@ -2182,6 +2182,27 @@ try {
   assert.equal(await forecast.locator('.event-forecast-row').count(),6);
   assert.ok(await forecast.getByText(/Ist-Start:/).count()>0);
   await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
+  // A full event backup preserves active matches and physical table IDs.
+  const eventBackup=await eventPage.evaluate(async()=>{
+    const {listEvents}=await import('/src/domain/eventStore.ts');
+    const {captureEventBackup}=await import('/src/services/eventBackup.ts');
+    const event=(await listEvents(null)).find(e=>e.name==='Ortsturnier 2030');
+    return captureEventBackup(event.id);
+  });
+  const recoveryContext=await browser.newContext({viewport:{width:1440,height:960}});
+  try{
+    const recoveryPage=await recoveryContext.newPage();
+    await recoveryPage.goto(base+'/#/backups');
+    await recoveryPage.getByLabel('Veranstaltungssicherung wiederherstellen',{exact:true}).setInputFiles({name:'event.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(eventBackup))});
+    await recoveryPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
+    const recoveryDirector=recoveryPage.getByRole('region',{name:'Zentrale Veranstaltungsleitung',exact:true});
+    await recoveryDirector.locator('.event-live-table.occupied').first().waitFor();
+    assert.equal(await recoveryDirector.locator('.event-live-table.occupied').count(),await central.locator('.event-live-table.occupied').count());
+    assert.equal(await recoveryDirector.locator('.event-live-competition').count(),6);
+    await recoveryPage.reload();
+    await recoveryDirector.locator('.event-live-table.occupied').first().waitFor();
+    assert.equal(await recoveryDirector.locator('.event-live-competition').count(),6);
+  }finally{await recoveryContext.close();}
   const liveTables=central.locator('.event-live-table.occupied');
   while(await liveTables.count()){
     await liveTables.first().click();

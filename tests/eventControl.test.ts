@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {createMockTournament,updateMockTournamentStatus} from '@/services/mockTournamentStore';
-import {startFirstStage} from '@/services/mockPhaseLifecycle';
-import {assignMockEventMatch,assignMockMatchToTable,completeMockMatch,getEventRuntimeSnapshot,getMockRuntimeMatches,unassignMockMatch,getMockQueueAssignableTables,moveMockMatchToTable} from '@/services/mockRuntime';
+import {createMockTournament,updateMockTournamentStatus,getAllMockTournaments} from '@/services/mockTournamentStore';
+import {startFirstStage,getPhaseLifecycle} from '@/services/mockPhaseLifecycle';
+import {assignMockEventMatch,assignMockMatchToTable,completeMockMatch,getEventRuntimeSnapshot,getMockRuntimeMatches,unassignMockMatch,getMockQueueAssignableTables,moveMockMatchToTable,getPendingMockApproval,approveMockProgress,withdrawMockParticipant} from '@/services/mockRuntime';
 import {createEventVenue} from '@/domain/eventVenue';
 import {eventPeople,eventPersonConflict,linkEventPeople,eventIdentityQuestions,eventPersonRelation,type EventPerson} from '@/domain/eventPeople';
 import {saveEventControlState,eventControlState,type EventControlState} from '@/services/eventControlState';
@@ -108,5 +108,51 @@ describe('guided duplicate identity comparisons',()=>{
   expect(questions).toHaveLength(1);
   expect(new Set([questions[0].a.key,questions[0].b.key])).toEqual(new Set([left.key,right.key]));
   expect(right.entryName).toContain(' / ');
+ });
+});
+
+describe('six-competition local event rehearsal',()=>{
+ it('runs six parallel competitions through the shared queue and explicit approvals',()=>{
+  const competitions=Array.from({length:6},(_,i)=>running('Wettbewerb '+(i+1),Array.from({length:4},(_,j)=>'Test '+(i+1)+' Spieler '+(j+1))));
+  const venue=createEventVenue(6);
+  venue.tables[0].reservedFor=competitions[0].id;
+  venue.tables[5].blocked=true;
+  competitions.forEach(t=>venue.limits[t.id]=1);
+  const state:EventControlState={eventId:'rehearsal',eventRevision:1,members:competitions.map(t=>t.id),venue,links:{},priorities:{}};
+  saveEventControlState(state);
+  let played=0,peak=0;
+  // Paused competitions must not obtain a new table; resume explicitly.
+  updateMockTournamentStatus(competitions[5].id,'PAUSED');
+  expect(getMockQueueAssignableTables(competitions[5]).values().next().value??[]).toEqual([]);
+  updateMockTournamentStatus(competitions[5].id,'RUNNING');
+  // Exercise an actual withdrawal, including its already scheduled walkovers.
+  expect(withdrawMockParticipant(competitions[4],competitions[4].participantNames![3])).toBe(true);
+  for(let turn=0;turn<100;turn++){
+   const snapshot=getEventRuntimeSnapshot(state);
+   expect(snapshot.issues).toEqual([]);
+   for(const e of snapshot.waiting){
+    const tables=getMockQueueAssignableTables(e.tournament).get(e.match.id)??[];
+    if(tables.length)expect(assignMockMatchToTable(e.tournament,e.match.id,tables[0])).toBe(true);
+   }
+   const active=getEventRuntimeSnapshot(state).active;
+   peak=Math.max(peak,active.length);
+   expect(active.length).toBeLessThanOrEqual(5);
+   expect(new Set(active.map(e=>e.match.physicalTable)).size).toBe(active.length);
+   expect(new Set(active.map(e=>e.tournament.id)).size).toBe(active.length);
+   expect(active.every(e=>e.match.physicalTable!==6&&(e.match.physicalTable!==1||e.tournament.id===competitions[0].id))).toBe(true);
+   for(const e of active){completeMockMatch(e.match.id,[{number:1,sideAScore:11,sideBScore:5}],'FINISHED',true);played++;}
+   for(const competition of getAllMockTournaments().filter(t=>state.members.includes(t.id))){
+    if(getPendingMockApproval(competition))expect(approveMockProgress(competition)).not.toBeNull();
+   }
+   if(getAllMockTournaments().filter(t=>state.members.includes(t.id)).every(t=>t.status==='FINISHED'))break;
+   expect(active.length).toBeGreaterThan(0);
+  }
+  expect(peak).toBe(5);
+  expect(played).toBe(33);
+  for(const competition of getAllMockTournaments().filter(t=>state.members.includes(t.id))){
+   expect(competition.status).toBe('FINISHED');
+   expect(getPhaseLifecycle(competition).stageCompletedAt?.[competition.stages[0].id]).toBeTruthy();
+  }
+  expect(getEventRuntimeSnapshot(state).active).toEqual([]);
  });
 });

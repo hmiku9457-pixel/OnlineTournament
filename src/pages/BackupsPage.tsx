@@ -1,3 +1,5 @@
+import {listEvents,type TournamentEvent} from '@/domain/eventStore';
+import {captureEventBackup,restoreEventBackup,pendingEventRestore,finishPendingEventRestore} from '@/services/eventBackup';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAccount } from '@/lib/useAccount';
@@ -12,6 +14,8 @@ export function BackupsPage() {
 function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boolean}) {
   const navigate = useNavigate();
   const [local, setLocal] = useState(getAllMockTournaments);
+  const [events,setEvents]=useState<TournamentEvent[]>([]);
+  const [pendingEvent,setPendingEvent]=useState<TournamentEvent|null>(null);
   const [cloud, setCloud] = useState<CloudBackupSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -23,12 +27,17 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
       .catch((error: unknown) => { if (current) setMessage(error instanceof Error ? error.message : 'Sicherungen konnten nicht geladen werden.'); });
     return () => { current = false; };
   }, [userId]);
+  useEffect(()=>{
+    let active=true;const refresh=()=>{void listEvents(null).then(items=>{if(active)setEvents(items.filter(e=>e.source==='local'));}).catch(e=>{if(active)setMessage(String(e));});try{setPendingEvent(pendingEventRestore());}catch(e){setMessage(String(e));}};
+    refresh();window.addEventListener('tournament-events-change',refresh);window.addEventListener('tournament-canonical-refresh',refresh);
+    return()=>{active=false;window.removeEventListener('tournament-events-change',refresh);window.removeEventListener('tournament-canonical-refresh',refresh);};
+  },[]);
   async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true); setMessage('');
     try { await action(); }
     catch (error) { setMessage(error instanceof Error ? error.message : 'Aktion fehlgeschlagen.'); }
-    finally { setBusy(false); setLocal(getAllMockTournaments()); }
+    finally { setBusy(false); setLocal(getAllMockTournaments());try{setPendingEvent(pendingEventRestore());}catch(e){setMessage(String(e));} }
   }
   async function download(id: string) {
     const backup = await captureTournamentBackup(id);
@@ -55,6 +64,13 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
         const file = event.target.files?.[0]; event.target.value = '';
         if (file) void run(async () => { if (file.size > 8 * 1024 * 1024) throw new Error('Sicherungsdatei zu groß.'); await restore(validateTournamentBackup(JSON.parse(await file.text()))); });
       }} /></div>
+    </section>
+    <section className="card"><h2>Lokale Veranstaltungen</h2><p className="muted">Eine JSON-Datei sichert alle zugeordneten Turniere, den Hallenplan, Spielstände, Auslosungen, Teilnehmercodes, Prioritäten und die aktive zentrale Leitung. Vertraulich aufbewahren.</p>
+      {events.map(event=><div key={event.id} className="actions"><strong>{event.name} · {event.members.length} Turniere</strong><button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const backup=await captureEventBackup(event.id);const url=URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));const link=document.createElement('a');link.href=url;link.download='veranstaltung-'+event.id+'.json';link.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000);setMessage('Veranstaltungssicherung erstellt.');})}>Veranstaltung sichern</button></div>)}
+      {!events.length&&<p>Keine lokalen Veranstaltungen vorhanden.</p>}
+      {pendingEvent&&<div className="callout" role="status"><strong>Wiederherstellung ausstehend: {pendingEvent.name}</strong><p>Die Turnierdaten sind bereits gespeichert. Veranstaltungszuordnung abschließen, bevor du diese Turniere weiter bearbeitest.</p><button className="btn primary" disabled={busy} onClick={()=>void run(async()=>{const id=await finishPendingEventRestore();navigate('/events/schedule?event='+encodeURIComponent(id)+'&view=control');})}>Wiederherstellung fortsetzen</button></div>}
+      <label className="field">Veranstaltungssicherung wiederherstellen<input type="file" accept=".json,application/json" disabled={busy||!!pendingEvent} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>{if(file.size>64*1024*1024)throw new Error('Veranstaltungssicherung zu groß (maximal 64 MB).');const id=await restoreEventBackup(JSON.parse(await file.text()));navigate('/events/schedule?event='+encodeURIComponent(id)+'&view=control');});}}/></label>
+      <p className="muted">Vorhandene IDs werden nicht überschrieben. Wiederherstellung nur in einem Browser ohne diese Turniere und Veranstaltung.</p>
     </section>
     <section className="card"><h2>Cloud-Sicherungen</h2>
       {loading ? <p>Lade Konto …</p> : !userId ? <p>Für private Cloud-Sicherungen bitte <Link to="/login">anmelden</Link>.</p> : <>

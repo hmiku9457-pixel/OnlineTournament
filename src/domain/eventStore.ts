@@ -17,7 +17,7 @@ function open():Promise<IDBDatabase>{
   req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);req.onblocked=()=>reject(new Error('Veranstaltungsspeicher blockiert.'));
  });
 }
-function valid(value:unknown):value is TournamentEvent{
+export function isValidTournamentEvent(value:unknown):value is TournamentEvent{
  if(!value||typeof value!=='object')return false;
  const e=value as TournamentEvent;
  return typeof e.id==='string'&&Number.isInteger(e.revision)&&e.revision>0&&typeof e.name==='string'&&e.name.trim().length>0&&e.name.length<=100
@@ -30,7 +30,7 @@ export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>
  const db=await open();
  try{return await new Promise((resolve,reject)=>{
   const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).getAll();let rows:TournamentEvent[]=[];
-  req.onsuccess=()=>{rows=req.result.filter(valid).filter(e=>e.source==='local'||e.ownerId===ownerId).sort((a,b)=>a.name.localeCompare(b.name,'de-DE'));};
+  req.onsuccess=()=>{rows=req.result.filter(isValidTournamentEvent).filter(e=>e.source==='local'||e.ownerId===ownerId).sort((a,b)=>a.name.localeCompare(b.name,'de-DE'));};
   tx.oncomplete=()=>resolve(rows);tx.onerror=tx.onabort=()=>reject(tx.error??new Error('Veranstaltungen konnten nicht geladen werden.'));
  });}finally{db.close();}
 }
@@ -42,15 +42,15 @@ export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<To
   if(errors.length)throw new Error(errors[0]);
   candidate.venue=reconcileEventVenue(draft.venue,draft.members);candidate.capacity=candidate.venue.tableCount;
  }
- if(!valid(candidate))throw new Error('Bitte Name, Turnierauswahl und gültige Spielflächenzahl prüfen.');
+ if(!isValidTournamentEvent(candidate))throw new Error('Bitte Name, Turnierauswahl und gültige Spielflächenzahl prüfen.');
  const db=await open();
  try{return await new Promise((resolve,reject)=>{
   const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),req=store.getAll();
   let conflict='';
   req.onsuccess=()=>{
    const old=req.result.find((row:unknown)=>!!row&&typeof row==='object'&&'id' in row&&row.id===candidate.id);
-   if(draft.id?(!valid(old)||old.revision!==draft.revision||old.ownerId!==candidate.ownerId||old.source!==candidate.source):!!old){conflict='Veranstaltung wurde geändert. Bitte neu öffnen.';tx.abort();return;}
-   const occupied=occupiedEventMembers(req.result.filter(valid),candidate);
+   if(draft.id?(!isValidTournamentEvent(old)||old.revision!==draft.revision||old.ownerId!==candidate.ownerId||old.source!==candidate.source):!!old){conflict='Veranstaltung wurde geändert. Bitte neu öffnen.';tx.abort();return;}
+   const occupied=occupiedEventMembers(req.result.filter(isValidTournamentEvent),candidate);
    if(candidate.members.some(id=>occupied.has(id))){conflict='Mindestens ein Turnier gehört bereits zu einer anderen Veranstaltung. Bitte die Zuordnung prüfen.';tx.abort();return;}
    store.put(candidate);
   };
@@ -68,12 +68,30 @@ export async function deleteEvent(expected:TournamentEvent,ownerId:string|null):
   let conflict='';
   req.onsuccess=()=>{
    const old:unknown=req.result;
-   if(!valid(old)||old.revision!==expected.revision||old.source!==expected.source||old.ownerId!==expected.ownerId||(old.source==='online'&&old.ownerId!==ownerId)||eventControlState(expected.id)){
+   if(!isValidTournamentEvent(old)||old.revision!==expected.revision||old.source!==expected.source||old.ownerId!==expected.ownerId||(old.source==='online'&&old.ownerId!==ownerId)||eventControlState(expected.id)){
     conflict='Veranstaltung wurde geändert oder wird zentral gesteuert. Bitte neu öffnen.';tx.abort();return;
    }
    store.delete(expected.id);
   };
   tx.oncomplete=()=>{resolve();window.dispatchEvent(new Event('tournament-events-change'));};
   tx.onerror=tx.onabort=()=>reject(new Error(conflict||'Veranstaltung konnte nicht gelöscht werden.'));
+ });}finally{db.close();}
+}
+
+/** Restore the exact event identity/revision without overwriting existing
+ * records. An identical record permits an idempotent retry of the journal. */
+export async function restoreExactLocalEvent(event:TournamentEvent):Promise<void>{
+ if(!isValidTournamentEvent(event)||event.source!=='local')throw new Error('Ungültige lokale Veranstaltungssicherung.');
+ const db=await open();
+ try{await new Promise<void>((resolve,reject)=>{
+  const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),req=store.getAll();let failure='';
+  req.onsuccess=()=>{
+   const all=req.result.filter(isValidTournamentEvent),old=all.find(e=>e.id===event.id);
+   if(old){if(JSON.stringify(old)===JSON.stringify(event))return;failure='Veranstaltungs-ID bereits vergeben; keine Daten überschrieben.';tx.abort();return;}
+   if(all.some(e=>e.source==='local'&&e.members.some(id=>event.members.includes(id)))){failure='Ein gesichertes Turnier ist bereits einer anderen Veranstaltung zugeordnet.';tx.abort();return;}
+   store.put(event);
+  };
+  tx.oncomplete=()=>{resolve();window.dispatchEvent(new Event('tournament-events-change'));};
+  tx.onabort=tx.onerror=()=>reject(new Error(failure||'Veranstaltung konnte nicht wiederhergestellt werden.'));
  });}finally{db.close();}
 }
