@@ -1,3 +1,4 @@
+import { EventForecastPanel } from '@/components/EventForecastPanel';
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
 import { deleteStoredEvent } from '@/services/localDeletion';
 import { useEffect,useMemo,useRef,useState,Fragment,type ReactNode } from 'react';
@@ -243,6 +244,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {event&&<button type="button" className="btn small danger-outline" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!liveControl} title={liveControl?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Veranstaltung löschen</button>}
    {!overview&&<div className="event-day-field"><label htmlFor="event-playing-day">Spieltag</label><select id="event-playing-day" value={chosen} disabled={savingStart||savingEvent||hallEditing||!!edit||!!editor||!days.length} onChange={e=>setDate(e.target.value)}>{!days.length&&<option value="">Kein Termin vorhanden</option>}{days.map(d=><option key={d} value={d}>{dateLabel(d)} ({plansOnDay(all,d).length})</option>)}</select></div>}
    {(!overview||!!editor||events.some(item=>item.source==='online'))&&(!event||event.source==='online'||editor?.source==='online')&&(signedIn?<button className="btn small" disabled={busy||savingStart||!!edit} onClick={()=>void refreshOnline()}>{busy?'Lade Online-Turniere …':onlineLoaded?'Online-Stand aktualisieren':'Online-Turniere laden'}</button>:<Link className="btn small" to="/login">Für Online-Turniere anmelden</Link>)}
+   {event?.source==='local'&&<Link className="btn small" to={'/live/event/'+encodeURIComponent(event.id)} target="_blank" rel="noopener">Zuschaueransicht</Link>}
    {event&&<div className="event-view-switch" role="group" aria-label="Veranstaltungsansicht">
     <button className="btn small" aria-pressed={view==='schedule'} disabled={hallEditing||savingEvent||savingStart} onClick={()=>changeView('schedule')}>Zeitplanung</button>
     <button className="btn small" aria-pressed={view==='hall'} disabled={!!edit||!!editor||savingEvent||savingStart} onClick={()=>changeView('hall')}>Hallenplan</button>
@@ -358,7 +360,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
       <div className="event-row-start">
        <strong>{p.start===null?'–':time(p.start)} – {p.end===null?'–':time(p.end)}</strong>
        <small>· {disciplineLabel(p.discipline)} · <span title={p.participants+' Teilnehmer'}>{p.participants} TN</span>{p.source==='draft'?' · Entwurf':''}</small>
-       {event&&<button className="btn small" aria-expanded={edit?.key===p.key} aria-controls={edit?.key===p.key?'event-start-collapse':undefined} disabled={!!liveControl||!!edit&&edit.key!==p.key||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>{if(edit?.key===p.key){setEdit(null);setStartError('');}else beginEdit(p);}} aria-label={p.name+' Startzeit ändern'}>{edit?.key===p.key?'Einklappen':'Ändern'}</button>}
+       {event&&<button className="btn small" aria-expanded={edit?.key===p.key} aria-controls={edit?.key===p.key?'event-start-collapse':undefined} disabled={!!edit&&edit.key!==p.key||savingStart||!!editor||!records.get(p.key)?.tournament.scheduledStart||!["READY","REGISTRATION","DRAFT"].includes(records.get(p.key)?.tournament.status??'')||!!records.get(p.key)?.tournament.hasStarted} onClick={()=>{if(edit?.key===p.key){setEdit(null);setStartError('');}else beginEdit(p);}} aria-label={p.name+' Startzeit ändern'}>{edit?.key===p.key?'Einklappen':'Ändern'}</button>}
       </div>
      </div>
      <div className={'event-track'+(index%2?' is-alternate':'')+(edit?.key===p.key?' is-editing':'')}>
@@ -374,10 +376,11 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
 
    </div></div>}
   </section>
+  {event?.source==='local'&&<EventForecastPanel event={event}/>}
   <section className="card event-schedule-details"><h2>Wettbewerbe im Detail</h2>{selected.map(p=><details key={p.key}><summary>{p.name} · {p.start===null?'–':time(p.start)} – {p.end===null?'offen':toLocalDateTime(new Date(p.end)).replace('T',' ')} · {p.tables} Flächen</summary><ul>{p.segments.map((s,i)=><li key={i}>{toLocalDateTime(new Date(s.start)).replace('T',' ')} – {toLocalDateTime(new Date(s.end)).replace('T',' ')}: {s.label}</li>)}{p.ceremony&&<li>Siegerehrung: {p.ceremony.replace('T',' ')}</li>}</ul>{p.warnings.map((w,i)=><p key={i} className="muted">{w}</p>)}<PlanLink plan={p}/></details>)}
    {noDate.length>0&&<div><h3>Ohne gültigen Termin</h3>{noDate.map(p=><p key={p.key}><PlanLink plan={p}/> · {sourceLabels[p.source]}</p>)}</div>}
   </section>
-  <p className="muted">Die Tagesübersicht ist außerhalb einer Veranstaltung schreibgeschützt. Startzeitänderungen innerhalb einer Veranstaltung werden erst nach ausdrücklicher Übernahme im jeweiligen Turnier gespeichert. Die zentrale Live-Zuweisung gemeinsamer Tische folgt separat.</p>
+  <p className="muted">Die Tagesübersicht ist außerhalb einer Veranstaltung schreibgeschützt. Startzeitänderungen innerhalb einer Veranstaltung werden erst nach ausdrücklicher Übernahme im jeweiligen Turnier gespeichert. Die Live-Prognose verändert die gespeicherte Planung nicht.</p>
   </>}
   </>}
  </div>;

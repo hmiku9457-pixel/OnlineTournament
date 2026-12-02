@@ -20,6 +20,7 @@ interface PhaseLifecycleState {
   approvedSwissRounds?: Record<string, number[]>;
   stageEntrants?: Record<string, string[]>;
   stageStartedAt?: Record<string, string>;
+  stageCompletedAt?: Record<string, string>;
   /** Additional projected time caused by actual conditions at phase start. */
   stageExtraMinutes?: Record<string, number>;
   /** Exact clock target chosen when beginning a break; stable on reload. */
@@ -290,6 +291,7 @@ export function completeStage(tournament: DemoTournament, stage: TournamentStage
   if (tournament.status === 'ABORTED' || tournament.status === 'FINISHED') return false;
   const state = getPhaseLifecycle(tournament);
   if (!state.startedStageIds.includes(stage.id)) return false;
+  if (state.completedStageIds.includes(stage.id)) return true;
   if (stage.type === 'BREAK' && !canFinishBreak(tournament, stage, new Date(), earlyBreak)) return false;
   const stageIndex = getStageIndex(tournament, stage);
   const nextStage = tournament.stages[stageIndex + 1];
@@ -304,6 +306,7 @@ export function completeStage(tournament: DemoTournament, stage: TournamentStage
   saveState(tournament, {
     ...state,
     completedStageIds: [...new Set([...state.completedStageIds, stage.id])],
+    stageCompletedAt:{...state.stageCompletedAt,[stage.id]:new Date().toISOString()},
     stageEntrants,
   });
 
@@ -381,6 +384,7 @@ export function reopenStageForQualification(tournament: DemoTournament, stage: T
   saveState(tournament, {
     ...state,
     completedStageIds: state.completedStageIds.filter((id) => id !== stage.id),
+    stageCompletedAt:Object.fromEntries(Object.entries(state.stageCompletedAt??{}).filter(([id])=>id!==stage.id)),
     stageEntrants: entrants,
   });
   return true;
@@ -428,6 +432,7 @@ export function reopenStageAfterCorrection(tournament: DemoTournament, stage: To
   saveState(tournament, {
     ...state,
     completedStageIds: state.completedStageIds.filter((id) => id !== stage.id),
+    stageCompletedAt:Object.fromEntries(Object.entries(state.stageCompletedAt??{}).filter(([id])=>id!==stage.id)),
     stageEntrants: entrants,
   });
   return true;

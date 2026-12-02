@@ -110,6 +110,17 @@ function remainingStageJobs(tournament: DemoTournament, stage: TournamentStage):
     });
 }
 
+/** Table-dependent durations for the same remaining fixtures used by the
+ * individual director. Compute the jobs once, not once per candidate table. */
+export function estimateEventStageDurations(tournament:DemoTournament,stage:TournamentStage,maxTables:number):number[]{
+ const timed=sportScoring(tournament.sport).mode==='score';
+ const gameMinutes=Math.max(1,tournament.matchDurationMinutes??15)+Math.max(0,tournament.venueTurnoverMinutes??0);
+ const jobs=remainingStageJobs(tournament,stage);
+ const rounds=new Map<number,number[]>();
+ for(const job of jobs){const values=rounds.get(job.round)??[];values.push(timed?gameMinutes:job.remainingMinutes);rounds.set(job.round,values);}
+ return Array.from({length:maxTables+1},(_,capacity)=>capacity===0?0:[...rounds.values()].reduce((sum,values)=>sum+estimateRoundRemainingMinutes(values,capacity),0));
+}
+
 export function estimateRemainingTournamentMinutes(tournament: DemoTournament): number | null {
   const pauseMinutes = tournament.stages
     .filter((stage) => stage.type === 'BREAK' && !isStageCompleted(tournament, stage) && stage.settings.breakKind !== 'overnight')

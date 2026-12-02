@@ -2133,6 +2133,15 @@ try {
   await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
   await central.waitFor();
   assert.equal(await identityQuestion.isVisible(),false,'confirmed identity answers survive reload');
+  const firstRoster=central.locator('.event-live-competition').filter({hasText:'Ortsturnier Freizeit Erwachsene Doppel'});
+  await firstRoster.getByRole('button',{name:/^Teilnehmer \(/}).click();
+  const rosterModal=eventPage.getByRole('dialog',{name:'Teilnehmer · Ortsturnier Freizeit Erwachsene Doppel',exact:true});
+  await rosterModal.waitFor();
+  assert.ok(await rosterModal.locator('.event-roster-row').count()>0);
+  await rosterModal.getByRole('searchbox',{name:'Teilnehmer suchen'}).fill('nicht vorhanden 123');
+  assert.equal(await rosterModal.locator('.event-roster-row').count(),0);
+  await rosterModal.getByRole('button',{name:'Schließen',exact:true}).last().click();
+  await rosterModal.waitFor({state:'hidden'});
   const firstCompetition=central.locator('.event-live-competition').filter({hasText:'Ortsturnier Freizeit Erwachsene Doppel'});
   await firstCompetition.getByRole('button',{name:'Turnier starten',exact:true}).click();
   const startCompetition=eventPage.getByRole('dialog',{name:'Turnier starten',exact:true});
@@ -2161,6 +2170,18 @@ try {
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
   await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
   await central.locator('.event-live-table.occupied').first().waitFor();
+  const [spectator]=await Promise.all([eventContext.waitForEvent('page'),eventPage.getByRole('link',{name:'Zuschaueransicht',exact:true}).click()]);
+  await spectator.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
+  await spectator.getByRole('button',{name:'Hallenanzeige',exact:true}).click();
+  assert.ok(await spectator.locator('.event-live-table.occupied').count()>0);
+  assert.equal(await spectator.getByRole('button',{name:'Automatisch zuweisen',exact:true}).count(),0);
+  await spectator.close();
+  await eventPage.getByRole('button',{name:'Zeitplanung',exact:true}).click();
+  const forecast=eventPage.getByRole('region',{name:'Live-Zeitprognose',exact:true});
+  await forecast.waitFor();
+  assert.equal(await forecast.locator('.event-forecast-row').count(),6);
+  assert.ok(await forecast.getByText(/Ist-Start:/).count()>0);
+  await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
   const liveTables=central.locator('.event-live-table.occupied');
   while(await liveTables.count()){
     await liveTables.first().click();

@@ -1,3 +1,4 @@
+import {EventSpectatorPage} from '@/pages/EventSpectatorPage';
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppShell } from '@/components/AppShell';
@@ -94,6 +95,7 @@ export default function App() {
       </Route>
       <Route path="/player/:tournamentId" element={<PlayerTournamentPage />} />
       <Route path="/score/:matchId" element={<ScoringPage />} />
+      <Route path="/live/event/:eventId" element={<EventSpectatorPage />} />
       <Route path="/live/:tournamentId" element={<SpectatorPage />} />
       <Route path="*" element={<Navigate to="/404" replace />} />
     </Routes>

@@ -173,3 +173,6 @@ export function blocksInlineBreakRound(tournament: DemoTournament, stage: Tourna
     !recordedBreak(tournament, stage, config.afterRound)?.finishedAt
       && (nextRound > config.afterRound || (stage.type === 'KNOCKOUT' && matchId.endsWith('-third-place'))));
 }
+
+/** Pending pause configurations for informational event forecasts. */
+export function getUnfinishedInlineBreaks(tournament:DemoTournament,stage:TournamentStage){return getInlineBreakConfigs(stage).filter(config=>!recordedBreak(tournament,stage,config.afterRound)?.finishedAt).map(config=>({config,resumeAt:recordedBreak(tournament,stage,config.afterRound)?.resumeAt}));}

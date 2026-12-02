@@ -1,3 +1,4 @@
+import {EventRosterPanel} from '@/components/EventRosterPanel';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
 import {SportResultEntry} from '@/components/SportResultEntry';
@@ -30,6 +31,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const [filter,setFilter]=useState(''),[query,setQuery]=useState(''),[queueLimit,setQueueLimit]=useState(40);
  const [identityOpen,setIdentityOpen]=useState(false),[personA,setPersonA]=useState(''),[personB,setPersonB]=useState('');
  const [identityDeferred,setIdentityDeferred]=useState(false);
+ const [rosterId,setRosterId]=useState(''),[rosterRevision,setRosterRevision]=useState(0);
  const [reviewId,setReviewId]=useState(''),[confirm,setConfirm]=useState<{title:string;detail:string;action:()=>void}|null>(null);
  const pending=useRef(false);
  useEffect(()=>{const refresh=()=>setRevision(v=>v+1);const events=['mock-runtime-change','mock-phase-change','mock-draw-change','mock-audit-change','tournament-canonical-refresh','focus','tournament-storage-integrity-change'];events.forEach(e=>window.addEventListener(e,refresh));return()=>events.forEach(e=>window.removeEventListener(e,refresh));},[]);
@@ -46,12 +48,13 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const awaitingFinal=!!tableEntry&&sportScoring(tableEntry.match.sport).mode==='sets'&&requiresFinalApproval(tableEntry.match.bestOf,tableEntry.match.sets??[],['SWISS','KNOCKOUT'].includes(tableEntry.tournament.stages.find(s=>s.id===tableEntry.match.stageId)?.type??''));
  const ordered=(snapshot?.waiting??[]).slice().sort((a,b)=>(state?.priorities[b.tournament.id]??0)-(state?.priorities[a.tournament.id]??0)||Number(!!b.match.startedAt)-Number(!!a.match.startedAt)||a.tournament.name.localeCompare(b.tournament.name,'de-DE'));
  const queue=ordered.filter(e=>(!filter||e.tournament.id===filter)&&(!query||[e.match.sideA,e.match.sideB,e.tournament.name].join(' ').toLocaleLowerCase('de-DE').includes(query.toLocaleLowerCase('de-DE'))));
+ const rosterTournament=snapshot?.tournaments.find(t=>t.id===rosterId);
  const reviewTournament=snapshot?.tournaments.find(t=>t.id===reviewId);
  const review=reviewTournament?getPendingMockApproval(reviewTournament):null;
  const reviewMatches=reviewTournament&&review?getMockApprovalReviewMatches(reviewTournament):[];
  const questions=useMemo(()=>eventIdentityQuestions(people,state?.links??{}),[people,state]);
  const question=questions[0];
- const showQuestion=!!question&&!!state&&!stale&&!snapshot?.active.length&&!identityDeferred&&!identityOpen&&!confirm&&!reviewId&&!tableEntry;
+ const showQuestion=!!question&&!!state&&!stale&&!snapshot?.active.length&&!identityDeferred&&!identityOpen&&!confirm&&!reviewId&&!tableEntry&&!rosterId;
  async function run(action:()=>void|Promise<void>,success='',requireCurrent=true){
   if(pending.current||storageError)return;
   pending.current=true;setBusy(true);setError('');setMessage('');
@@ -94,7 +97,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
   }
  }
  if(event.source!=='local')return <section className="card"><h2>Zentrale Veranstaltungsleitung</h2><p>Die gemeinsame Live-Steuerung ist zunächst nur im lokalen Modus verfügbar. Online-Turniere benötigen eine eigene serverseitige Veranstaltungs-Lease und atomare Tischreservierungen.</p></section>;
- if(!state)return <section className="card event-live-intro"><h2>Zentrale Veranstaltungsleitung</h2><p className="muted">Die zentrale Leitung verwendet den gemeinsamen Hallenplan und sperrt konkurrierende Tischzuweisungen in den Einzelturnieren. Vorhandene Zuweisungen müssen beendet oder aufgehoben sein.</p>
+ if(!state)return <section className="card event-live-intro"><h2>Zentrale Veranstaltungsleitung</h2><p className="muted">Die zentrale Leitung und die Einzelturniere verwenden denselben gemeinsamen Hallenplan und dieselben Zuweisungsprüfungen. Vorhandene Zuweisungen müssen beendet oder aufgehoben sein.</p>
   {!event.venue&&<p>Bitte zuerst einen Hallenplan einrichten.</p>}{error&&<p role="alert" className="field-error">{error}</p>}{storageError&&<p role="alert" className="field-error">{storageError}</p>}
   <div className="actions"><button className="btn primary" disabled={!event.venue||locked} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button></div></section>;
  if(!snapshot)return null;
@@ -136,6 +139,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
        {active&&active.type!=='BREAK'&&t.status==='RUNNING'&&<button className="btn small" disabled={locked||stale} onClick={()=>void run(()=>lifecycle(t.id,'pause'))}>Pausieren</button>}
        {active&&active.type!=='BREAK'&&t.status==='PAUSED'&&inline?.state!=='running'&&<button className="btn small" disabled={locked||stale} onClick={()=>void run(()=>lifecycle(t.id,'resume'))}>Fortsetzen</button>}
        {approval&&<button className="btn small primary" disabled={locked||stale} onClick={()=>setReviewId(t.id)}>Abschlusskontrolle</button>}
+       <button className="btn small" disabled={locked||stale} onClick={()=>{setError('');setRosterRevision(v=>v+1);setRosterId(t.id);}}>Teilnehmer ({t.participants})</button>
        <Link className="btn small" to={'/tournaments/'+t.id+'/control'} state={{eventReturn:'/events/schedule?event='+encodeURIComponent(event.id)+'&view=control'}}>Einzelturnier</Link>
       </div>
      </div>;
@@ -159,6 +163,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    <SportResultEntry key={tableEntry.match.id} match={tableEntry.match} directorEntry compact swissAdminEntry={['SWISS','KNOCKOUT'].includes(tableEntry.tournament.stages.find(s=>s.id===tableEntry.match.stageId)?.type??'')} onSaved={()=>{void flushPendingLocalTournamentWrites().catch(e=>setError(String(e)));setRevision(v=>v+1);}} onCompleted={()=>setSelectedTable(null)}/>
    <div className="actions"><button className="btn danger-outline" disabled={locked||awaitingFinal} onClick={()=>void run(()=>{const t=getAllMockTournaments().find(t=>t.id===tableEntry.tournament.id);if(!t||!unassignMockMatch(t,tableEntry.match.id))throw new Error('Zuweisung nicht mehr aktiv.');setSelectedTable(null);},'Tisch freigegeben.',false)}>Zuweisung aufheben</button><button className="btn" onClick={()=>setSelectedTable(null)}>Schließen</button></div>
   </LiveDialog>}
+  {rosterTournament&&<LiveDialog title={'Teilnehmer · '+rosterTournament.name} busy={locked} onClose={()=>setRosterId('')}><EventRosterPanel key={rosterTournament.id+':'+rosterRevision} tournament={rosterTournament} locked={locked||stale} run={run} error={error} onClose={()=>setRosterId('')}/></LiveDialog>}
   {showQuestion&&question&&<LiveDialog title="Namensgleiche Spieler prüfen" busy={locked} onClose={()=>setIdentityDeferred(true)}>
    <div className="event-identity-question-head"><span className="muted">{questions.length} {questions.length===1?'offener Vergleich':'offene Vergleiche'}</span><strong>{question.a.name}</strong><p>Handelt es sich bei diesen Meldungen um dieselbe Person?</p></div>
    <div className="event-identity-compare">

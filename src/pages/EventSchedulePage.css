@@ -121,3 +121,31 @@
 .event-editor-footer .actions{margin:0 0 0 auto;gap:6px}
 .event-editor-footer .event-editor-save:not(:disabled){background:#15803d;border-color:#15803d;color:white}
 @media(max-width:700px){.event-editor-compact .event-editor-fields{grid-template-columns:minmax(0,1fr)}.event-editor-compact .event-member-list{grid-template-columns:minmax(0,1fr);max-height:184px}.event-member-tools h3{flex-basis:100%}.event-member-tools input{max-width:none}.event-editor-footer .actions{flex-wrap:wrap}}
+
+/* Forecast is separate from the immutable baseline chart. */
+.event-forecast{display:grid;gap:8px;min-width:0}
+.event-forecast header{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.event-forecast h2,.event-spectator h2{margin:0;font-size:1rem}
+.event-forecast p{margin:3px 0;font-size:.77rem}
+.event-forecast header small,.event-forecast-legend{font-size:.72rem;color:#64748b}
+.event-forecast-legend{display:flex;gap:12px;flex-wrap:wrap}
+.event-forecast-legend>span:first-child{color:#64748b}
+.event-forecast-legend>span:nth-child(2){color:#2563eb}
+.event-forecast-list{display:grid;gap:4px}
+.event-forecast-row{display:grid;grid-template-columns:minmax(210px,1fr) minmax(100px,1.3fr) minmax(165px,.8fr);gap:10px;align-items:center;padding:6px 0;border-top:1px solid #e2e8f0;font-size:.78rem}
+.event-forecast-row>div:not(.event-forecast-track){display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.event-forecast-row small{color:#64748b;font-size:.69rem}
+.event-forecast-track{height:28px;position:relative;background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;overflow:hidden}
+.event-forecast-bar{position:absolute;height:8px;border-radius:3px}
+.event-forecast-bar.planned{background:#94a3b8;top:4px}
+.event-forecast-bar.live{background:#2563eb;top:15px}
+.event-forecast-delta{font-weight:700;font-size:.72rem;color:#166534}
+.event-forecast-delta.late{color:#b42318}
+.event-forecast details{font-size:.76rem}
+.event-spectator{display:grid;gap:9px}
+.event-spectator-competition{display:grid;gap:5px}
+.event-spectator-competition small,.event-spectator-waiting small{color:#64748b;font-size:.74rem}
+.event-spectator-competition progress{width:100%;height:8px}
+.event-spectator-waiting{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:5px}
+.event-spectator-waiting>div{display:grid;gap:3px;border-top:1px solid #e2e8f0;padding:5px;font-size:.8rem}
+@media(max-width:720px){.event-forecast-row{grid-template-columns:1fr 1fr}.event-forecast-track{grid-column:1/-1;grid-row:2}.event-forecast-row>div:last-child{text-align:right}}
