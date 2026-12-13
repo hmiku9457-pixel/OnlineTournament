@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import type {DemoTournament} from '@/data/demoTournaments';
-import type {TournamentEvent} from '@/domain/eventStore';
+import {listEvents,type TournamentEvent} from '@/domain/eventStore';
 import {reconcileEventRoster,splitRosterName,randomRosterPairs,type EventRosterPerson} from '@/domain/eventRoster';
 import {eventPeople,eventSidePeople} from '@/domain/eventPeople';
 import {participantNameKey,isAllowedParticipantName} from '@/domain/participantNames';
@@ -27,7 +27,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  function assertWrite(){if(disabled||eventControlState(event.id))throw new Error('Zentrale Leitung zuerst beenden.');}
  async function execute(action:()=>Promise<void>,success:string){
   if(disabled)return;setBusy(true);setError('');setMessage('');
-  try{assertWrite();await action();setMessage(success);}catch(e){setError(e instanceof Error?e.message:'Speicherung nicht bestätigt.');}
+  try{assertWrite();const persisted=(await listEvents(null)).find(e=>e.id===event.id&&e.source==='local');if(!persisted||persisted.revision!==event.revision)throw new Error('Veranstaltung wurde geändert. Bitte neu laden.');assertWrite();await action();setMessage(success);}catch(e){setError(e instanceof Error?e.message:'Speicherung nicht bestätigt.');}
   finally{setBusy(false);}
  }
  async function mutate(action:()=>EventRosterPerson[]){
@@ -108,6 +108,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  }
  const registeredNames=new Set((double?.participantNames??[]).flatMap(n=>n.split(/\s+\/\s+/)).map(participantNameKey));
  const available=roster.filter(p=>!registeredNames.has(participantNameKey(p.name)));
+ const unresolvedNames=new Set(available.filter(p=>available.some(q=>q.id!==p.id&&participantNameKey(q.name)===participantNameKey(p.name))).map(p=>participantNameKey(p.name)));
  const visible=roster.filter(p=>participantNameKey(p.name).includes(participantNameKey(query)));
  const mergeCandidates=roster.filter(p=>p.id!==mergeId&&participantNameKey(p.name)===participantNameKey(roster.find(x=>x.id===mergeId)?.name??''));
  return <section className="card event-participants" aria-label="Veranstaltungsweite Teilnehmerverwaltung">
@@ -126,8 +127,8 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
   </article>)}</div>
   {!visible.length&&<p className="muted">Keine Teilnehmer vorhanden.</p>}
   {mergeId&&<div className="event-identity-compare"><p>Ist {roster.find(x=>x.id===mergeId)?.name} dieselbe Person wie eine dieser Meldungen? Nur bei sicherer Identität zusammenführen.</p>{mergeCandidates.map(p=><button key={p.id} className="btn small" disabled={disabled} onClick={()=>{const a=roster.find(x=>x.id===mergeId);if(a&&window.confirm('Diese beiden Meldungen derselben Person zuordnen?'))merge(a,p);}}>{p.name} · {entries.filter(e=>p.keys.includes(e.key)).map(e=>e.tournamentName).join(', ')||'Noch ohne Wettbewerb'}</button>)}<button className="btn small" onClick={()=>setMergeId('')}>Schließen</button></div>}
-  {double&&<section className="event-double-section" aria-label="Doppelpartnerverwaltung"><h2>Doppel</h2><div className="event-people-toolbar"><label>Wettbewerb <select value={double.id} onChange={e=>{setDoubleId(e.target.value);setSelected('');}}>{doubles.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><button className="btn small" disabled={disabled||!editable(double)||available.length<2} onClick={()=>{const {pairs}=randomRosterPairs(available.map(p=>p.id));addPairs(pairs);}}>Doppelpartner zulosen</button></div>
-   <div className="event-double-columns"><div><h3>Verfügbare Spieler ({available.length})</h3>{available.map(p=><button key={p.id} className={'btn event-double-person'+(selected===p.id?' is-selected':'')} disabled={disabled||!editable(double)} onClick={()=>{if(selected===p.id)setSelected('');else if(selected)addPairs([[selected,p.id]]);else setSelected(p.id);}}>{p.name}</button>)}{selected&&<p className="muted">Jetzt Partner für {available.find(p=>p.id===selected)?.name} auswählen.</p>}</div>
+  {double&&<section className="event-double-section" aria-label="Doppelpartnerverwaltung"><h2>Doppel</h2><div className="event-people-toolbar"><label>Wettbewerb <select value={double.id} onChange={e=>{setDoubleId(e.target.value);setSelected('');}}>{doubles.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><button className="btn small" disabled={disabled||!editable(double)||available.length<2||unresolvedNames.size>0} onClick={()=>{const {pairs}=randomRosterPairs(available.map(p=>p.id));addPairs(pairs);}}>Doppelpartner zulosen</button></div>
+   {unresolvedNames.size>0&&<p className="muted">Gleichnamige Meldungen vor der automatischen Auslosung eindeutig zuordnen.</p>}<div className="event-double-columns"><div><h3>Verfügbare Spieler ({available.length})</h3>{available.map(p=><button key={p.id} className={'btn event-double-person'+(selected===p.id?' is-selected':'')} disabled={disabled||!editable(double)} onClick={()=>{if(selected===p.id)setSelected('');else if(selected)addPairs([[selected,p.id]]);else setSelected(p.id);}}>{p.name}</button>)}{selected&&<p className="muted">Jetzt Partner für {available.find(p=>p.id===selected)?.name} auswählen.</p>}</div>
    <div><h3>Gebildete Doppel ({double.participantNames?.length??0})</h3>{(double.participantNames??[]).map(name=><div key={name} className="event-double-pair"><strong>{name.replace(' / ',' · ')}</strong><button className="btn small danger-outline" disabled={disabled||!editable(double)} onClick={()=>removeEntry(double,name)}>Auflösen</button></div>)}</div></div>
   </section>}
   <details><summary>Teilnehmerverwaltung der Einzelwettbewerbe</summary>{tournaments.map(t=><p key={t.id}>{event.source==='online'?<a href={onlineWorkspaceUrl(t.id)}>{t.name}</a>:<Link to={'/tournaments/'+encodeURIComponent(t.id)+'/control?event='+encodeURIComponent(event.id)}>{t.name}</Link>}</p>)}</details>

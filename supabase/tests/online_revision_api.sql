@@ -58,7 +58,19 @@ begin
  perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-0000000000a1',true);
  v_event:=public.save_online_event_definition(v_event_id,1,'Neu',array[v_id],1,'{"tableCount":1,"layout":{"columns":1,"rows":1,"cells":["table:1"],"deskDock":"none"},"tables":[{"number":1,"blocked":false,"reservedFor":null}],"limits":{}}'::jsonb);
  if v_event->>'revision'<>'2' or v_event->'venue'->>'tableCount'<>'1' then raise exception 'event venue update';end if;
- if not public.delete_online_event_definition(v_event_id,2) or public.list_online_event_definitions()<>'[]'::jsonb then raise exception 'event delete';end if;
+ -- Execute the volatile mutation separately from the stable list query.
+ if not public.delete_online_event_definition(v_event_id,2) then raise exception 'event delete';end if;
+ if public.list_online_event_definitions()<>'[]'::jsonb then raise exception 'event still listed after delete';end if;
+ v_event:=public.save_online_event_definition(v_event_id,0,'Leer',array[]::text[],null,null);
+ if v_event->>'revision'<>'1' or v_event->'members'<>'[]'::jsonb then raise exception 'empty event create';end if;
+ if public.save_online_event_definition(v_event_id,0,'Leer',array[]::text[],null,null) is distinct from v_event then raise exception 'empty event retry';end if;
+ v_event:=public.save_online_event_definition(v_event_id,1,'Mit Wettbewerb',array[v_id],null,null);
+ if v_event->'members'<>jsonb_build_array(v_id) then raise exception 'attach to empty event';end if;
+ v_event:=public.save_online_event_definition(v_event_id,2,'Wieder leer',array[]::text[],null,null);
+ if v_event->'members'<>'[]'::jsonb or v_event->>'revision'<>'3' then raise exception 'detach last member';end if;
+ if public.save_online_event_definition(v_event_id,2,'Wieder leer',array[]::text[],null,null) is distinct from v_event then raise exception 'detach retry';end if;
+ if not public.delete_online_event_definition(v_event_id,3) then raise exception 'empty event delete';end if;
+ if public.list_online_event_definitions()<>'[]'::jsonb then raise exception 'empty event still listed after delete';end if;
  if has_function_privilege('anon','public.list_online_event_definitions()','EXECUTE') then raise exception 'anonymous event RPC exposed';end if;
 
  if public.manage_online_spectator(v_id,'read') is not null then raise exception 'spectator enabled by default'; end if;

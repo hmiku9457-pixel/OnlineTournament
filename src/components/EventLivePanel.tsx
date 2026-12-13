@@ -99,7 +99,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  if(event.source!=='local')return <section className="card"><h2>Zentrale Veranstaltungsleitung</h2><p>Die gemeinsame Live-Steuerung ist zunächst nur im lokalen Modus verfügbar. Online-Turniere benötigen eine eigene serverseitige Veranstaltungs-Lease und atomare Tischreservierungen.</p></section>;
  if(!state)return <section className="card event-live-intro"><h2>Zentrale Veranstaltungsleitung</h2><p className="muted">Die zentrale Leitung und die Einzelturniere verwenden denselben gemeinsamen Hallenplan und dieselben Zuweisungsprüfungen. Vorhandene Zuweisungen müssen beendet oder aufgehoben sein.</p>
   {!event.venue&&<p>Bitte zuerst einen Hallenplan einrichten.</p>}{error&&<p role="alert" className="field-error">{error}</p>}{storageError&&<p role="alert" className="field-error">{storageError}</p>}
-  <div className="actions"><button className="btn primary" disabled={!event.venue||locked} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button></div></section>;
+  <div className="actions"><button className="btn primary" disabled={!event.members.length||!event.venue||locked} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button></div></section>;
  if(!snapshot)return null;
  return <section className="event-live-panel" aria-label="Zentrale Veranstaltungsleitung">
   <div className="card event-live-toolbar">

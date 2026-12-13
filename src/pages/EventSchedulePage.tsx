@@ -88,6 +88,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const [date,setDate]=useState('');
  const [sources,setSources]=useState<Record<EventSource,boolean>>({local:true,online:true,draft:true});
  const [excluded,setExcluded]=useState<Set<string>>(new Set());
+ const [expandedPlans,setExpandedPlans]=useState<Set<string>>(new Set());
  useEffect(()=>{
   alive.current=true;
   const refresh=()=>{
@@ -417,7 +418,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     <div/><div className="event-time-axis">{start!==null&&ticks.map(t=><span key={t} style={{left:percent(t)+'%'}}>{axisLabel(t)}</span>)}</div>
     {rows.map((p,index)=><Fragment key={p.key}>
      <div className={'event-schedule-name'+(index%2?' is-alternate':'')+(edit?.key===p.key?' is-editing':'')}>
-      <label className="event-row-title"><input type="checkbox" checked={!excluded.has(p.key)} aria-label={p.name+' in Tagesplanung berücksichtigen'} onChange={e=>setExcluded(old=>{const next=new Set(old);if(e.target.checked)next.delete(p.key);else next.add(p.key);return next;})}/><strong><PlanLink plan={p}/></strong></label>
+      <label className="event-row-title"><input type="checkbox" checked={!excluded.has(p.key)} aria-label={p.name+' in Tagesplanung berücksichtigen'} onChange={e=>setExcluded(old=>{const next=new Set(old);if(e.target.checked)next.delete(p.key);else next.add(p.key);return next;})}/><strong><PlanLink plan={p}/></strong></label><button className="btn small event-detail-toggle" type="button" aria-label={'Details zu '+p.name} aria-expanded={expandedPlans.has(p.key)} onClick={()=>setExpandedPlans(old=>{const next=new Set(old);if(next.has(p.key))next.delete(p.key);else next.add(p.key);return next;})}>{expandedPlans.has(p.key)?'▴':'▾'}</button>
       <div className="event-row-start">
        <strong>{p.start===null?'–':time(p.start)} – {p.end===null?'–':time(p.end)}</strong>
        <small>· {disciplineLabel(p.discipline)} · <span title={p.participants+' Teilnehmer'}>{p.participants} TN</span>{p.source==='draft'?' · Entwurf':''}</small>
@@ -433,7 +434,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
        </div>;
       })}
      </div>
-    <details className="event-inline-details"><summary>Details · {p.name}</summary><div>{p.tables} Spielflächen{p.ceremony&&' · Siegerehrung: '+p.ceremony.replace('T',' ')}</div>{p.warnings.map((w,i)=><p key={i} className="muted">{w}</p>)}</details>
+    {expandedPlans.has(p.key)&&<div className="event-inline-details"><div>{p.tables} Spielflächen{p.ceremony&&' · Siegerehrung: '+p.ceremony.replace('T',' ')}</div>{p.warnings.map((w,i)=><p key={i} className="muted">{w}</p>)}</div>}
      </Fragment>)}
 
    </div></div>}

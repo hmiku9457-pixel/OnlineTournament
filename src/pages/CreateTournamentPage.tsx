@@ -548,7 +548,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const prestartConfirmationSignature = useRef<string | null>(null);
   const [confirmPrestartDiscard, setConfirmPrestartDiscard] = useState(false);
   const [overwriteTournamentId, setOverwriteTournamentId] = useState<string | null>(null);
-  const [createdTournamentWithDraftNotice, setCreatedTournamentWithDraftNotice] = useState<{ id: string; message: string; online?: boolean } | null>(null);
+  const [createdTournamentWithDraftNotice, setCreatedTournamentWithDraftNotice] = useState<{ id: string; message: string; online?: boolean; attachmentError?:string } | null>(null);
   const [submittingTournament, setSubmittingTournament] = useState(false);
   const [prestartSaveError, setPrestartSaveError] = useState('');
   const [prestartSaveBusy, setPrestartSaveBusy] = useState(false);
@@ -2237,18 +2237,35 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     }
   }
 
+
+  async function attachCreatedEventTournament(tournamentId:string):Promise<string>{
+    if(!creationEventId)return '';
+    try{
+      const owner=session?.user.id&&!session.user.is_anonymous?session.user.id:null;
+      const events=[...await listEvents(owner),...(eventOnlineMode&&owner?await listOnlineEventDefinitions(owner):[])];
+      const target=events.find(e=>e.id===creationEventId&&(e.cloud||!events.some(x=>x.id===e.id&&x.cloud)));
+      if(!target||target.source!==(onlineCreation?'online':'local'))throw new Error('Veranstaltung nicht verfügbar.');
+      if(target.members.includes(tournamentId))return '';
+      const draft={...target,members:[...target.members,tournamentId]};
+      if(target.cloud)await saveOnlineEventDefinition(draft,owner,target.id);else await saveEvent(draft,owner);
+      return '';
+    }catch(error){return 'Turnier erstellt, aber Zuordnung nicht bestätigt. Bitte das bestehende Turnier in der Veranstaltung hinzufügen. '+(error instanceof Error?error.message:'');}
+  }
+
   async function retryOnlineCreation() {
     const attempt = onlineAttempt.current;
     if (!attempt || submittingTournament) return;
     setSubmittingTournament(true); setCreationError(null);
     try {
       const tournament = await commitOnlineCreation(attempt);
+      const attachmentError=await attachCreatedEventTournament(tournament.id);
       clearCreationDraft(window.sessionStorage, sessionDraftKey);
       await clearCreationRecoveryAtomic(recoveryKey).catch(() => undefined);
       if (savedDraftId) {
         try { await removeSavedCreationDraftAtomic(savedDraftId, savedDraftRevision.current ?? undefined); }
-        catch { setCreatedTournamentWithDraftNotice({ id: tournament.id, online: true, message: 'Das Online-Turnier wurde gespeichert. Der ursprüngliche Entwurf bleibt zur Sicherheit erhalten.' }); return; }
+        catch { setCreatedTournamentWithDraftNotice({ id: tournament.id, online: true, attachmentError, message: 'Das Online-Turnier wurde gespeichert. Der ursprüngliche Entwurf bleibt zur Sicherheit erhalten.' }); return; }
       }
+      if(creationEventUrl){navigate(creationEventUrl,{replace:true,state:attachmentError?{attachmentError}:undefined});return;}
       window.location.assign(onlineWorkspaceUrl(tournament.id));
     } catch (error) {
       setCreationError(error instanceof Error ? error.message : 'Speicherung nicht bestätigt.');
@@ -2343,8 +2360,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     } else {
       tournament = await createMockTournamentAtomic(creationInput);
     }
-    let attachmentError = '';
-    if(targetEvent){try{const draft={...targetEvent,members:[...new Set([...targetEvent.members,tournament.id])]};if(targetEvent.cloud)await saveOnlineEventDefinition(draft,eventOwner,targetEvent.id);else await saveEvent(draft,eventOwner);}catch(error){attachmentError='Turnier erstellt, aber Zuordnung nicht bestätigt. Bitte das bestehende Turnier in der Veranstaltung hinzufügen. '+(error instanceof Error?error.message:'');}}
+    const attachmentError=await attachCreatedEventTournament(tournament.id);
     clearCreationDraft(window.sessionStorage, sessionDraftKey);
     await clearCreationRecoveryAtomic(recoveryKey).catch(() => undefined);
     if (savedDraftId) {
@@ -2355,6 +2371,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
         setCreatedTournamentWithDraftNotice({
           id: tournament.id,
           online: onlineCreation,
+          attachmentError,
           message: conflict
             ? 'Der gespeicherte Entwurf wurde in einem anderen Tab geändert. Deine neue Turniererstellung war erfolgreich, aber der neuere Entwurf wurde zur Sicherheit nicht gelöscht.'
             : 'Das Turnier wurde erstellt. Der bisherige Entwurf konnte jedoch nicht gelöscht werden und bleibt vorerst in deiner Entwurfsliste erhalten.',
@@ -4173,11 +4190,11 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       {createdTournamentWithDraftNotice && <div className="prototype-modal-backdrop" role="presentation">
         <section className="prototype-modal" role="alertdialog" aria-modal="true" aria-labelledby="created-draft-notice-title">
           <h2 id="created-draft-notice-title">Turnier erstellt – Entwurf bleibt erhalten</h2>
-          <p>{createdTournamentWithDraftNotice.message}</p>
+          <p>{createdTournamentWithDraftNotice.message}</p>{createdTournamentWithDraftNotice.attachmentError&&<p role="alert">{createdTournamentWithDraftNotice.attachmentError}</p>}
           <p>Das neu erstellte Turnier wurde erfolgreich gespeichert. Du kannst es jetzt unabhängig vom weiterhin vorhandenen Entwurf verwalten.</p>
           <div className="actions">
-            <button type="button" className="btn primary" onClick={() => createdTournamentWithDraftNotice.online ? window.location.assign(onlineWorkspaceUrl(createdTournamentWithDraftNotice.id)) : navigate(`/tournaments/${createdTournamentWithDraftNotice.id}/control`, { replace: true })}>
-              Zur Turnierleitung
+            <button type="button" className="btn primary" onClick={() => creationEventUrl?navigate(creationEventUrl,{replace:true,state:createdTournamentWithDraftNotice.attachmentError?{attachmentError:createdTournamentWithDraftNotice.attachmentError}:undefined}):createdTournamentWithDraftNotice.online ? window.location.assign(onlineWorkspaceUrl(createdTournamentWithDraftNotice.id)) : navigate(`/tournaments/${createdTournamentWithDraftNotice.id}/control`, { replace: true })}>
+              {creationEventUrl?'Zur Veranstaltung':'Zur Turnierleitung'}
             </button>
           </div>
         </section>

@@ -14,6 +14,7 @@ export function useEventLiveRefresh(){
  return revision;
 }
 export function EventForecastPanel({event}:{event:TournamentEvent}){
+ const [expanded,setExpanded]=useState<Set<string>>(new Set());
  const rev=useEventLiveRefresh();
  const forecast=useMemo(()=>buildEventForecast(event),[event,rev]);
  const values=forecast.rows.flatMap(r=>[r.plannedStart,r.plannedEnd,r.forecastStart,r.forecastEnd]).filter((n):n is number=>n!==null);
@@ -24,10 +25,10 @@ export function EventForecastPanel({event}:{event:TournamentEvent}){
   <header><div><h2>Live-Zeitprognose</h2><p className="muted">Plan bleibt unverändert. Prognose aus offenen Spielen, gemeinsamem Tischpool und Pausen; keine automatische Startfreigabe.</p></div><small>Stand {format(forecast.updatedAt).slice(11)}</small></header>
   <div className="event-forecast-legend"><span>■ Plan</span><span>■ Live-Prognose</span><span>{format(first||null)} – {format(last||null)}</span></div>
   {forecast.rows.length===0&&<p className="muted">Noch keine Wettbewerbe für die Live-Prognose vorhanden.</p>}<div className="event-forecast-list">{forecast.rows.map(r=>{const d=delta(r.forecastEnd,r.plannedEnd),s=delta(r.actualStart,r.plannedStart);const t=getAllMockTournaments().find(t=>t.id===r.id);const matches=t?getMockRuntimeMatches(t):[];const occupied=matches.filter(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch ')).length;return <article key={r.id} className="event-forecast-row">
-   <div><strong><Link to={'/tournaments/'+encodeURIComponent(r.id)+'/control?event='+encodeURIComponent(event.id)}>{r.name}</Link></strong><small>Plan: {format(r.plannedStart)} – {format(r.plannedEnd)}</small><small>{r.actualStart!==null?'Ist-Start: '+format(r.actualStart):'Prognostizierter Start: '+format(r.forecastStart)}{s!==null&&' ('+(s>0?'+':'')+s+' min)'}</small></div>
+   <div><div className="event-forecast-name"><strong><Link to={'/tournaments/'+encodeURIComponent(r.id)+'/control?event='+encodeURIComponent(event.id)}>{r.name}</Link></strong><button className="btn small event-detail-toggle" type="button" aria-label={'Details zu '+r.name} aria-expanded={expanded.has(r.id)} onClick={()=>setExpanded(old=>{const next=new Set(old);if(next.has(r.id))next.delete(r.id);else next.add(r.id);return next;})}>{expanded.has(r.id)?'▴':'▾'}</button></div><small>Plan: {format(r.plannedStart)} – {format(r.plannedEnd)}</small><small>{r.actualStart!==null?'Ist-Start: '+format(r.actualStart):'Prognostizierter Start: '+format(r.forecastStart)}{s!==null&&' ('+(s>0?'+':'')+s+' min)'}</small></div>
    <div className="event-forecast-track" aria-hidden="true">{bar(r.plannedStart,r.plannedEnd,'planned')}{bar(r.forecastStart,r.forecastEnd,'live')}</div>
    <div><strong>{r.actualEnd!==null?'Ist-Ende: ':'Ende ca.: '}{format(r.forecastEnd)}</strong>{d!==null&&<span className={'event-forecast-delta '+(d>0?'late':'early')}>{d>0?'+':''}{d} min</span>}</div>
-   <details className="event-inline-details"><summary>Details</summary><div>{t?.participants??'–'} Meldungen · {occupied} aktuell belegte Tische · {matches.length} generierte Begegnungen</div><div>{r.reason??(r.peakTables?r.peakTables+' Tische max. in Prognose':'')}</div></details>
+   {expanded.has(r.id)&&<div className="event-inline-details"><div>{t?.participants??'–'} Meldungen · {occupied} aktuell belegte Tische · {matches.filter(m=>m.status==='FINISHED').length} von {matches.length} bisher generierten Begegnungen abgeschlossen</div><div>{r.reason??(r.peakTables?r.peakTables+' Tische max. in Prognose':'')}</div></div>}
   </article>;})}</div>
   {forecast.overlaps.length>0&&<details><summary>Mögliche Teilnehmerüberschneidungen ({forecast.overlaps.length})</summary><p className="muted">Zeitfenster überlappen; tatsächliche Spielkonflikte werden erst bei Zuweisung verbindlich geprüft.</p>{forecast.overlaps.map(w=><p key={w}>{w}</p>)}</details>}
   {forecast.warnings.length>0&&<details><summary>Hinweise zur Prognose ({forecast.warnings.length})</summary>{forecast.warnings.map(w=><p key={w}>{w}</p>)}</details>}
