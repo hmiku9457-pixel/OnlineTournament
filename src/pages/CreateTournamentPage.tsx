@@ -9,6 +9,8 @@ import { disciplineLabel, disciplineOptionsForSport, planningMinutesPerSet, spor
 import { sportScoring } from '@/domain/sportScoring';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import {listEvents,saveEvent} from '@/domain/eventStore';
+import {listOnlineEventDefinitions,saveOnlineEventDefinition} from '@/services/onlineEventDefinitions';
 import {
   bestOfOptions,
   createPhaseTemplate,
@@ -452,6 +454,9 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const navigate = useNavigate();
   const location = useLocation();
   const savedDraftId = new URLSearchParams(location.search).get('draft');
+  const creationEventId = !prestart ? new URLSearchParams(location.search).get('event') : null;
+  const creationEventUrl = creationEventId ? '/events/schedule?event='+encodeURIComponent(creationEventId) : null;
+  const eventOnlineMode = new URLSearchParams(location.search).get('mode') === 'online';
   const { session } = useAccount();
   const [onlineCreation, setOnlineCreation] = useState(!prestart && new URLSearchParams(location.search).get('mode') === 'online');
   const onlineAttempt = useRef<OnlineCreationAttempt | null>(null);
@@ -1211,7 +1216,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       if (copy || entry.id !== savedDraftId) {
         clearCreationDraft(window.sessionStorage, sessionDraftKey);
         await clearCreationRecoveryAtomic(recoveryKey).catch(() => undefined);
-        navigate(`/tournaments/new?draft=${encodeURIComponent(entry.id)}`, { replace: !copy });
+        navigate(`/tournaments/new?draft=${encodeURIComponent(entry.id)}${creationEventId?'&event='+encodeURIComponent(creationEventId)+(eventOnlineMode?'&mode=online':''):''}`, { replace: !copy });
       }
     } catch (error) {
       if (error instanceof Error && error.message === 'DRAFT_CONFLICT') {
@@ -2253,6 +2258,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     if (step !== 5 || !canCreate || scheduleIssues.length > 0 || submittingTournament || createdTournamentWithDraftNotice) return;
     if (onlineCreation && !session?.user.id) { setCreationError('Bitte für ein Online-Turnier zuerst anmelden.'); return; }
     const collision = onlineCreation ? null : findTournamentNameConflict(name);
+    if (creationEventId && collision) {setCreationError('Bitte für ein neues Veranstaltungsturnier einen eindeutigen Namen verwenden.');return;}
     if (collision && !overwriteExistingId) {
       if (hasStartedAnyStage(collision, getPhaseLifecycle(collision).startedStageIds)) {
         setCreationError('Ein bereits gestartetes Turnier trägt diesen Namen. Bitte einen anderen Namen wählen.');
@@ -2281,6 +2287,10 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     setCreationError(null);
     setSubmittingTournament(true);
     try {
+    const eventOwner = session?.user.id&&!session.user.is_anonymous?session.user.id:null;
+    const eventCatalog = creationEventId ? [...await listEvents(eventOwner),...(eventOnlineMode&&eventOwner?await listOnlineEventDefinitions(eventOwner):[])] : [];
+    const targetEvent = eventCatalog.find(e=>e.id===creationEventId&&(e.cloud||!eventCatalog.some(x=>x.id===e.id&&x.cloud)));
+    if(creationEventId&&(!targetEvent||targetEvent.source!==(onlineCreation?'online':'local')))throw new Error('Veranstaltung nicht verfügbar oder Speicherart stimmt nicht überein.');
     const creationInput = {
       name,
       sport,
@@ -2332,6 +2342,8 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     } else {
       tournament = await createMockTournamentAtomic(creationInput);
     }
+    let attachmentError = '';
+    if(targetEvent){try{const draft={...targetEvent,members:[...new Set([...targetEvent.members,tournament.id])]};if(targetEvent.cloud)await saveOnlineEventDefinition(draft,eventOwner,targetEvent.id);else await saveEvent(draft,eventOwner);}catch(error){attachmentError='Turnier erstellt, aber Zuordnung nicht bestätigt. Bitte das bestehende Turnier in der Veranstaltung hinzufügen. '+(error instanceof Error?error.message:'');}}
     clearCreationDraft(window.sessionStorage, sessionDraftKey);
     await clearCreationRecoveryAtomic(recoveryKey).catch(() => undefined);
     if (savedDraftId) {
@@ -2349,6 +2361,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
         return;
       }
     }
+    if(creationEventUrl){navigate(creationEventUrl,{replace:true,state:attachmentError?{attachmentError}:undefined});return;}
     if (onlineCreation) window.location.assign(onlineWorkspaceUrl(tournament.id));
     else navigate(`/tournaments/${tournament.id}/control`, { replace: true });
     } catch (error) {
@@ -2479,6 +2492,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
         </div>
         <div className="creation-draft-actions">
           <div className="creation-draft-buttons">
+            {creationEventUrl&&<button type="button" className="btn" disabled={submittingTournament} onClick={()=>navigate(creationEventUrl)}>Zurück zur Veranstaltung</button>}
             <button className="btn primary" type="button" disabled={savingNamedDraft} onClick={() => { void saveNamedDraft(); }}>{savingNamedDraft ? "Speichere …" : "Entwurf speichern"}</button>
             {savedDraftId && <button className="btn" type="button" disabled={savingNamedDraft} onClick={() => { void saveNamedDraft(true); }}>Entwurf kopieren</button>}
             <button ref={discardDraftButtonRef} className="btn danger creation-discard-button" type="button" onClick={() => setDiscardDraftDialogOpen(true)}>Entwurf verwerfen</button>
@@ -3911,8 +3925,8 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               <div className="creation-storage-row">
                 <span className="creation-storage-label">Speicherort</span>
                 <div className="creation-storage-options" role="group" aria-label="Speicherort" aria-describedby="creation-storage-hint">
-                  <button type="button" className="btn small" aria-pressed={!onlineCreation} disabled={submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(false)}>Lokal</button>
-                  <button type="button" className="btn small" aria-pressed={onlineCreation} disabled={submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(true)}>Online (Testbetrieb)</button>
+                  <button type="button" className="btn small" aria-pressed={!onlineCreation} disabled={!!creationEventId||submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(false)}>Lokal</button>
+                  <button type="button" className="btn small" aria-pressed={onlineCreation} disabled={!!creationEventId||submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(true)}>Online (Testbetrieb)</button>
                 </div>
                 <p id="creation-storage-hint" className="creation-storage-hint">{onlineCreation ? 'Privat in Supabase · Internetverbindung erforderlich' : 'Nur in diesem Browser gespeichert'}</p>
               </div>

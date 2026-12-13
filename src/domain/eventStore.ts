@@ -23,7 +23,7 @@ export function isValidTournamentEvent(value:unknown):value is TournamentEvent{
  return typeof e.id==='string'&&Number.isInteger(e.revision)&&e.revision>0&&typeof e.name==='string'&&e.name.trim().length>0&&e.name.length<=100
   &&(e.source==='local'?e.ownerId===null:e.source==='online'&&typeof e.ownerId==='string'&&!!e.ownerId)
   &&(e.cloud===undefined||e.cloud===true&&e.source==='online')
-  &&Array.isArray(e.members)&&e.members.length>0&&e.members.length<=500&&new Set(e.members).size===e.members.length&&e.members.every(id=>typeof id==='string'&&/^local-[a-zA-Z0-9-]{1,140}$/.test(id))
+  &&Array.isArray(e.members)&&e.members.length<=500&&new Set(e.members).size===e.members.length&&e.members.every(id=>typeof id==='string'&&/^local-[a-zA-Z0-9-]{1,140}$/.test(id))
   &&(e.capacity===null||Number.isInteger(e.capacity)&&e.capacity>0&&e.capacity<=9999)
   &&(e.venue===undefined||e.capacity===e.venue.tableCount&&validateEventVenue(e.venue,e.members).length===0);
 }
@@ -44,7 +44,7 @@ export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<To
   if(errors.length)throw new Error(errors[0]);
   candidate.venue=reconcileEventVenue(draft.venue,draft.members);candidate.capacity=candidate.venue.tableCount;
  }
- if(!isValidTournamentEvent(candidate))throw new Error('Bitte Name, Turnierauswahl und gültige Spielflächenzahl prüfen.');
+ if(!isValidTournamentEvent(candidate))throw new Error('Bitte Name und gültige Spielflächenzahl prüfen.');
  const db=await open();
  try{return await new Promise((resolve,reject)=>{
   const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE),req=store.getAll();

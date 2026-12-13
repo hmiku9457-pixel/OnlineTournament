@@ -289,6 +289,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   <section className="card event-management" aria-label="Veranstaltungen">
    <div className={'event-toolbar event-compact-toolbar'+(event?.source==='local'?' is-local-event':'')}>
    {!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
+   {event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>navigate('/tournaments/new?event='+encodeURIComponent(event.id)+(event.source==='online'?'&mode=online':''))}>+ Turnier erstellen</button>}
    {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>{resetMemberFilter();changeView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige lokale Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
    {event&&<button type="button" className="btn small danger-outline" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!liveControl} title={liveControl?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Veranstaltung löschen</button>}
@@ -310,7 +311,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
      <label className="field">Speicherart<select disabled={!!editor.id||savingEvent} value={editor.source} onChange={e=>{resetMemberFilter();setEditor({...editor,source:e.target.value as 'local'|'online',members:[]});}}><option value="local">Lokale Turniere</option>{signedIn&&<option value="online">Online-Turniere</option>}</select></label>
     </div>
     <div className="event-member-tools">
-     <h3>Turniere zuordnen <span className="event-member-count">{editor.members.length} ausgewählt</span></h3>
+     <h3>Turniere zuordnen (optional) <span className="event-member-count">{editor.members.length} ausgewählt</span></h3>
      <input type="search" aria-label="Turniere suchen" placeholder="Turniere suchen …" disabled={savingEvent} value={memberSearch} onChange={e=>setMemberSearch(e.target.value)}/>
      <select aria-label="Turnierauswahl filtern" disabled={savingEvent} value={memberFilter} onChange={e=>setMemberFilter(e.target.value as typeof memberFilter)}><option value="all">Alle Turniere</option><option value="selected">Zugeordnet</option><option value="available">Nicht zugeordnet</option></select>
      <button type="button" className="btn small" disabled={savingEvent||!visibleMemberPlans.some(p=>!editor.members.includes(p.id))} onClick={()=>setEditor({...editor,members:[...new Set([...editor.members,...visibleMemberPlans.map(p=>p.id)])]})}>Alle angezeigten auswählen</button>
@@ -323,12 +324,13 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
      {!visibleMemberPlans.length&&!visibleUnknownMembers.length&&<p className="muted event-editor-note">{!editorPlans.length&&!unknownMembers.length?'Keine freien Turniere zur Auswahl. Bereits anderen Veranstaltungen zugeordnete Turniere werden ausgeblendet.':'Keine passenden Turniere.'}</p>}
     </div>
     <div className="event-editor-footer"><p className="muted">{editor.members.length} Turniere zugeordnet. Entfernen einer Zuordnung löscht kein Turnier.</p>
-     <div className="actions"><button type="button" className="btn danger" disabled={savingEvent} onClick={()=>{setEditor(null);setEventError('');}}>Abbrechen</button><button type="button" className="btn primary event-editor-save" disabled={savingEvent||!editor.name.trim()||!editor.members.length} onClick={()=>void persistEvent()}>{savingEvent?'Speichere …':'Veranstaltung speichern'}</button></div>
+     <div className="actions"><button type="button" className="btn danger" disabled={savingEvent} onClick={()=>{setEditor(null);setEventError('');}}>Abbrechen</button><button type="button" className="btn primary event-editor-save" disabled={savingEvent||!editor.name.trim()} onClick={()=>void persistEvent()}>{savingEvent?'Speichere …':'Veranstaltung speichern'}</button></div>
     </div>
    </section>}
    {requestedEvent&&!event&&<p role="status">{eventsLoaded?'Diese Veranstaltung ist in diesem Browser oder Konto nicht verfügbar.':'Veranstaltung wird geladen …'}</p>}
    {cloudError&&<p role="alert" className="field-error">{cloudError}</p>}
-   {eventError&&<p role="alert" className="field-error">{eventError}</p>}
+   {location.state?.attachmentError&&<p role="alert" className="field-error">{String(location.state.attachmentError)}</p>}
+    {eventError&&<p role="alert" className="field-error">{eventError}</p>}
    {missingMembers.length>0&&<p role="status">Für {missingMembers.length} verknüpfte Turniere liegen noch keine Daten vor. Online-Stand laden oder Zuordnung prüfen.</p>}
   </section>
   {deleteOpen&&event&&<TypedDeleteDialog title="Veranstaltung löschen?" name={event.name} description="Der Veranstaltungsdatensatz einschließlich Hallenplan und Zuordnungen wird gelöscht. Die Turniere bleiben standardmäßig erhalten." allowCascade={event.source==='local'} onCancel={()=>setDeleteOpen(false)} onDelete={cascade=>removeEvent(event,cascade)}/>}
@@ -340,10 +342,10 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    <div className="actions"><button type="button" className="btn" disabled={savingEvent} onClick={()=>setCopyName(null)}>Abbrechen</button><button type="button" className="btn primary" disabled={savingEvent||!copyName.trim()} onClick={()=>void copyEvent()}>{savingEvent?'Kopiere …':'Testkopie erstellen'}</button></div>
   </EventActionDialog>}
   {overview&&<section aria-label="Gespeicherte Veranstaltungen" className="event-overview">
-   {!eventsLoaded?<p role="status">Veranstaltungen werden geladen …</p>:events.length===0?<div className="card event-overview-empty"><h2>Noch keine Veranstaltungen</h2><p className="muted">Erstelle eine Veranstaltung und ordne ihr bestehende Turniere zu.</p></div>:<div className="event-overview-grid">
+   {!eventsLoaded?<p role="status">Veranstaltungen werden geladen …</p>:events.length===0?<div className="card event-overview-empty"><h2>Noch keine Veranstaltungen</h2><p className="muted">Erstelle eine Veranstaltung und füge Wettbewerbe jetzt oder später hinzu.</p></div>:<div className="event-overview-grid">
     {events.map(item=>{
      const plans=(item.source==='local'?local:online).filter(p=>item.members.includes(p.id));
-     const dates=eventDays(plans),complete=plans.length===item.members.length&&plans.every(p=>p.start!==null&&p.end!==null);
+     const dates=eventDays(plans),complete=plans.length>0&&plans.length===item.members.length&&plans.every(p=>p.start!==null&&p.end!==null);
      const orderedPlans=[...plans].sort((a,b)=>(a.start??Infinity)-(b.start??Infinity)||a.name.localeCompare(b.name,'de-DE'));
      const missingCount=item.members.length-plans.length;
      const dateText=dates.length===0?'Termin noch nicht verfügbar':dates.length===1?dateLabel(dates[0]):dateLabel(dates[0])+' – '+dateLabel(dates[dates.length-1]);
@@ -352,7 +354,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
      return <Link key={item.id} className="card event-overview-card" to={'/events/schedule?event='+encodeURIComponent(item.id)} aria-label={item.name+' öffnen'} aria-disabled={savingEvent||!!editor} onClick={e=>{if(savingEvent||editor)e.preventDefault();}}>
       <div className="event-overview-card-head"><span className="event-overview-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4h3m3 0h3"/></svg></span><div><h2>{item.name}</h2><span className="muted">{dateText}</span></div><span className="event-overview-source">{sourceLabels[item.source]}</span></div>
       <div className="event-overview-metrics"><div><span>Turniere</span><strong>{item.members.length}</strong></div><div><span>Hallenplan</span><strong>{item.venue?item.venue.tableCount+' Tische':'Offen'}</strong></div></div>
-      <div className="event-overview-footer"><span>{first!==null?time(first)+' – '+finish:complete?'Zeitplan offen':'Zeitplan nicht vollständig geladen'}</span><strong>Öffnen <span aria-hidden="true">→</span></strong></div>
+      <div className="event-overview-footer"><span>{first!==null?time(first)+' – '+finish:!item.members.length?'Noch keine Turniere':complete?'Zeitplan offen':'Zeitplan nicht vollständig geladen'}</span><strong>Öffnen <span aria-hidden="true">→</span></strong></div>
       <div className="event-overview-members">
        <h3>Enthaltene Turniere</h3>
        <ul>{orderedPlans.map(p=><li key={p.key}><span>{p.name}</span></li>)}</ul>
@@ -404,7 +406,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
     <p className="muted">Der Ablaufplan zeigt die Vorschau. Erst beim Übernehmen wird der neue Zeitplan im ausgewählten Turnier gespeichert.</p>
    </section>}
    <div className="event-legend"><span><i/>Spielphase (Farbe je Wettbewerb)</span><span className="pause"><i/>Pause</span></div>
-   {rows.length===0?<p>Keine Turniere für diesen Tag vorhanden.</p>:<div className="event-schedule-scroll"><div className="event-schedule-chart">
+   {rows.length===0?<p>{event&&!event.members.length?'Noch keine Turniere zugeordnet. Erstelle ein Turnier oder füge ein bestehendes hinzu.':'Keine Turniere für diesen Tag vorhanden.'}</p>:<div className="event-schedule-scroll"><div className="event-schedule-chart">
     <div/><div className="event-time-axis">{start!==null&&ticks.map(t=><span key={t} style={{left:percent(t)+'%'}}>{axisLabel(t)}</span>)}</div>
     {rows.map((p,index)=><Fragment key={p.key}>
      <div className={'event-schedule-name'+(index%2?' is-alternate':'')+(edit?.key===p.key?' is-editing':'')}>
@@ -424,15 +426,14 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
        </div>;
       })}
      </div>
-    </Fragment>)}
+    <details className="event-inline-details"><summary>Details · {p.name}</summary><div>{p.tables} Spielflächen{p.ceremony&&' · Siegerehrung: '+p.ceremony.replace('T',' ')}</div>{p.warnings.map((w,i)=><p key={i} className="muted">{w}</p>)}</details>
+     </Fragment>)}
 
    </div></div>}
   </section>
   {event?.source==='local'&&<EventForecastPanel event={event}/>}
-  <section className="card event-schedule-details"><h2>Wettbewerbe im Detail</h2>{selected.map(p=><details key={p.key}><summary>{p.name} · {p.start===null?'–':time(p.start)} – {p.end===null?'offen':toLocalDateTime(new Date(p.end)).replace('T',' ')} · {p.tables} Flächen</summary><ul>{p.segments.map((s,i)=><li key={i}>{toLocalDateTime(new Date(s.start)).replace('T',' ')} – {toLocalDateTime(new Date(s.end)).replace('T',' ')}: {s.label}</li>)}{p.ceremony&&<li>Siegerehrung: {p.ceremony.replace('T',' ')}</li>}</ul>{p.warnings.map((w,i)=><p key={i} className="muted">{w}</p>)}<PlanLink plan={p}/></details>)}
-   {noDate.length>0&&<div><h3>Ohne gültigen Termin</h3>{noDate.map(p=><p key={p.key}><PlanLink plan={p}/> · {sourceLabels[p.source]}</p>)}</div>}
-  </section>
-  <p className="muted">Die Tagesübersicht ist außerhalb einer Veranstaltung schreibgeschützt. Startzeitänderungen innerhalb einer Veranstaltung werden erst nach ausdrücklicher Übernahme im jeweiligen Turnier gespeichert. Die Live-Prognose verändert die gespeicherte Planung nicht.</p>
+  {noDate.length>0&&<section className="card"><h3>Ohne gültigen Termin</h3>{noDate.map(p=><p key={p.key}><PlanLink plan={p}/> · {sourceLabels[p.source]}</p>)}</section>}
+<p className="muted">Die Tagesübersicht ist außerhalb einer Veranstaltung schreibgeschützt. Startzeitänderungen innerhalb einer Veranstaltung werden erst nach ausdrücklicher Übernahme im jeweiligen Turnier gespeichert. Die Live-Prognose verändert die gespeicherte Planung nicht.</p>
   </>}
   </>}
  </div>;

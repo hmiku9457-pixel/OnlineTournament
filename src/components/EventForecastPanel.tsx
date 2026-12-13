@@ -1,4 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
+import {Link} from 'react-router-dom';
+import {getAllMockTournaments} from '@/services/mockTournamentStore';
+import {getMockRuntimeMatches} from '@/services/mockRuntime';
 import type {TournamentEvent} from '@/domain/eventStore';
 import {buildEventForecast} from '@/services/eventForecast';
 import {toLocalDateTime} from '@/domain/tournamentSchedule';
@@ -20,10 +23,11 @@ export function EventForecastPanel({event}:{event:TournamentEvent}){
  return <section className="card event-forecast" aria-label="Live-Zeitprognose">
   <header><div><h2>Live-Zeitprognose</h2><p className="muted">Plan bleibt unverändert. Prognose aus offenen Spielen, gemeinsamem Tischpool und Pausen; keine automatische Startfreigabe.</p></div><small>Stand {format(forecast.updatedAt).slice(11)}</small></header>
   <div className="event-forecast-legend"><span>■ Plan</span><span>■ Live-Prognose</span><span>{format(first||null)} – {format(last||null)}</span></div>
-  <div className="event-forecast-list">{forecast.rows.map(r=>{const d=delta(r.forecastEnd,r.plannedEnd),s=delta(r.actualStart,r.plannedStart);return <article key={r.id} className="event-forecast-row">
-   <div><strong>{r.name}</strong><small>Plan: {format(r.plannedStart)} – {format(r.plannedEnd)}</small><small>{r.actualStart!==null?'Ist-Start: '+format(r.actualStart):'Prognostizierter Start: '+format(r.forecastStart)}{s!==null&&' ('+(s>0?'+':'')+s+' min)'}</small></div>
+  {forecast.rows.length===0&&<p className="muted">Noch keine Wettbewerbe für die Live-Prognose vorhanden.</p>}<div className="event-forecast-list">{forecast.rows.map(r=>{const d=delta(r.forecastEnd,r.plannedEnd),s=delta(r.actualStart,r.plannedStart);const t=getAllMockTournaments().find(t=>t.id===r.id);const matches=t?getMockRuntimeMatches(t):[];const occupied=matches.filter(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch ')).length;return <article key={r.id} className="event-forecast-row">
+   <div><strong><Link to={'/tournaments/'+encodeURIComponent(r.id)+'/control?event='+encodeURIComponent(event.id)}>{r.name}</Link></strong><small>Plan: {format(r.plannedStart)} – {format(r.plannedEnd)}</small><small>{r.actualStart!==null?'Ist-Start: '+format(r.actualStart):'Prognostizierter Start: '+format(r.forecastStart)}{s!==null&&' ('+(s>0?'+':'')+s+' min)'}</small></div>
    <div className="event-forecast-track" aria-hidden="true">{bar(r.plannedStart,r.plannedEnd,'planned')}{bar(r.forecastStart,r.forecastEnd,'live')}</div>
-   <div><strong>{r.actualEnd!==null?'Ist-Ende: ':'Ende ca.: '}{format(r.forecastEnd)}</strong>{d!==null&&<span className={'event-forecast-delta '+(d>0?'late':'early')}>{d>0?'+':''}{d} min</span>}<small>{r.reason??(r.peakTables?r.peakTables+' Tische max. in Prognose':'')}</small></div>
+   <div><strong>{r.actualEnd!==null?'Ist-Ende: ':'Ende ca.: '}{format(r.forecastEnd)}</strong>{d!==null&&<span className={'event-forecast-delta '+(d>0?'late':'early')}>{d>0?'+':''}{d} min</span>}</div>
+   <details className="event-inline-details"><summary>Details</summary><div>{t?.participants??'–'} Meldungen · {occupied} aktuell belegte Tische · {matches.length} generierte Begegnungen</div><div>{r.reason??(r.peakTables?r.peakTables+' Tische max. in Prognose':'')}</div></details>
   </article>;})}</div>
   {forecast.overlaps.length>0&&<details><summary>Mögliche Teilnehmerüberschneidungen ({forecast.overlaps.length})</summary><p className="muted">Zeitfenster überlappen; tatsächliche Spielkonflikte werden erst bei Zuweisung verbindlich geprüft.</p>{forecast.overlaps.map(w=><p key={w}>{w}</p>)}</details>}
   {forecast.warnings.length>0&&<details><summary>Hinweise zur Prognose ({forecast.warnings.length})</summary>{forecast.warnings.map(w=><p key={w}>{w}</p>)}</details>}
