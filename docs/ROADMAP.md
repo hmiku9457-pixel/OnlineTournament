@@ -35,3 +35,10 @@ Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md)
 - 21: Lokale Gesamtveranstaltungssicherung und Wiederherstellung mit Journal; keine Cloud-Gesamtsicherung.
 - 22: Online-Veranstaltungsdefinitionen mit Eigentümerprüfung, Revision, eindeutigen Mitgliedschaften und Hallenplan in Supabase; zentrale Cloud-Spielsteuerung noch nicht freigegeben. Bestehende browserlokale Online-Zuordnungen werden nur explizit übernommen.
 - 23: Integrationstests für die Cloud-Definition; veranstaltungsweite Online-Lease, atomare sportliche Mehrturnier-Schreiboperationen, geräteübergreifende Live-Zuschaueransicht und Produktionsabnahme bleiben offen. Keine Freigabe auf Basis eines grünen Builds.
+
+## Veranstaltungserstellung und Teilnehmer (13.12.2026)
+- 24: Leere Veranstaltungen und integrierter Erstellungsassistent; Online-Leerzustand benötigt Migration 20261213213000.
+- 25: Aufklappbare Planungs-/Prognosedetails und direkte Navigation.
+- 26: Lokaler gemeinsamer Teilnehmerbestand mit expliziter Identitätszuordnung, Einzelmeldungen und Übernahme in die vorhandene Konfliktprüfung bei Aktivierung der zentralen Leitung. Online-Liste zunächst schreibgeschützt. Änderungen am Veranstaltungsbestand nur bei inaktiver zentraler Leitung.
+- 27: Lokale Doppelbildung, zufällige Paarung und Auflösen vor Turnierstart. Keine Änderung der laufenden Turnierregeln.
+- Mehrgeräteabnahme und produktive Cloud-Teilnehmermutation bleiben offen.

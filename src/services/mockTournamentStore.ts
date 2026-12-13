@@ -9,7 +9,7 @@ import { hasStartedAnyStage, validatePrestartPhases, estimatePrestartDuration, n
 import { newParticipantId, newParticipantIds } from '@/domain/participantIdentity';
 import { isAllowedParticipantName, participantNameKey } from '@/domain/participantNames';
 import { getRuntimeParticipantNames } from '@/services/mockParticipants';
-import { isParticipantWithdrawn } from '@/services/mockWithdrawals';
+import { isParticipantWithdrawn, removeParticipantWithdrawal } from '@/services/mockWithdrawals';
 import { reconcilePrestartDraws, clearPrestartTournamentDraws } from '@/services/mockDrawStore';
 import type { VenueLayout } from '@/domain/venueLayout';
 import { validateTournamentCreation } from '@/domain/validateTournamentCreation';
@@ -1078,6 +1078,19 @@ export function addMockParticipant(
   return { ok: true };
 }
 
+/** Remove a registration only before any sporting phase has started. */
+export function removeMockParticipantPrestart(tournamentId:string,name:string):void{
+ const all=readLocalTournaments(),t=all.find(x=>x.id===tournamentId);
+ if(!t||!t.participantNames?.includes(name)||hasStartedAnyStage(t,getPhaseLifecycle(t).startedStageIds)||!['DRAFT','REGISTRATION','READY'].includes(t.status))throw new Error('Meldungen können nur vor dem ersten Turnierstart aufgelöst werden.');
+ const names=t.participantNames.filter(x=>x!==name),ids={...t.participantIds},codes={...t.participantCodes};
+ delete ids[name];delete codes[name];
+ removeParticipantWithdrawal(t,name);
+ const updated={...t,participantNames:names,participantIds:ids,participantCodes:codes,participants:names.length,lastUpdate:'gerade eben'};
+ writeLocalTournaments(all.map(x=>x.id===t.id?updated:x));
+ reconcilePrestartDraws(updated);refreshPrestartSchedule(t.id);
+ recordMockAudit({tournamentId,actor:'Turnierleitung (lokal)',action:'PARTICIPANT_UPDATED',description:'Meldung vor Turnierstart aufgelöst: '+name,before:name});
+ window.dispatchEvent(new CustomEvent('mock-runtime-change'));
+}
 export function removeLocalPrototypeTournaments() {
   if (typeof window === 'undefined') return;
   // Clear all current record keys, including unindexed orphans from a

@@ -1,3 +1,5 @@
+import {EventParticipantsPanel} from '@/components/EventParticipantsPanel';
+import type {EventRosterPerson} from '@/domain/eventRoster';
 import { EventForecastPanel } from '@/components/EventForecastPanel';
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
 import { deleteStoredEvent } from '@/services/localDeletion';
@@ -61,10 +63,10 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const [savingEvent,setSavingEvent]=useState(false);
  const [copyName,setCopyName]=useState<string|null>(null);
  const [copyError,setCopyError]=useState('');
- const routeView=(): 'schedule'|'hall'|'control'=>params.get('view')==='control'?'control':params.get('view')==='hall'?'hall':'schedule';
- const [view,setView]=useState<'schedule'|'hall'|'control'>(routeView);
+ const routeView=(): 'schedule'|'hall'|'control'|'participants'=>params.get('view')==='participants'?'participants':params.get('view')==='control'?'control':params.get('view')==='hall'?'hall':'schedule';
+ const [view,setView]=useState<'schedule'|'hall'|'control'|'participants'>(routeView);
  const [deleteOpen,setDeleteOpen]=useState(false);
- function changeView(next:'schedule'|'hall'|'control'){
+ function changeView(next:'schedule'|'hall'|'control'|'participants'){
   const query=new URLSearchParams(location.search);
   if(next==='schedule')query.delete('view');else query.set('view',next);
   const target=location.pathname+(query.size?'?'+query.toString():'');
@@ -254,7 +256,11 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    if(alive.current){setEvents(old=>old.map(e=>e.id===saved.id?saved:e));setMessage('Hallenplan gespeichert.');}
   }finally{if(alive.current)setSavingEvent(false);}
  }
- const editorCatalog=editor?.source==='online'?online:local;
+ async function persistRoster(roster:EventRosterPerson[]){
+   if(!event||event.source!=='local'||savingEvent)throw new Error('Lokale Veranstaltung nicht verfügbar.');
+   setSavingEvent(true);try{const saved=await saveEvent({...event,roster},ownerId);eventSeq.current++;if(alive.current)setEvents(old=>old.map(e=>e.id===saved.id?saved:e));}finally{if(alive.current)setSavingEvent(false);}
+  }
+  const editorCatalog=editor?.source==='online'?online:local;
  const occupied=editor?occupiedEventMembers(events,{id:editor.id,source:editor.source,ownerId:editor.source==='online'?ownerId:null}):new Set<string>();
  const editorPlans=editorCatalog.filter(p=>!occupied.has(p.id));
  const memberQuery=memberSearch.trim().toLocaleLowerCase('de-DE');
@@ -300,7 +306,8 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {event&&<div className="event-view-switch" role="group" aria-label="Veranstaltungsansicht">
     <button className="btn small" aria-pressed={view==='schedule'} disabled={hallEditing||savingEvent||savingStart} onClick={()=>changeView('schedule')}>Zeitplanung</button>
     <button className="btn small" aria-pressed={view==='hall'} disabled={!!edit||!!editor||savingEvent||savingStart} onClick={()=>changeView('hall')}>Hallenplan</button>
-    <button className="btn small" aria-pressed={view==='control'} disabled={!!edit||!!editor||savingEvent||savingStart||hallEditing} onClick={()=>changeView('control')}>Turnierleitung</button>
+    <button className="btn small" aria-pressed={view==='participants'} disabled={!!edit||!!editor||savingEvent||savingStart||hallEditing} onClick={()=>changeView('participants')}>Teilnehmer</button>
+     <button className="btn small" aria-pressed={view==='control'} disabled={!!edit||!!editor||savingEvent||savingStart||hallEditing} onClick={()=>changeView('control')}>Turnierleitung</button>
    </div>}
    {message&&<span className="event-save-message" role="status">{message}</span>}
    </div>
@@ -367,7 +374,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   {onlineError&&<p role="alert" className="field-error">{onlineError}</p>}
   {!overview&&<>{draftError&&<p role="alert" className="field-error">Gespeicherte Entwürfe konnten nicht geladen werden.</p>}
   {signedIn&&(!event?sources.online:event.source==='online')&&!onlineLoaded&&!busy&&<p className="muted">Online-Turniere sind noch nicht geladen. Die angezeigte Auswahl kann unvollständig sein.</p>}
-  {event&&(view==='control'||(view==='hall'&&liveControl))?<EventLivePanel key={event.id} event={event} showQueue={view==='control'}/>:event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
+  {event&&view==='participants'?<EventParticipantsPanel key={event.id} event={event} tournaments={(event.source==='local'?localRecords:onlineRecords.map(r=>r.tournament)).filter(t=>event.members.includes(t.id))} locked={savingEvent||!!liveControl||missingMembers.length>0} onSave={persistRoster}/>:event&&(view==='control'||(view==='hall'&&liveControl))?<EventLivePanel key={event.id} event={event} showQueue={view==='control'}/>:event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
    competitions={event.members.map(id=>({id,tournament:records.get(event.source+':'+id)?.tournament}))}
    busy={savingEvent} onEditingChange={setHallEditing} onSave={persistVenue}/>:<>
   <section className="event-schedule-kpis" aria-label="Tageskennzahlen">

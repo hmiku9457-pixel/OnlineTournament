@@ -1,3 +1,4 @@
+import {rosterLinks} from '@/domain/eventRoster';
 import {listEvents,type TournamentEvent} from '@/domain/eventStore';
 import {validateEventVenue} from '@/domain/eventVenue';
 import {eventControlForTournament,eventControlState,saveEventControlState,removeEventControlState,type EventControlState} from '@/services/eventControlState';
@@ -13,9 +14,9 @@ export async function activateEventControl(event:TournamentEvent){
  if(!persisted||persisted.revision!==event.revision)throw new Error('Veranstaltung wurde geändert. Bitte neu öffnen.');
  if(eventControlState(event.id))return;
  const tournaments=getAllMockTournaments().filter(t=>event.members.includes(t.id));
- if(tournaments.length!==event.members.length||tournaments.some(t=>eventControlForTournament(t.id)))throw new Error('Turnier fehlt oder wird bereits zentral gesteuert.');
+ if(!event.members.length||tournaments.length!==event.members.length||tournaments.some(t=>eventControlForTournament(t.id)))throw new Error('Turnier fehlt oder wird bereits zentral gesteuert.');
  if(tournaments.some(t=>getMockRuntimeMatches(t).some(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch '))))throw new Error('Alle bisherigen Tischzuweisungen müssen zuerst aufgehoben oder beendet werden.');
- saveEventControlState({eventId:event.id,eventRevision:event.revision,members:[...event.members],venue:structuredClone(event.venue),links:{},priorities:{}});
+ saveEventControlState({eventId:event.id,eventRevision:event.revision,members:[...event.members],venue:structuredClone(event.venue),links:rosterLinks(persisted.roster??[],tournaments),priorities:{}});
  await flushPendingLocalTournamentWrites();
 }
 export async function deactivateEventControl(id:string){

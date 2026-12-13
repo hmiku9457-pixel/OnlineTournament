@@ -2227,7 +2227,8 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       if (savedDraftId) await removeSavedCreationDraftAtomic(savedDraftId, savedDraftRevision.current ?? undefined);
       clearCreationDraft(window.sessionStorage, sessionDraftKey);
       await clearCreationRecoveryAtomic(recoveryKey).catch(() => undefined);
-      if (savedDraftId) navigate('/tournaments/new', { replace: true });
+      if(creationEventUrl)navigate(creationEventUrl,{replace:true});
+      else if (savedDraftId) navigate('/tournaments/new', { replace: true });
       else window.location.reload();
     } catch (error) {
       setDiscardDraftDialogOpen(false);

@@ -1,9 +1,10 @@
+import {validEventRoster,type EventRosterPerson} from '@/domain/eventRoster';
 import { eventControlState } from '@/services/eventControlState';
 import {reconcileEventVenue,validateEventVenue,type EventVenue} from '@/domain/eventVenue';
 export interface TournamentEvent {
- id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;cloud?:true;
+ id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;cloud?:true;roster?:EventRosterPerson[];
 }
-export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'|'venue'|'cloud'>>;
+export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'|'venue'|'cloud'|'roster'>>;
 /** Existing memberships remain editable, including legacy shared memberships.
  * New memberships must be unique within the local or account-specific online catalog. */
 export function occupiedEventMembers(events:TournamentEvent[],scope:Pick<TournamentEvent,'source'|'ownerId'> & {id?:string}):Set<string>{
@@ -25,6 +26,7 @@ export function isValidTournamentEvent(value:unknown):value is TournamentEvent{
   &&(e.cloud===undefined||e.cloud===true&&e.source==='online')
   &&Array.isArray(e.members)&&e.members.length<=500&&new Set(e.members).size===e.members.length&&e.members.every(id=>typeof id==='string'&&/^local-[a-zA-Z0-9-]{1,140}$/.test(id))
   &&(e.capacity===null||Number.isInteger(e.capacity)&&e.capacity>0&&e.capacity<=9999)
+  &&(e.roster===undefined||e.source==='local'&&validEventRoster(e.roster))
   &&(e.venue===undefined||e.capacity===e.venue.tableCount&&validateEventVenue(e.venue,e.members).length===0);
 }
 export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>{
@@ -38,7 +40,7 @@ export async function listEvents(ownerId:string|null):Promise<TournamentEvent[]>
 export async function saveEvent(draft:EventDraft,ownerId:string|null):Promise<TournamentEvent>{
  if(draft.cloud)throw new Error('Online-Veranstaltung muss in der Cloud gespeichert werden.');
  if(draft.id&&eventControlState(draft.id))throw new Error('Zentrale Leitung zuerst beenden, bevor die Veranstaltung oder der Hallenplan geändert wird.');
- const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity};
+ const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity,...(draft.roster===undefined?{}:{roster:structuredClone(draft.roster)})};
  if(draft.venue!==undefined){
   const errors=validateEventVenue(draft.venue,[...new Set([...draft.members,...draft.venue.tables.map(t=>t.reservedFor).filter((id):id is string=>id!==null),...Object.keys(draft.venue.limits)])]);
   if(errors.length)throw new Error(errors[0]);
