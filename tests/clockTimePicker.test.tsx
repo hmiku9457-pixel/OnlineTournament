@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { ClockTimeDial, ClockTimePicker, clockDialPosition, formatClockTime, isClockTimeAllowed, parseClockTime } from '@/components/ClockTimePicker';
+import { ClockTimeDial, ClockTimePicker, clockDialPosition, clockValueAtPoint, formatClockTime, isClockTimeAllowed, parseClockTime } from '@/components/ClockTimePicker';
 
 describe('Uhr mit Zifferblatt für die geplante Turnierzeit', () => {
   it('verarbeitet 24-Stunden-Zeiten ohne Zeitzonenänderung', () => {
@@ -84,3 +84,5 @@ describe('Uhr mit Zifferblatt für die geplante Turnierzeit', () => {
     expect(markup).not.toContain('type="time"');
   });
 });
+
+it('maps pointer positions to both hour rings and exact minutes',()=>{expect(clockValueAtPoint('hours',50,9)).toBe(12);expect(clockValueAtPoint('hours',50,23)).toBe(0);expect(clockValueAtPoint('hours',77,50)).toBe(15);expect(clockValueAtPoint('hours',91,50)).toBe(3);const p=clockDialPosition(37,41,60);expect(clockValueAtPoint('minutes',p.left,p.top)).toBe(37);expect(clockValueAtPoint('minutes',50,50)).toBeNull();});

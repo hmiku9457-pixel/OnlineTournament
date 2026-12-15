@@ -365,6 +365,16 @@ export const tournamentSystemOptions: TournamentSystemOption[] = [
   { id: 'knockout', label: 'K.-o.-Phase', stageType: 'KNOCKOUT' },
 ];
 
+export function tournamentSystemDescription(type:StageType):string{
+  switch(type){
+    case 'GROUPS': return 'Die Teilnehmer werden in Gruppen aufgeteilt und spielen innerhalb ihrer Gruppe gegeneinander.';
+    case 'SWISS': return 'Alle spielen mehrere Runden. Ab der zweiten Runde treffen möglichst ähnlich erfolgreiche Teilnehmer aufeinander.';
+    case 'KNOCKOUT': return 'Die Gewinner kommen weiter. Wer verliert, scheidet aus dem Hauptwettbewerb aus.';
+    case 'ROUND_ROBIN': return 'Jeder Teilnehmer spielt einmal gegen jeden anderen Teilnehmer.';
+    default: return '';
+  }
+}
+
 export const bestOfOptions = [1, 3, 5, 7] as const;
 export const knockoutEntrantOptions = [2, 4, 8, 16, 32, 64] as const;
 

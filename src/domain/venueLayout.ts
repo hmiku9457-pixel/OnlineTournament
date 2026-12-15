@@ -80,6 +80,16 @@ export function layoutTableNumbers(layout: VenueLayout): number[] {
   return layout.cells.filter((cell) => cell.startsWith('table:')).map((cell) => Number(cell.slice(6)));
 }
 
+/** A smaller row or column count automatically makes room in the other dimension. */
+export function venueGridDimensions(layout:VenueLayout,tableCount:number,axis:'rows'|'columns',delta:number):{columns:number;rows:number}|null{
+  const required=tableCount+(layout.cells.includes('desk')?1:0);
+  let columns=layout.columns,rows=layout.rows;
+  if(axis==='columns'){columns+=delta;if(columns<1)return null;rows=Math.max(rows,Math.ceil(required/columns));}
+  else {rows+=delta;if(rows<1)return null;columns=Math.max(columns,Math.ceil(required/rows));}
+  if(columns>MAX_VENUE_GRID_DIMENSION||rows>MAX_VENUE_GRID_DIMENSION||columns*rows>MAX_VENUE_GRID_CELLS)return null;
+  return {columns,rows};
+}
+
 /** Preserve valid table positions and repack overflow if dimensions change. */
 export function resizeVenueLayout(layout: VenueLayout, columns: number, rows: number, tableCount: number): VenueLayout {
   const count = Math.max(1, Math.floor(tableCount));

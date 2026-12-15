@@ -9,6 +9,7 @@ import { disciplineLabel, disciplineOptionsForSport, planningMinutesPerSet, spor
 import { sportScoring } from '@/domain/sportScoring';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import './CreateTournamentUx.css';
 import {listEvents,saveEvent} from '@/domain/eventStore';
 import {listOnlineEventDefinitions,saveOnlineEventDefinition} from '@/services/onlineEventDefinitions';
 import {
@@ -31,6 +32,7 @@ import {
   recommendedSwissRounds,
   stageLabel,
   tournamentSystemOptions,
+  tournamentSystemDescription,
   type CreationPhaseTemplate,
   type TournamentSystemId,
 } from '@/domain/tournamentCreation';
@@ -2125,6 +2127,22 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     updatePhase(phase.id, { knockoutBestOf: next });
   }
 
+  const [summaryFocus,setSummaryFocus]=useState<string|null>(null);
+  function focusSummaryField(id:string){
+    const field=document.getElementById(id);
+    if(!field)return;
+    field.scrollIntoView({block:'center',behavior:'auto'});
+    const target=field.matches('button,input,select,textarea')?field:field.querySelector<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled)');
+    (target as HTMLElement|null)?.focus({preventScroll:true});
+  }
+  function editSummaryField(id:string){
+    if(step===1){focusSummaryField(id);return;}
+    setSummaryFocus(id);navigateToStep(1);
+  }
+  useEffect(()=>{
+    if(step===1&&summaryFocus){focusSummaryField(summaryFocus);setSummaryFocus(null);}
+  },[step,summaryFocus]);
+
   function applyStepNavigation(target: WizardStep, focusDate = false, advance = false) {
     if (step === 3 && target === 4) setHasVisitedPhaseStep(true);
     if (advance) setMaxReachedStep((current) => Math.max(current, target) as WizardStep);
@@ -2645,7 +2663,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                       : 'Wähle zwischen Einzel und Doppel. Die Wettbewerbsart bestimmt, wie du Teilnehmer erfasst.'}
                 </span>
               </div>
-              <div className="field full">
+              <div className="field full" id="wizard-surface-count">
                 <label>Anzahl {sport ? venue.plural : 'Spielflächen'} <span className="wizard-required-mark" aria-hidden="true">*</span></label>
                 <NumberChoice
                   ariaLabel={`Anzahl ${sport ? venue.plural : 'Spielflächen'} (Pflichtfeld)`}
@@ -2661,11 +2679,11 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 <span className="field-hint">Wie viele Spielflächen können gleichzeitig genutzt werden? Die Anzahl beeinflusst die geschätzte Turnierdauer.</span>
               </div>
             </div>
-            <div className="venue-optional wizard-venue-choice">
+            <div className="venue-optional wizard-venue-choice" id="wizard-venue-layout">
               <div className="wizard-venue-choice-head">
                 <div>
-                  <h3>Spielflächenplan <span className="wizard-optional-tag">Optional</span></h3>
-                  <p className="muted">Ohne eigenen Plan werden die {venue.plural} automatisch nummeriert und den Spielen zugewiesen. Aktiviere den Plan, wenn du ihre Anordnung festlegen möchtest.</p>
+                  <h3>Eigenes Hallenlayout gestalten <span className="wizard-optional-tag">Optional</span></h3>
+                  <p className="muted">Ordne deine {venue.plural} individuell in einem grafischen Raster an. Kein Upload erforderlich. Ohne eigenes Layout werden die Spielflächen automatisch nummeriert und zugewiesen.</p>
                 </div>
                 <label className="format-toggle wizard-venue-toggle" title={venueLayoutEnabled ? 'Individuellen Spielflächenplan deaktivieren' : 'Individuellen Spielflächenplan aktivieren'}>
                   <strong>{venueLayoutEnabled ? 'Aktiviert' : 'Aktivieren'}</strong>
@@ -2686,7 +2704,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </>
               )}
             </div>
-            <div className="wizard-game-settings">
+            <div className="wizard-game-settings" id="wizard-game-settings">
               <div className="wizard-game-settings-heading">
                 <h3>Spieldaten</h3>
                 <p className="muted">Die gewünschte Spielanzahl hilft bei der Turnierempfehlung. Das Best-of-Format legst du später für jede Phase fest.</p>
@@ -2933,7 +2951,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             <div className="format-step-header">
               <div>
                 <h2>Turnierform auswählen</h2>
-                <p className="muted">Wähle eine Empfehlung oder stelle deine Turnierphasen im nächsten Schritt selbst zusammen.</p>
+                <p className="muted">Du entscheidest: Übernimm einen Vorschlag oder konfiguriere deine Turnierphasen selbst. Eine Empfehlung ist nicht erforderlich.</p>
               </div>
               <span className="format-info-tag" title="Dieser Planungswert wird zur Schätzung der Turnierdauer verwendet.">
                 {timedSport
@@ -3086,7 +3104,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                         checked={enabledSystems[system.id]}
                         onChange={() => toggleSystem(system.id)}
                       />
-                      <span className="format-toggle-label">{system.label}</span>
+                      <span className="format-toggle-label">{system.label}<small className="wizard-system-description">{tournamentSystemDescription(system.stageType)}</small></span>
                     </label>
                   ))}
                 </fieldset>
@@ -3104,7 +3122,12 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </div>
               </aside>
               <div className="recommendation-list">
-                <h3 className="recommendation-section-title">Vorschläge</h3>
+                <button type="button" className="card recommendation recommendation-select wizard-manual-choice" onClick={()=>{setSelectedRecommendationId(null);applyStepNavigation(4,false,true);}}>
+                  <strong>Individuell konfigurieren →</strong><span>Turnierphasen selbst zusammenstellen – ohne Empfehlung.</span>
+                  {phaseDrafts.length>0&&<small>Dein bisheriger Phasenplan bleibt erhalten.</small>}
+                </button>
+                <details className="wizard-system-guide"><summary>Wie funktionieren die Turniersysteme?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
+                <h3 className="recommendation-section-title">Vorschläge (optional)</h3>
                 <p className="field-hint">Erneut klicken zum Abwählen. Die Vorlage wird erst beim Wechsel zu Schritt 4 übernommen.</p>
                 {recommendations.length === 0 && (
                   <div className="callout">Mit den aktuellen Vorgaben gibt es keinen sinnvollen automatischen Vorschlag innerhalb des Zeitmodells. Du kannst trotzdem weitergehen und die Phasen manuell anlegen.</div>
@@ -3145,7 +3168,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                           return (
                             <span className="recommendation-phase-segment" key={phase.key}>
                               {phaseIndex > 0 && <span className="recommendation-phase-arrow" aria-hidden="true">→</span>}
-                              <span className="recommendation-phase-name">{phaseName}</span>
+                              <span className="recommendation-phase-name" title={tournamentSystemDescription(phase.type)}>{phaseName}</span>
                               <span className="recommendation-phase-count"
                                 title={previousEntrants === null
                                   ? `${entrants} Teilnehmer starten in dieser Phase.`
@@ -3203,6 +3226,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
           <section className="phase-wizard-step">
             <h2>Phasen konfigurieren</h2>
             <p className="muted">Ordne deine Phasen an und öffne bei Bedarf die Einstellungen.</p>
+            <details className="wizard-system-guide"><summary>Wie funktionieren die Turniersysteme?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
             {!selectedRecommendation && <div className="callout" role="status">
               Du stellst dein Turnier jetzt selbst zusammen. Füge unten die gewünschten Phasen hinzu oder gehe einen Schritt zurück, um eine Turnierempfehlung als Grundlage zu wählen.
             </div>}
@@ -4070,19 +4094,26 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
           <span className="wizard-side-step">{step}/5</span>
         </div>
         <div className="wizard-side-facts">
-          <button type="button" className="wizard-side-fact" onClick={() => navigateToStep(1)}>
-            <span>Grunddaten <span aria-hidden="true">↗</span></span>
-            <strong>{name.trim() || 'Noch kein Name'}</strong>
-            <small>{sportOptions.find((item) => item.id === sport)?.label ?? 'Sportart auswählen'} · {sport ? disciplineLabel(discipline) : 'Wettbewerbsart offen'} · {tables} {venue.plural} · mindestens {minimumMatches} Spiele</small>
-            <small>{isValidLocalDateTime(scheduledStart) ? `Geplanter Beginn: ${scheduledDate} · ${scheduledTime} Uhr` : 'Turnierdatum noch offen'}</small>
-          </button>
+          <div className="wizard-side-fact wizard-side-basic-fields">
+            <span>Grunddaten</span>
+            {[
+              ['name','Turniername',name.trim()||'Noch kein Name'],
+              ['tournament-date','Datum',scheduledDate||'Noch offen'],
+              ['tournament-start-time','Beginn',scheduledTime+' Uhr'],
+              ['sport','Sportart',sportOptions.find(item=>item.id===sport)?.label??'Auswählen'],
+              ['discipline','Wettbewerbsart',sport?disciplineLabel(discipline):'Noch offen'],
+              ['wizard-surface-count','Spielflächen',tables+' '+venue.plural],
+              ['wizard-venue-layout','Hallenlayout',venueLayoutEnabled?venueLayout.columns+' × '+venueLayout.rows:'Standardlayout'],
+              ['wizard-game-settings','Spieldaten','Mindestens '+minimumMatches+' Spiele'],
+            ].map(([id,label,value])=><button type="button" className="wizard-summary-field" key={id} onClick={()=>editSummaryField(id)}><span><small>{label}</small><strong>{value}</strong></span><span aria-hidden="true">↗</span></button>)}
+          </div>
           <button type="button" className="wizard-side-fact" disabled={maxReachedStep < 2} onClick={() => navigateToStep(2)}>
-            <span>Teilnehmer {maxReachedStep >= 2 && <span aria-hidden="true">↗</span>}</span>
+            <span>Teilnehmer <span aria-hidden="true">{maxReachedStep>=2?'↗':'🔒'}</span></span>
             <strong>{participantCount} {discipline === 'TEAMS' ? 'Mannschaften' : discipline === 'SINGLES' ? 'Spieler' : 'Doppel'}</strong>
             <small>{participantsValid ? 'Teilnehmerliste vollständig' : 'Mindestens 2 vollständige Einträge erforderlich'}</small>
           </button>
           <button type="button" className="wizard-side-fact" disabled={maxReachedStep < 3} onClick={() => navigateToStep(3)}>
-            <span>Turnierform {maxReachedStep >= 3 && <span aria-hidden="true">↗</span>}</span>
+            <span>Turnierform <span aria-hidden="true">{maxReachedStep>=3?'↗':'🔒'}</span></span>
             <strong>{phaseDrafts.length ? `${phaseDrafts.length} ${phaseDrafts.length === 1 ? 'Phase' : 'Phasen'} konfiguriert` : 'Noch keine Form gewählt'}</strong>
             <small>{selectedRecommendation ? recommendationPlanMatches ? 'Empfehlung übernommen – frei anpassbar'
                 : recommendationStructureMatches ? 'Turnierstruktur stimmt – Zeitplan bitte überprüfen'
@@ -4149,7 +4180,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             {(!phaseConfigurationValid || !phaseEntrantsValid) && <button type="button" onClick={() => navigateToStep(4)}>Phasen prüfen</button>}
           </div>
         )}
-        <p className="wizard-side-footnote">Klicke auf eine bereits erreichte Einstellung, um sie direkt zu ändern.</p>
+        <p className="wizard-side-footnote">Grunddaten direkt anklicken. Weitere Schritte werden nach und nach freigeschaltet.</p>
       </aside>
       <div className="wizard-side-actions">
         {step === 2 && !participantsValid && (

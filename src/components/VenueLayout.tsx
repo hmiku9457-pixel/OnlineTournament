@@ -5,6 +5,7 @@ import {
   dockVenueDesk,
   placeVenueCell,
   resizeVenueLayout,
+  venueGridDimensions,
   MAX_VENUE_GRID_CELLS,
   MAX_VENUE_GRID_DIMENSION,
   type VenueCell,
@@ -168,22 +169,13 @@ export function VenueLayoutEditor({ layout, tableCount, sport, onChange }: {
 }) {
   const [selected, setSelected] = useState<VenueCell | null>(null);
   const venue = getVenueTerminology(sport);
-  const MIN_SIZE = 1;
-  const MAX_COLUMNS = MAX_VENUE_GRID_DIMENSION;
-  const MAX_ROWS = MAX_VENUE_GRID_DIMENSION;
-  const canAddColumn = layout.columns < MAX_COLUMNS
-    && (layout.columns + 1) * layout.rows <= MAX_VENUE_GRID_CELLS;
-  const canAddRow = layout.rows < MAX_ROWS
-    && layout.columns * (layout.rows + 1) <= MAX_VENUE_GRID_CELLS;
-  // Beim Verkleinern müssen alle Tische und ggf. die Turnierleitung im Raster Platz behalten.
-  const requiredCells = tableCount + (layout.cells.includes('desk') ? 1 : 0);
-  const canRemoveColumn = layout.columns > MIN_SIZE && (layout.columns - 1) * layout.rows >= requiredCells;
-  const canRemoveRow = layout.rows > MIN_SIZE && layout.columns * (layout.rows - 1) >= requiredCells;
-
-  function adjustGrid(columns: number, rows: number) {
-    if (columns < MIN_SIZE || columns > MAX_COLUMNS || rows < MIN_SIZE || rows > MAX_ROWS) return;
-    if (columns * rows < requiredCells || columns * rows > MAX_VENUE_GRID_CELLS) return;
-    onChange(resizeVenueLayout(layout, columns, rows, tableCount));
+  const canAddColumn = !!venueGridDimensions(layout,tableCount,'columns',1);
+  const canAddRow = !!venueGridDimensions(layout,tableCount,'rows',1);
+  const canRemoveColumn = !!venueGridDimensions(layout,tableCount,'columns',-1);
+  const canRemoveRow = !!venueGridDimensions(layout,tableCount,'rows',-1);
+  function adjustGrid(axis:'columns'|'rows',delta:number) {
+    const next=venueGridDimensions(layout,tableCount,axis,delta);
+    if(next){onChange(resizeVenueLayout(layout,next.columns,next.rows,tableCount));setSelected(null);}
   }
 
   function place(target: number, source?: VenueCell) {
@@ -197,7 +189,7 @@ export function VenueLayoutEditor({ layout, tableCount, sport, onChange }: {
       <div className="hall-editor-intro">
         <div>
           <strong>Aufbau auswählen</strong>
-          <p>Wähle einen Ausgangspunkt oder verschiebe die {venue.plural} anschließend direkt im Plan.</p>
+          <p>Wähle eine Vorlage oder ordne die {venue.plural} direkt im Raster an. Du musst keine Datei hochladen.</p>
         </div>
         <div className="hall-editor-presets" role="group" aria-label="Vorlage für die Spielflächenanordnung">
           <button type="button" className="btn small" onClick={() => { onChange(makeVenuePreset(tableCount, layout.deskDock, 'square')); setSelected(null); }}>Quadrat</button>
@@ -229,24 +221,25 @@ export function VenueLayoutEditor({ layout, tableCount, sport, onChange }: {
           <span className="hall-editor-stepper-label">Spalten</span>
           <div className="hall-editor-stepper-actions">
             <button type="button" aria-label="Spalte entfernen" title="Spalte entfernen"
-              disabled={!canRemoveColumn} onClick={() => adjustGrid(layout.columns - 1, layout.rows)}>−</button>
+              disabled={!canRemoveColumn} onClick={() => adjustGrid('columns',-1)}>−</button>
             <output aria-label="Anzahl Spalten">{layout.columns}</output>
             <button type="button" aria-label="Spalte hinzufügen" title="Spalte hinzufügen"
-              disabled={!canAddColumn} onClick={() => adjustGrid(layout.columns + 1, layout.rows)}>+</button>
+              disabled={!canAddColumn} onClick={() => adjustGrid('columns',1)}>+</button>
           </div>
         </div>
         <div className="hall-editor-stepper">
           <span className="hall-editor-stepper-label">Reihen</span>
           <div className="hall-editor-stepper-actions">
             <button type="button" aria-label="Reihe entfernen" title="Reihe entfernen"
-              disabled={!canRemoveRow} onClick={() => adjustGrid(layout.columns, layout.rows - 1)}>−</button>
+              disabled={!canRemoveRow} onClick={() => adjustGrid('rows',-1)}>−</button>
             <output aria-label="Anzahl Reihen">{layout.rows}</output>
             <button type="button" aria-label="Reihe hinzufügen" title="Reihe hinzufügen"
-              disabled={!canAddRow} onClick={() => adjustGrid(layout.columns, layout.rows + 1)}>+</button>
+              disabled={!canAddRow} onClick={() => adjustGrid('rows',1)}>+</button>
           </div>
         </div>
-        <span className="hall-editor-grid-size">Raster: {layout.columns} × {layout.rows} (max. {MAX_VENUE_GRID_CELLS.toLocaleString('de-DE')} Felder, {MAX_VENUE_GRID_DIMENSION} je Seite)</span>
+        <span className="hall-editor-grid-size" aria-live="polite">Raster: {layout.columns} × {layout.rows} (max. {MAX_VENUE_GRID_CELLS.toLocaleString('de-DE')} Felder, {MAX_VENUE_GRID_DIMENSION} je Seite)</span>
       </div>
+      <p className="hall-editor-hint">Beim Verkleinern einer Reihe oder Spalte wächst die andere bei Bedarf automatisch. Alle Spielflächen bleiben erhalten.</p>
       <div className="hall-editor-canvas">
         <HallGrid layout={layout} sport={sport} compact={false} selected={selected} onPlace={place} onSelect={setSelected} />
       </div>

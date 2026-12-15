@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 export type ClockMode = 'hours' | 'minutes';
 
@@ -25,6 +25,15 @@ export function clockDialPosition(tick: number, radiusPercent: number, divisions
   return { left: 50 + radiusPercent * Math.sin(angle), top: 50 - radiusPercent * Math.cos(angle) };
 }
 
+/** Pointer coordinates in dial percentages; exact minutes and both hour rings. */
+export function clockValueAtPoint(mode:ClockMode,x:number,y:number):number|null{
+  const dx=x-50,dy=y-50;
+  if(Math.hypot(dx,dy)<8)return null;
+  const angle=(Math.atan2(dx,-dy)+2*Math.PI)%(2*Math.PI);
+  if(mode==='minutes')return Math.round(angle/(2*Math.PI)*60)%60;
+  const tick=Math.round(angle/(2*Math.PI)*12)%12;
+  return Math.hypot(dx,dy)<34 ? (tick===0?0:tick+12) : (tick===0?12:tick);
+}
 interface ClockDialProps {
   mode: ClockMode;
   hour: number;
@@ -37,12 +46,54 @@ interface ClockDialProps {
 
 /** 24-hour clock dial: outer ring 01–12, inner ring 00 and 13–23. */
 export function ClockTimeDial({ mode, hour, minute, minTime, maxTime, onPickHour, onPickMinute }: ClockDialProps) {
-  const innerHour = hour === 0 || hour >= 13;
+  const gesture=useRef<{id:number;x:number;y:number;dragged:boolean;value:number|null}|null>(null);
+  const suppressClick=useRef(false);
+  const [preview,setPreview]=useState<number|null>(null);
+  const shownHour=mode==='hours'&&preview!==null?preview:hour;
+  const shownMinute=mode==='minutes'&&preview!==null?preview:minute;
+  const innerHour = shownHour === 0 || shownHour >= 13;
   const selected = mode === 'hours'
-    ? clockDialPosition(hour % 12, innerHour ? 27 : 41)
-    : clockDialPosition(minute, 41, 60);
+    ? clockDialPosition(shownHour % 12, innerHour ? 27 : 41)
+    : clockDialPosition(shownMinute, 41, 60);
+  function point(event:PointerEvent<HTMLDivElement>){
+    const box=event.currentTarget.getBoundingClientRect();
+    if(!box.width||!box.height)return null;
+    const value=clockValueAtPoint(mode,(event.clientX-box.left)/box.width*100,(event.clientY-box.top)/box.height*100);
+    if(value===null)return null;
+    if(mode==='minutes')return isClockTimeAllowed(formatClockTime(hour,value)!,minTime,maxTime)?value:null;
+    const min=parseClockTime(minTime??'')?.hour??0,max=parseClockTime(maxTime??'')?.hour??23;
+    return value>=min&&value<=max?value:null;
+  }
+  function pointerDown(event:PointerEvent<HTMLDivElement>){
+    if(!event.isPrimary||event.button!==0)return;
+    suppressClick.current=false;
+    gesture.current={id:event.pointerId,x:event.clientX,y:event.clientY,dragged:false,value:null};
+  }
+  function pointerMove(event:PointerEvent<HTMLDivElement>){
+    const g=gesture.current;
+    if(!g||g.id!==event.pointerId)return;
+    if(!g.dragged&&Math.hypot(event.clientX-g.x,event.clientY-g.y)<4)return;
+    if(!g.dragged){g.dragged=true;event.currentTarget.setPointerCapture?.(event.pointerId);}
+    const value=point(event);
+    if(value!==null){g.value=value;setPreview(value);}
+  }
+  function finish(event:PointerEvent<HTMLDivElement>,cancel=false){
+    const g=gesture.current;
+    if(!g||g.id!==event.pointerId)return;
+    gesture.current=null;setPreview(null);
+    if(!g.dragged)return;
+    suppressClick.current=true;
+    if(event.currentTarget.hasPointerCapture?.(event.pointerId))event.currentTarget.releasePointerCapture(event.pointerId);
+    if(cancel)return;
+    const value=point(event)??g.value;
+    if(value!==null){if(mode==='hours')onPickHour(value);else onPickMinute(value);}
+  }
   return (
-    <div className="clock-picker-dial" role="group" aria-label={mode === 'hours' ? 'Stunde auf dem Zifferblatt auswählen' : 'Minute auf dem Zifferblatt auswählen'}>
+    <div className="clock-picker-dial" style={{touchAction:'none',userSelect:'none'}}
+      onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={event=>finish(event)}
+      onPointerCancel={event=>finish(event,true)} onLostPointerCapture={event=>finish(event,true)}
+      onClickCapture={event=>{if(suppressClick.current&&event.detail!==0){suppressClick.current=false;event.preventDefault();event.stopPropagation();}}}
+      role="group" aria-label={mode === 'hours' ? 'Stunde auf dem Zifferblatt auswählen' : 'Minute auf dem Zifferblatt auswählen'}>
       <svg viewBox="0 0 100 100" className="clock-picker-hand" aria-hidden="true" focusable="false">
         <line x1="50" y1="50" x2={selected.left} y2={selected.top} />
         <circle cx="50" cy="50" r="2.3" />
@@ -53,8 +104,8 @@ export function ClockTimeDial({ mode, hour, minute, minTime, maxTime, onPickHour
           const inner = value === 0 || value >= 13;
           const point = clockDialPosition(value % 12, inner ? 27 : 41);
           return (
-            <button className={`clock-picker-mark${hour === value ? ' is-selected' : ''}`}
-              type="button" key={value} aria-label={`${value} Uhr`} aria-pressed={hour === value}
+            <button className={`clock-picker-mark${shownHour === value ? ' is-selected' : ''}`}
+              type="button" key={value} aria-label={`${value} Uhr`} aria-pressed={shownHour === value}
               disabled={Boolean((minTime && parseClockTime(minTime) && value < parseClockTime(minTime)!.hour)
                 || (maxTime && parseClockTime(maxTime) && value > parseClockTime(maxTime)!.hour))}
               style={{ left: `${point.left}%`, top: `${point.top}%` }}
@@ -65,8 +116,8 @@ export function ClockTimeDial({ mode, hour, minute, minTime, maxTime, onPickHour
           const value = tick * 5;
           const point = clockDialPosition(tick, 41);
           return (
-            <button className={`clock-picker-mark${minute === value ? ' is-selected' : ''}`}
-              type="button" key={value} aria-label={`${value} Minuten`} aria-pressed={minute === value}
+            <button className={`clock-picker-mark${shownMinute === value ? ' is-selected' : ''}`}
+              type="button" key={value} aria-label={`${value} Minuten`} aria-pressed={shownMinute === value}
               disabled={!isClockTimeAllowed(formatClockTime(hour, value)!, minTime, maxTime)}
               style={{ left: `${point.left}%`, top: `${point.top}%` }}
               onClick={() => onPickMinute(value)}>{String(value).padStart(2, '0')}</button>
@@ -167,7 +218,7 @@ export function ClockTimePicker({
               <h2 id={dialogTitle}>{label} einstellen</h2>
               <button type="button" className="clock-picker-close" aria-label="Schließen" onClick={close}>×</button>
             </div>
-            <p className="clock-picker-dialog-note">Uhrzeit im 24-Stunden-Format auswählen.</p>
+            <p className="clock-picker-dialog-note">Zahl antippen oder den Zeiger mit Maus oder Finger ziehen.</p>
             <div className="clock-picker-digital" role="group" aria-label="Stunde oder Minute auswählen">
               <button type="button" ref={hoursTabRef} aria-pressed={mode === 'hours'}
                 className={mode === 'hours' ? 'is-active' : ''} onClick={() => setMode('hours')}>
@@ -184,7 +235,7 @@ export function ClockTimePicker({
               onPickMinute={(next) => setMinuteInput(String(next).padStart(2, '0'))} />
             <p className="clock-picker-ring-hint">{mode === 'hours'
               ? 'Äußerer Ring: 1–12 Uhr · Innerer Ring: 13–23 Uhr und 00 Uhr'
-              : 'Minuten in 5er-Schritten wählen. Einzelne Minuten unten eingeben.'}</p>
+              : 'Minuten antippen oder minutengenau ziehen. Direkte Eingabe ist ebenfalls möglich.'}</p>
             <div className="clock-picker-manual">
               <label>Stunde (0–23)
                 <input type="number" inputMode="numeric" min={parseClockTime(minTime ?? '')?.hour ?? 0} max={parseClockTime(maxTime ?? '')?.hour ?? 23} value={hourInput}
