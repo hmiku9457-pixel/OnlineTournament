@@ -3102,6 +3102,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                       <input
                         type="checkbox"
                         checked={enabledSystems[system.id]}
+                        aria-label={system.label}
                         onChange={() => toggleSystem(system.id)}
                       />
                       <span className="format-toggle-label">{system.label}<small className="wizard-system-description">{tournamentSystemDescription(system.stageType)}</small></span>
@@ -3122,7 +3123,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </div>
               </aside>
               <div className="recommendation-list">
-                <button type="button" className="card recommendation recommendation-select wizard-manual-choice" onClick={()=>{setSelectedRecommendationId(null);applyStepNavigation(4,false,true);}}>
+                <button type="button" className="card wizard-manual-choice" onClick={()=>{setSelectedRecommendationId(null);applyStepNavigation(4,false,true);}}>
                   <strong>Individuell konfigurieren →</strong><span>Turnierphasen selbst zusammenstellen – ohne Empfehlung.</span>
                   {phaseDrafts.length>0&&<small>Dein bisheriger Phasenplan bleibt erhalten.</small>}
                 </button>

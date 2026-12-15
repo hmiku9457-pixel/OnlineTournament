@@ -11,3 +11,5 @@
 .wizard-summary-field>span:first-child{display:grid;gap:2px;min-width:0}.wizard-summary-field strong{overflow-wrap:anywhere;font-size:.8rem}.wizard-summary-field small{font-size:.69rem}
 .wizard-summary-field:hover,.wizard-summary-field:focus-visible{background:rgba(71,126,208,.10);outline:2px solid #477ed0;outline-offset:1px}
 @media(pointer:coarse){.wizard-summary-field{min-height:40px}}
+
+.wizard-manual-choice{cursor:pointer;color:inherit;background:inherit;font:inherit}.wizard-manual-choice:hover,.wizard-manual-choice:focus-visible{outline:2px solid #477ed0;outline-offset:1px}
