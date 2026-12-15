@@ -3105,7 +3105,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                         aria-label={system.label}
                         onChange={() => toggleSystem(system.id)}
                       />
-                      <span className="format-toggle-label">{system.label}<small className="wizard-system-description">{tournamentSystemDescription(system.stageType)}</small></span>
+                      <span className="format-toggle-label" title={tournamentSystemDescription(system.stageType)}>{system.label}</span>
                     </label>
                   ))}
                 </fieldset>
@@ -3127,7 +3127,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                   <strong>Individuell konfigurieren →</strong><span>Turnierphasen selbst zusammenstellen – ohne Empfehlung.</span>
                   {phaseDrafts.length>0&&<small>Dein bisheriger Phasenplan bleibt erhalten.</small>}
                 </button>
-                <details className="wizard-system-guide"><summary>Wie funktionieren die Turniersysteme?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
+                <details className="wizard-system-guide"><summary>Turniersysteme erklärt – was bedeutet Schweizer System?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
                 <h3 className="recommendation-section-title">Vorschläge (optional)</h3>
                 <p className="field-hint">Erneut klicken zum Abwählen. Die Vorlage wird erst beim Wechsel zu Schritt 4 übernommen.</p>
                 {recommendations.length === 0 && (
@@ -3227,7 +3227,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
           <section className="phase-wizard-step">
             <h2>Phasen konfigurieren</h2>
             <p className="muted">Ordne deine Phasen an und öffne bei Bedarf die Einstellungen.</p>
-            <details className="wizard-system-guide"><summary>Wie funktionieren die Turniersysteme?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
+            <details className="wizard-system-guide"><summary>Turniersysteme erklärt – was bedeutet Schweizer System?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
             {!selectedRecommendation && <div className="callout" role="status">
               Du stellst dein Turnier jetzt selbst zusammen. Füge unten die gewünschten Phasen hinzu oder gehe einen Schritt zurück, um eine Turnierempfehlung als Grundlage zu wählen.
             </div>}

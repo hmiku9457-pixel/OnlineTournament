@@ -1,5 +1,4 @@
 
-.wizard-system-description{display:block;font-size:.73rem;font-weight:400;line-height:1.35;margin-top:3px;color:inherit;opacity:.82}
 .wizard-system-guide{border:1px solid #dce5f1;border-radius:8px;padding:8px 10px;margin:6px 0 10px;font-size:.8rem;min-width:0}
 .wizard-system-guide summary{cursor:pointer;font-weight:650}
 .wizard-system-guide>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:7px 12px;padding-top:8px}

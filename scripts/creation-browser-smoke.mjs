@@ -618,8 +618,18 @@ try {
   assert.match(await page3.locator('.clock-picker-trigger-value').innerText(), /Jetzt · 12:34/,
     'choosing the current date directly in the calendar enables live mode');
 
+  await page3.locator('.wizard-summary-field').filter({hasText:'Turniername'}).click();
+  assert.equal(await page3.locator('#name').evaluate(el=>document.activeElement===el),true,'summary focuses the field even on step one');
   await page3.locator('#tournament-start-time').click();
   const timeDialog = page3.locator('.clock-picker-dialog');
+  const dialBox=await timeDialog.locator('.clock-picker-dial').boundingBox();
+  const startX=dialBox.x+dialBox.width*.5,startY=dialBox.y+dialBox.height*.09;
+  const endX=dialBox.x+dialBox.width*.635,endY=dialBox.y+dialBox.height*(.5-.27*Math.cos(Math.PI/6));
+  await page3.mouse.move(startX,startY);await page3.mouse.down();
+  await page3.mouse.move(endX,endY,{steps:10});await page3.mouse.up();
+  assert.equal(await timeDialog.locator('.clock-picker-manual input').first().inputValue(),'13','dragging the hour hand selects the inner ring');
+  await timeDialog.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  await page3.locator('#tournament-start-time').click();
   assert.equal(await timeDialog.getByRole('button', { name: '11 Uhr', exact: true }).isDisabled(), true);
   assert.equal(await timeDialog.getByRole('button', { name: '12 Uhr', exact: true }).isDisabled(), false);
   await timeDialog.getByRole('button', { name: '12 Uhr', exact: true }).click();
@@ -737,7 +747,7 @@ try {
   assert.equal(await recPage.locator('.recommendation-list .recommendation[aria-pressed="true"]').count(), 0,
     'removing the selected format deselects its card');
   const beforeManualContinuation = await recPage.locator('.wizard-side-summary').innerText();
-  await next(recPage);
+  await recPage.getByRole('button',{name:/Individuell konfigurieren/}).click();
   await recPage.locator('.phase-wizard-step').waitFor();
   assert.equal(await recPage.getByRole('alertdialog', { name: 'Übernahme der Empfehlung bestätigen?' }).count(), 0);
   assert.ok(await recPage.locator('.phase-config').count() >= 1,
