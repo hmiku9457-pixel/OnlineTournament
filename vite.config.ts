@@ -18,6 +18,9 @@ function buildVersion(command: 'build' | 'serve') {
 }
 
 export default defineConfig(({ command }) => ({
+  // The online smoke test runs a second dev server with a different API.
+  // Keep Vite's process lock and optimized dependencies separate for that server.
+  cacheDir: process.env.VITE_LEGACY_SMOKE === '1' ? 'node_modules/.vite-online-smoke' : undefined,
   plugins: [react(), {
     name: 'online-tournament-build-version',
     transformIndexHtml() {
