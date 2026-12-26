@@ -14,12 +14,13 @@ Erst nach grüner CI und erfolgreichem Deployment durchführen. Kein produktives
 - Ein Spiel auf anderen Tisch verschieben; Pause starten und beenden.
 - Alle Spiele abschließen, Abschlusskontrolle freigeben, Endstand prüfen.
 
-## Block 3 – Zweites Fenster / Störung
-- Ein weiteres Online-Turnier anlegen. Mit demselben Konto in anderem Browser öffnen.
-- In Browser A eine Änderung speichern. In B Datenbankstand prüfen; Bearbeitung muss gesperrt werden.
-- B neu laden; Änderung muss sichtbar sein. Keine unbemerkte Überschreibung.
-- Netzwerk im Browser deaktivieren; Bearbeitung muss gesperrt werden. Wieder verbinden.
-- Bei einer unklaren Speicherung: Wiederholen, JSON sichern oder nach Prüfung verwerfen. Keinen Datenstand blind überschreiben.
+## Block 3 – Zwei Geräte und Netzausfall
+
+- In A eine Veranstaltung mit zwei Turnieren öffnen. In B mit demselben Konto ein anderes Turnier dieser Veranstaltung öffnen. Prüfen, dass nur A schreiben kann. Nach Freigabe in A muss B übernehmen können.
+- In A die Sperre erneut erwerben, auf den vollständigen Online-Stand warten und den Beamer im selben Profil öffnen. Netzwerk ausschalten. Erst nach ausdrücklicher Bestätigung offline weiterschreiben.
+- Bei beendeter zentraler Leitung ein inaktives Turnier zwischen Veranstaltungen verschieben. Ein bereits aktives Mitglied darf sich nicht entfernen lassen. Eine JSON-Sicherung anlegen. Ohne Netz neu laden und Zuordnung, Nummern, Ergebnisse sowie Tischbelegung prüfen.
+- Verbindung wiederherstellen und prüfen, dass beide Veranstaltungen ohne doppelte Buchungen synchronisiert werden. B muss anschließend dieselben Nummern sehen.
+- Separat einen Konflikt erzeugen. A arbeitet offline, B übernimmt nach Ablauf der Sperre und ändert dieselbe Veranstaltung. Nach Freigabe in B und Wiederverbindung in A muss der Konflikt sichtbar sein. A exportieren, Serverfassung übernehmen und die lokale Kopie getrennt prüfen.
 
 ## Block 4 – Komplexe Formate
 - Schweizer System mit 4–8 Teilnehmern und 2–3 Runden. Jede Runde bestätigen; Paarungen, Wertung und Runde prüfen.

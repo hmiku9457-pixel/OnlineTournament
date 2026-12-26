@@ -3,7 +3,13 @@ The active migrations match hosted database history. The initial 0001–0005 pro
 
 The publishable key in supabase-public.json is intentionally public and limited by RLS; never put a secret/service-role key there. GitHub Pages and the health workflow use it by default. Optional existing VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY secrets override both. Local dev defaults to unconfigured unless environment variables are supplied. Health workflow runs three times daily; automatic pausing is not guaranteed to be prevented, and public GitHub schedules may disable after 60 days of repository inactivity.
 
-The current milestone includes private, immutable cloud backup snapshots and JSON export/import for individual tournaments, not cloud-authoritative live operation. Cloud snapshots contain sensitive participant names/codes, are owner-only, and can be explicitly deleted. Restore refuses to overwrite any local tournament ID. No synchronization occurs. Supabase email authentication may require configuring the GitHub Pages site URL, allowed redirect URLs and SMTP in the dashboard. The next milestone is a versioned, server-authoritative command API, shared domain validation and transaction handling, not automatic replication of browser storage.
+## Workspace API v2
+
+The active write API is `public.event_workspace_v2(text,jsonb)`. The client keeps a per-account IndexedDB snapshot and operation journal. Each event has a lease with a 90-second lifetime. The client normally schedules a refresh after 15 seconds. The server verifies lease generation, operation identity, expected revision and base hash. Multiple affected events commit in one transaction. See the [EP1 specification](ENTWICKLUNGSPAKET_1.md) for conflict handling, portable backups and deployment checks.
+
+## Historical implementation notes through v1
+
+The following earlier milestones explain the existing snapshot validators and projection APIs. Their descriptions of the in-memory workspace, offline blocking, old write calls and refresh intervals have been superseded.
 
 Hosted schema tested with two synthetic account IDs inside a rolled-back transaction. No test users or rows remain. Current database health probe uses invoker rights and a non-sensitive read-only marker. For local resets use only the active migrations, not the archived prototypes.
 

@@ -1,7 +1,10 @@
 # Notfallbetrieb und externe Sicherungen
 
 ## Während eines Turniers
-Die Turnierleitung bleibt bei unbekanntem Datenbankstand oder verlorener Lease gesperrt. Ergebnisse auf Papier notieren; erst nach bestätigter Verbindung kontrolliert nachtragen. Bei unklarem Speichervorgang den Speicherbeleg prüfen, nicht blind erneut eingeben. Vor Beginn und in Pausen bestätigte JSON-Sicherungen außerhalb des Browsers speichern. Die Betriebsdiagnose kann ohne Teilnehmerdaten und Tokens weitergegeben werden.
+
+Bei einem Ausfall von Supabase auf dem vorbereiteten Leitungsrechner **Offline weiterarbeiten** bestätigen. Das Gerät als einzige Leitung weiterverwenden und über **Alles sichern** eine vertrauliche JSON-Datei außerhalb des Browserprofils ablegen. Bei einer tatsächlich belegten Sperre auf Freigabe warten. Ohne funktionsfähigen lokalen Speicher auf Spielzettel ausweichen.
+
+Sobald das Netz zurückkehrt, ausstehende Vorgänge und Bestätigungen kontrollieren. Bei Konflikten vor der Serverübernahme die lokale Fassung exportieren. Details stehen im [Betriebsablauf für EP1](ENTWICKLUNGSPAKET_1.md).
 
 ## Optional: verschlüsselter täglicher Anwendungsdaten-Export
 Der Workflow `encrypted-backup.yml` ist standardmäßig deaktiviert. Aktivierung erfordert explizit:

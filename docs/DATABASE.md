@@ -1,6 +1,12 @@
 # Database model
 
-## Core
+The current deployed schema uses [event workspaces](ENTWICKLUNGSPAKET_1.md). See the [migration](../supabase/migrations/20261226122723_event_workspaces.sql) and [access model](ACCESS_MODEL.md). Browser roles have no direct access to private tournament tables.
+
+## Historical normalized model
+
+The following tables and access assumptions describe the original design only.
+
+### Core
 
 - `profiles`: registered platform users.
 - `organizations`: optional club/organizer grouping.

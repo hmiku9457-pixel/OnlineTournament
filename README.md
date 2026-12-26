@@ -20,9 +20,11 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-This repository is a **large 0.1 foundation**, not a production-ready tournament service yet. It contains the architecture, database schema, security foundation, engine modules, demo UI, tests and deployment pipeline required to continue feature development without rebuilding the core.
+Version **0.2.0** is deployed on [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/). The online workspace supports event-wide editing, persistent match numbers, confirmed offline operation and portable backups. The live tournament pilot remains a separate acceptance step.
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the boundary between implemented foundation and remaining product work.
+- [Betrieb, Nummernkreise und Offline-Abgleich](docs/ENTWICKLUNGSPAKET_1.md)
+- [Development and release checks](docs/DEVELOPMENT.md)
+- [Manuelle Abnahme](docs/ONLINE_ACCEPTANCE_TEST.md)
 
 ## Stack
 
@@ -35,12 +37,11 @@ See [`docs/ROADMAP.md`](docs/ROADMAP.md) for the boundary between implemented fo
 ## Quick start
 
 ```bash
-cp .env.example .env.local
-npm install
+npm ci
 npm run dev
 ```
 
-Without Supabase environment variables the demo shell still renders, but login and persistence remain disabled.
+Use Node 22.24.0 and npm 10.9.4. Local tournaments use IndexedDB. For online development configure a test project in .env.local.
 
 ## Tournament model
 
@@ -76,7 +77,7 @@ In doubles, one valid player code from each pair is sufficient.
 
 ## Important security note
 
-Short codes are stored only as hashes in PostgreSQL. The included RPCs form a secure starting point, but production deployment still needs rate limiting, server-side match-completion validation, audit coverage for all corrections and abuse controls. See [`docs/SCORING_AND_SECURITY.md`](docs/SCORING_AND_SECURITY.md).
+Tournament backups can include player names, codes and scores. Keep files private. Public links have separate access rules. See [Access model](docs/ACCESS_MODEL.md).
 
 ## License
 
@@ -84,7 +85,7 @@ MIT
 
 ## DB-loser Prototyp-Modus
 
-Bis zur Anbindung von Supabase kann der komplette UX-Fluss lokal getestet werden. Neu erstellte Turniere werden im Browser per `localStorage` gespeichert. Das Dashboard zeigt ausschließlich diese lokal erstellten Turniere; ein statischer Demo-Testpool wird nicht mehr mitgeliefert.
+Lokale Turniere und Veranstaltungen werden in IndexedDB gespeichert. Der Online-Arbeitsbereich verwendet ein separates Profil pro Konto.
 
 Klickbare Prototyp-Oberflächen:
 
@@ -95,7 +96,7 @@ Klickbare Prototyp-Oberflächen:
 - Zuschauer-/Liveansicht
 - Tablet-Ergebniseingabe
 
-Die Laufzeitdaten für Spiele und Tischbelegung sind derzeit bewusst Mock-Daten. Sie dienen dazu, UI/UX und Informationsdichte vor der Datenbankanbindung festzulegen.
+Die Turnierleitung speichert Spiele und Tischbelegung gemeinsam mit den Veranstaltungsdaten.
 
 
 ## Aktueller lokaler UI-Prototyp
@@ -112,8 +113,7 @@ Nach Abschluss des Turniers erscheint in der Turnierleitung der Tab
 einem künstlichen globalen Gesamtrang umgerechnet.
 
 Doppel-K.-o. und Platzierungs-/Trostrunde sind aus der Auswahl für neue
-Turniere entfernt. Alte lokale Testdaten mit diesen Typen bleiben vorerst
-lesbar; die Datenbankanbindung wird weiterhin nicht benötigt.
+Turniere entfernt. Eine Übernahme älterer Teststände ist nicht vorgesehen.
 
 ### Hallenlayout und Teilnehmer vor dem Start
 
@@ -123,7 +123,7 @@ Unter **Turnierleitung → Teilnehmer** können vor dem **ersten Turnierstart** 
 
 ### Lokaler Betriebsmodus (ohne Datenbank)
 
-Die Turnierleitung arbeitet weiterhin mit Browser-`localStorage`. Laufende Spiele können an einen anderen Tisch verlegt oder mitsamt Satzergebnissen wieder in die Warteschlange gesetzt werden. Während einer Pause sind neue Tischzuweisungen gesperrt. Der neue Tab **Protokoll** dokumentiert lokale Änderungen; bei der neuesten Korrektur kann der vorherige Endstand wiederhergestellt werden, solange die Folgephase noch nicht gestartet ist.
+Die Turnierleitung arbeitet weiterhin mit IndexedDB. Laufende Spiele können an einen anderen Tisch verlegt oder mitsamt Satzergebnissen wieder in die Warteschlange gesetzt werden. Während einer Pause sind neue Tischzuweisungen gesperrt. Der neue Tab **Protokoll** dokumentiert lokale Änderungen; bei der neuesten Korrektur kann der vorherige Endstand wiederhergestellt werden, solange die Folgephase noch nicht gestartet ist.
 
 **Codes im Prototyp:** Der Match-Code wird für jede Partie aus ihrer ID abgeleitet; der Spielercode stammt aus den Teilnehmerdaten beziehungsweise aus einer lokalen Testnummer. Das ist ausschließlich ein Testmechanismus und **kein Produktions-Sicherheitsmodell**. Vor einem Go-live sind Authentifizierung, serverseitige Autorisierung und sichere zufällige Codes erforderlich. Die lokale Audit-Historie ist nicht manipulationssicher.
 

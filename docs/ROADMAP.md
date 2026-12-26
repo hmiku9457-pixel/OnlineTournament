@@ -22,11 +22,15 @@ Eine Implementierung gilt erst nach erfolgreicher CI als automatisch geprüft. E
 ## Nicht Teil der aktuellen Freigabe
 - Mehrere Bearbeiterkonten und fein abgestufte Schiedsrichter-/Helferrollen.
 - Vollständige serverseitige Turnierengine statt Snapshot-Validierung.
-- Hintergrund-Push, echte Offline-Synchronisierung und produktive Lastgarantien.
+- Hintergrund-Push, automatisches Zusammenführen widersprüchlicher Offlineänderungen und produktive Lastgarantien.
 - Automatischer Rollback auf alte Online-Revisionen (würde abhängige Spielstände gefährden).
 
 Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md). Externe Sicherungen sind erst nach Konfiguration und nachgewiesener Wiederherstellung aktiv. API-weite Drosselung und vollständige unabhängige Qualifikationsberechnung sind offene Infrastruktur-/Architekturaufgaben.
 
+
+## Entwicklungspaket 1 – 26.12.2026
+
+[Version 0.2.0](ENTWICKLUNGSPAKET_1.md) umfasst die zentrale Speicherung von Veranstaltungen, persistente Spielnummern, gemeinsame Sperren, bestätigte Offline-Arbeit, atomare Mehrveranstaltungsänderungen, portable Sicherungen und die neue Veröffentlichungskette. Die folgenden Zwischenstände dokumentieren den früheren Ausbau.
 
 ## Veranstaltungs-Ausbau (Stand 02.12.2026)
 - 18: Lokale Live-Zeitprognose; zukünftige Runden und Inline-Pausen bleiben Schätzungen.
@@ -37,7 +41,7 @@ Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md)
 - 23: Integrationstests für die Cloud-Definition; veranstaltungsweite Online-Lease, atomare sportliche Mehrturnier-Schreiboperationen, geräteübergreifende Live-Zuschaueransicht und Produktionsabnahme bleiben offen. Keine Freigabe auf Basis eines grünen Builds.
 
 ## Veranstaltungserstellung und Teilnehmer (13.12.2026)
-- 24: Leere Veranstaltungen und integrierter Erstellungsassistent; Online-Leerzustand benötigt Migration 20261213213000.
+- 24: Leere Veranstaltungen und integrierter Erstellungsassistent; Online-Leerzustand benötigt Migration 20261226122704.
 - 25: Aufklappbare Planungs-/Prognosedetails und direkte Navigation.
 - 26: Lokaler gemeinsamer Teilnehmerbestand mit expliziter Identitätszuordnung, Einzelmeldungen und Übernahme in die vorhandene Konfliktprüfung bei Aktivierung der zentralen Leitung. Online-Liste zunächst schreibgeschützt. Änderungen am Veranstaltungsbestand nur bei inaktiver zentraler Leitung.
 - 27: Lokale Doppelbildung, zufällige Paarung und Auflösen vor Turnierstart. Keine Änderung der laufenden Turnierregeln.

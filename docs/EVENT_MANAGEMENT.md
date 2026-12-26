@@ -56,5 +56,6 @@ Eine lokale JSON-Datei sichert den Veranstaltungsdatensatz, alle zugeordneten Tu
 Automatisierte Tests prüfen sechs parallel gestartete Wettbewerbe, exklusiv reservierte/gesperrte Tische, Kontingente, Personenkonflikte, Rückzüge, Pausen, Ergebnisabschluss, Freigaben, Rücknavigation, Zuschaueransicht, Live-Prognose und Wiederherstellung in einem frischen Browser. Eine echte Veranstaltung mit realen Geräten, Teilnehmern und Ablaufzeiten muss zusätzlich pilotiert werden. Automatisierter Testbetrieb ist keine Produktionsfreigabe.
 
 
-## Online-Veranstaltungsdefinitionen
-Neu erstellte Online-Veranstaltungen speichern Name, Mitglieder, Kapazität und Hallenplan in Supabase. Ältere browserlokale Online-Veranstaltungen können ausdrücklich übernommen werden. Die Mitgliedschaft ist serverseitig eindeutig, Revisionen werden bei Änderungen geprüft, und ausschließlich der angemeldete Eigentümer hat RPC-Zugriff. Die Definition stellt keine zentrale Online-Spielsteuerung dar: Einzelturniere behalten ihre vorhandenen separaten Workspace-Leases. Vor einer zentralen Online-Leitung sind eine veranstaltungsweite Lease, serverseitig atomare Spiel- und Belegungsänderungen, Teilnehmerkonfliktprüfung, gemeinsamer Wiederherstellungsweg und Geräte-/Mehrbenutzer-Abnahme erforderlich.
+## Online-Veranstaltungen ab 0.2.0
+
+Über **Online-Turniere → Online-Arbeitsbereich öffnen** werden Veranstaltungen, Mitglieder, Hallenplan, zentrale Leitung und sportliche Stände gemeinsam verwaltet. Auch ein einzelnes Turnier besitzt eine implizite Veranstaltung. Für die Zuordnung gelten die [Regeln zum Nummernkreis](ENTWICKLUNGSPAKET_1.md). Beim Verschieben eines inaktiven Turniers werden Quelle und Ziel gemeinsam gespeichert. Vor einer Änderung der Zuordnung die zentrale Leitung beenden.
