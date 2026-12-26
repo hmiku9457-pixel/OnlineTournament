@@ -14,5 +14,8 @@ start() {
 start 4173 node_modules/.bin/vite
 start 4174 env VITE_LEGACY_SMOKE=1 VITE_SUPABASE_URL=https://online-smoke.supabase.co VITE_SUPABASE_ANON_KEY=smoke-public-key node_modules/.bin/vite
 start 4175 node_modules/.bin/vite preview
-npm run test:browser
+node scripts/creation-browser-smoke.mjs &
+creation=$!
+node scripts/online-browser-smoke.mjs
+wait "$creation"
 npm run test:offline

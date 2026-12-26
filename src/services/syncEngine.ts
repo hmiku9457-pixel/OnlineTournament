@@ -1,4 +1,4 @@
-import {supabase} from '@/lib/supabase'
+import {supabase,url as supabaseUrl} from '@/lib/supabase'
 import {configureWorkspace,initializeLocalTournamentStorage,localTournamentStorage as store,workspaceSnapshot,runLocalEventBatch,flushPendingLocalTournamentWrites as flush} from './localTournamentStorage'
 import {CHECKPOINT,CONFLICT,LOG,canonical,checkpoint,documents,fresh,journal,prepareJournal,saveLog,toValues,validateDocuments,type Document,type Head,type Journal,type Operation} from './workspaceJournal'
 import {books} from './workspaceState'
@@ -10,7 +10,21 @@ type Mode='local'|'loading'|'online'|'offline'|'disconnected'|'conflict'|'locked
 export let owner:string|null=null
 let mode:Mode='local',detail='',administrative=false,busy=false,rescan=false,expires=0
 let token='',device='',session='',generations:Record<string,number>={}
-let nextTimer:number|undefined
+let nextTimer:number|undefined,holdConflict=false
+let publishing=0
+export function routeChanged(){
+ if(owner&&mode==='online'&&routeEvent()!==lastEvent){update('loading');schedule(0)}
+}
+let lastEvent:string|undefined
+async function publishMembers(server:Server,id:string,account:string){
+ const run=++publishing
+ const selected=location.hash.match(/^#\/tournaments\/([^/]+)\/control/)?.[1]
+ const members=server.heads[id]?.document?.book.members??[]
+ for(const member of selected?members.filter(m=>m===selected):members){
+  if(publishing!==run||mode!=='online'||journal(account).pending.length||performance.now()>=expires)return
+  if(server.versions[member])await publishWorkspace(member,server.versions[member],account,token)
+ }
+}
 export function status(){return {mode,detail,owner,pending:owner&&mode!=='denied'?journal(owner).pending.length:0}}
 function update(m:Mode,message=''){mode=m;detail=message;window.dispatchEvent(new Event('workspace-status'))}
 function allowed(){
@@ -31,7 +45,7 @@ async function rpc<T>(action:string,extra:object={}):Promise<T>{
  }
  return data as T
 }
-function schedule(delay:number){window.clearTimeout(nextTimer);if(owner&&!['denied','viewer','conflict'].includes(mode))nextTimer=window.setTimeout(()=>void synchronize(),delay)}
+function schedule(delay:number){window.clearTimeout(nextTimer);if(!holdConflict&&owner&&!['denied','viewer','conflict'].includes(mode))nextTimer=window.setTimeout(()=>void synchronize(),delay)}
 export function automaticWrite(action:()=>void){
  administrative=true
  try{runLocalEventBatch(action);return flush()}finally{administrative=false}
@@ -98,6 +112,7 @@ function fromServer(s:Server){
 export async function synchronize(){
  if(!owner||mode==='denied'||mode==='viewer'||mode==='conflict')return
  if(busy){rescan=true;return}
+ holdConflict=false
  busy=true
  let server:Server|undefined
  try{
@@ -129,12 +144,9 @@ export async function synchronize(){
   if(changed)notify()
   const current=routeEvent()
   if(current&&server.heads[current]?.document&&!generations[current])await claim([current])
-  if(current&&generations[current]){
-   for(const id of server.heads[current]?.document?.book.members??[]){
-    if(server.versions[id]&&!journal(owner).pending.length)void publishWorkspace(id,server.versions[id],owner,token)
-   }
-  }
+  lastEvent=current
   update('online')
+  if(current&&generations[current])void publishMembers(server,current,owner).catch(()=>{})
  }catch(e){
   const failure=e instanceof Failure?e:new Failure(e instanceof TypeError?'disconnected':'conflict',e instanceof Error?e.message:'Abgleich fehlgeschlagen.')
   if(failure.state==='conflict'){
@@ -144,6 +156,7 @@ export async function synchronize(){
    })).catch(()=>{})
   }
   if(failure.state==='locked')generations={}
+  if(failure.state==='conflict')holdConflict=true
   if(mode as Mode!=='denied')update(mode==='offline'&&failure.state==='disconnected'?'offline':failure.state,failure.message)
  }finally{
   busy=false
@@ -182,9 +195,16 @@ export async function startWorkspace(){
  const viewer=location.hash.startsWith('#/live/')
  if(cloud){
   if(!supabase)throw Error('Supabase ist nicht konfiguriert.')
-  const cached=await supabase.auth.getSession()
-  owner=cached.data.session?.user.id??null
-  if(!owner||cached.data.session?.user.is_anonymous)throw Error('Bitte zuerst anmelden.')
+  // An expired access token must not make an already cached, explicitly
+  // authorised offline workspace inaccessible while refresh cannot reach auth.
+  const key='sb-'+new URL(supabaseUrl).hostname.split('.')[0]+'-auth-token'
+  const cachedUser=JSON.parse(localStorage.getItem(key)??'null')?.user
+  const cached=navigator.onLine?await Promise.race([
+   supabase.auth.getSession(),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),8000))
+  ]):null
+  const user=cached?.data.session?.user??(!cached||cached.error?.status===0?cachedUser:null)
+  owner=user?.id??null
+  if(!owner||user.is_anonymous)throw Error('Bitte zuerst anmelden.')
   mode='loading'
   device=localStorage.getItem('ot-device')??crypto.randomUUID();localStorage.setItem('ot-device',device)
   if(!viewer){
@@ -217,13 +237,14 @@ export async function startWorkspace(){
  if(journal(owner).offlineSince)mode='offline'
  window.addEventListener('offline',()=>{if(mode==='online')update('disconnected','Verbindung unterbrochen.')})
  window.addEventListener('online',()=>schedule(0))
- window.addEventListener('hashchange',()=>{if(mode==='online'){update('loading');schedule(0)}})
+ window.addEventListener('hashchange',routeChanged)
  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  await synchronize()
 }
 export function exportLog(){return journal(owner)}
-export function recoverCloud(docs:Document[],log:Journal){
+export function recoverCloud(docs:Document[],log:Journal,validate:()=>void){
+ if(busy)throw Error('Abgleich läuft. Bitte nach Abschluss erneut versuchen.')
  if(!owner||owner!==log.owner||mode!=='online')throw Error('Bitte mit dem ursprünglichen Konto im Online-Arbeitsbereich anmelden.')
- return automaticWrite(()=>{checkpoint('Vor Import',documents(workspaceSnapshot()),journal(owner));setDocs(docs,log)})
+ return automaticWrite(()=>{checkpoint('Vor Import',documents(workspaceSnapshot()),journal(owner));setDocs(docs,log);validate()})
 }
 export const internalKeys=[LOG,CHECKPOINT,CONFLICT]

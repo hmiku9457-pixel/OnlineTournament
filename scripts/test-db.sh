@@ -1,7 +1,8 @@
 set -euo pipefail
 [[ "${DATABASE_URL:-}" =~ ^postgres(ql)?://postgres(:[^@]+)?@127\.0\.0\.1:[0-9]+/tournament_ci$ ]] || { echo "Disposable tournament_ci database required"; exit 1; }
 export ONLINE_SQL_FIXTURES=$(mktemp)
-trap 'rm -f "$ONLINE_SQL_FIXTURES"' EXIT
+export WORKSPACE_FIXTURE=$(mktemp)
+trap 'rm -f "$ONLINE_SQL_FIXTURES" "$WORKSPACE_FIXTURE"' EXIT
 sql() { psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f "$1"; }
 sql supabase/tests/ci_auth_stub.sql
 for file in supabase/migrations/*.sql; do
@@ -15,3 +16,6 @@ for file in supabase/migrations/*.sql; do
   sql "$file"
 done
 if test -f supabase/tests/event_workspaces.sql; then sql supabase/tests/event_workspaces.sql; fi
+
+node_modules/.bin/vitest run tests/workspace.test.ts
+node scripts/replay-workspace.mjs

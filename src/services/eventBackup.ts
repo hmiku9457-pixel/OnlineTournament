@@ -52,8 +52,9 @@ export async function validatePortable(value:unknown){
  if(integrity?.algorithm!=='SHA-256'||integrity.canonicalization!=='RFC8785'||integrity.checksum!==await hash(body))throw Error('Prüfsumme ungültig. Datei wurde verändert oder beschädigt.')
  const {rootEventIds,documents:docs,sync}=body.payload
  validateDocuments(docs)
- if(!rootEventIds.length||!rootEventIds.every(uuid)||!Array.isArray(sync.pending)||sync.owner!==null&&!uuid(sync.owner))throw Error('Ungültige Sicherungsdaten.')
+ if(!Array.isArray(rootEventIds)||!rootEventIds.length||!rootEventIds.every(uuid)||!Array.isArray(sync.pending)||sync.owner!==null&&!uuid(sync.owner))throw Error('Ungültige Sicherungsdaten.')
  const all=closure(rootEventIds,sync.pending)
+ if(new Set(rootEventIds).size!==rootEventIds.length||!all.every(uuid)||[sync.revision,sync.modified,sync.attempted].some(map=>!object(map)||Object.keys(map).some(id=>!all.includes(id))))throw Error('Ungültiger Umfang der Sicherung.')
  const known=new Map<string,Document|null>()
  const revision=new Map<string,number>()
  for(const [id,h] of Object.entries(sync.base)){
@@ -117,13 +118,20 @@ export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'r
  const old=documents(workspaceSnapshot()),log=exportLog()
  const incoming=mode==='copy'?independentCopy(payload.documents):payload.documents
  const first=incoming.find(d=>d.book.id===payload.rootEventIds[0])??incoming[0]
+ function verify(){
+    for(const d of incoming)validateLive(d)
+    const booksSorted=()=>JSON.parse(store.getItem(BOOKS)??"[]").sort((a:{id:string},b:{id:string})=>a.id.localeCompare(b.id))
+    const expected=canonical(booksSorted())
+    prepareNumbers()
+    if(canonical(booksSorted())!==expected)throw Error('Nummernkreis und verbindliche Paarungen stimmen nicht überein.')
+ }
  if(mode==='resume'){
    const src=payload.sync
    if(!cloud||!src.owner||log.owner!==src.owner||log.pending.length)throw Error('Im ursprünglichen Online-Konto öffnen und ausstehende Änderungen zuerst sichern oder synchronisieren.')
    const scope=closure(payload.rootEventIds,src.pending)
    const keep=old.filter(d=>!scope.includes(d.book.id))
    const merged={...src,base:{...log.base,...src.base},revision:{...log.revision,...src.revision},modified:{...log.modified,...src.modified},attempted:{...log.attempted,...src.attempted}}
-   await recoverCloud([...keep,...incoming],merged)
+   await recoverCloud([...keep,...incoming],merged,verify)
    await synchronize()
  }else{
    if(cloud&&mode==='identity')throw Error('Identische Wiederherstellung bitte im lokalen Bereich durchführen.')
@@ -133,11 +141,7 @@ export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'r
    runLocalEventBatch(()=>{
     checkpoint('Vor Wiederherstellung',old,log)
     for(const [k,v] of merged)store.setItem(k,v)
-    for(const d of incoming)validateLive(d)
-    const booksSorted=()=>JSON.parse(store.getItem(BOOKS)??"[]").sort((a:{id:string},b:{id:string})=>a.id.localeCompare(b.id))
-    const expected=canonical(booksSorted())
-    prepareNumbers()
-    if(canonical(booksSorted())!==expected)throw Error('Nummernkreis und verbindliche Paarungen stimmen nicht überein.')
+    verify()
    })
    await flush()
  }

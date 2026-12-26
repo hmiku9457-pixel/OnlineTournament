@@ -14,7 +14,7 @@ import { isStageStarted } from '@/services/mockPhaseLifecycle';
 import { persistOnlineOperation, removeOnlineOperation, listPendingOnlineOperations, type PendingOnlineOperation } from '@/services/onlineOutbox';
 import { supabase } from '@/lib/supabase';
 import { backupTournamentRecord, backupTournamentName, captureTournamentBackup, validateTournamentBackup,
-  initializeRemoteTournamentStorage, runRemoteTournamentBatch, invalidateRemoteTournamentStorage, initialTournamentBackup, hasPendingRemoteWrites, getTournamentStorageError, markRemoteWorkspaceStale, RemoteWriteUnavailableError, type TournamentBackup } from '@/services/localTournamentStorage';
+  initializeRemoteTournamentStorage, runLocalEventBatch, isRemoteTournamentStorage, runRemoteTournamentBatch, invalidateRemoteTournamentStorage, initialTournamentBackup, hasPendingRemoteWrites, getTournamentStorageError, markRemoteWorkspaceStale, RemoteWriteUnavailableError, type TournamentBackup } from '@/services/localTournamentStorage';
 
 import { buildNewTournament, type CreateMockTournamentInput } from '@/services/mockTournamentStore';
 import type { DemoTournament } from '@/data/demoTournaments';
@@ -448,7 +448,7 @@ export async function adoptOnlineResultReports(requested:readonly OnlineResultRe
     if(invalid)throw new Error(invalid);
   }
   requested.forEach(check);
-  return runRemoteTournamentBatch(()=>{
+  return (isRemoteTournamentStorage()?runRemoteTournamentBatch:runLocalEventBatch)(()=>{
     for(const row of requested){
       check(row);
       completeMockMatch(row.matchId,row.aSets!,'FINISHED',true);

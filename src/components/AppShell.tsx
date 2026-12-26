@@ -1,3 +1,4 @@
+import {cloud} from '@/services/syncEngine'
 import { useEffect, useState } from 'react';
 import './AppShell.css';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -190,7 +191,7 @@ export function AppShell() {
           <section className="sidebar-tournament-section" aria-labelledby="sidebar-tournaments-heading">
             <h2 id="sidebar-tournaments-heading" className="sidebar-tournament-heading">Turniere &amp; Veranstaltungen</h2>
             <nav className="nav sidebar-navigation" aria-label="Turniernavigation">
-              <NavLink to="/" end><SidebarIcon name="grid"/><span>Lokale Turniere</span></NavLink>
+              <NavLink to="/" end><SidebarIcon name="grid"/><span>{cloud?'Turniere im Arbeitsbereich':'Lokale Turniere'}</span></NavLink>
               <NavLink to="/events" title="Veranstaltungen und Tagesübersicht"><SidebarIcon name="calendar"/><span>Veranstaltungen</span></NavLink>
               <NavLink to="/tournaments/new"><SidebarIcon name="plus"/><span>Turnier erstellen</span></NavLink>
               <NavLink to="/online" className="sidebar-mobile-login"><SidebarIcon name="cloud"/><span>Online-Turniere</span></NavLink>

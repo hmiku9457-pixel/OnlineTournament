@@ -4,6 +4,9 @@ alter table tournament_private.online_events
  add column numbering_active boolean not null default false,
  add column next_match_number integer not null default 1 check(next_match_number between 1 and 100001);
 alter table tournament_private.online_tournaments add column numbering_active boolean not null default false;
+-- Numbering flags are metadata. A checkpoint belongs to a new sport revision only.
+create or replace trigger checkpoint_online_revision after insert or update of revision on tournament_private.online_tournaments
+for each row execute function tournament_private.checkpoint_online_revision();
 create table tournament_private.online_event_leases(
  event_id uuid primary key references tournament_private.online_events,
  generation bigint not null check(generation>0), token uuid, device uuid, session_id uuid, expires_at timestamptz not null

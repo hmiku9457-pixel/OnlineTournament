@@ -53,7 +53,7 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
   return <div className="tournament-dashboard">
     <header className="dashboard-page-hero"><div><h1>Turniersicherungen</h1><p className="muted">Vollständige Veranstaltungen einschließlich ausstehender Änderungen sichern oder auf einem anderen Rechner fortsetzen.</p></div><Link className="btn" to="/">Zur Übersicht</Link></header>
     {message && <p className="callout" role="status">{message}</p>}
-    <section className="card"><label className="field">Beim Import<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>{cloud?<option value="resume">Online-Veranstaltung fortsetzen</option>:<option value="identity">Identisch wiederherstellen</option>}<option value="copy">Als unabhängige Kopie importieren</option></select></label>
+    <section className="card"><label className="field">Beim Import<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>{inWorkspace?<option value="resume">Online-Veranstaltung fortsetzen</option>:<option value="identity">Identisch wiederherstellen</option>}<option value="copy">Als unabhängige Kopie importieren</option></select></label>
     {checkpoints().length>0&&<details><summary>Automatische Wiederherstellungspunkte</summary>{checkpoints().map((c,i)=><div className="actions" key={i}>{c.reason} · {new Date(c.at).toLocaleString('de-DE')}<button className="btn small" onClick={()=>void run(async()=>downloadBackup(await pack(c.docs,c.log,c.docs.map(d=>d.book.id))))}>Stand sichern</button></div>)}</details>}
     </section>
     <section className="card"><h2>Lokale Turniere</h2>
@@ -82,7 +82,7 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
         {cloud.map((item) => <div key={item.id} style={{ marginTop: 12 }}>
           <strong>{item.tournament_name}</strong><p className="muted">{new Date(item.created_at).toLocaleString('de-DE')}</p>
           <div className="actions">
-            <button className="btn small primary" disabled={busy || local.some(t => t.id === item.tournament_id)} onClick={() => void run(async () => restore(await loadCloudBackup(item.id)))}>Lokal wiederherstellen</button>
+            <button className="btn small primary" disabled={busy} onClick={() => void run(async () => restore(await loadCloudBackup(item.id)))}>Wiederherstellen</button>
             {local.some(t => t.id === item.tournament_id) && <span className="muted">Bereits lokal vorhanden</span>}
             {removeId === item.id ? <><button className="btn small danger" disabled={busy} onClick={() => void run(async () => { await deleteCloudBackup(item.id); setRemoveId(null); setCloud(await listCloudBackups()); setMessage('Cloud-Sicherung gelöscht.'); })}>Endgültig löschen</button><button className="btn small" disabled={busy} onClick={() => setRemoveId(null)}>Abbrechen</button></>
               : <button className="btn small" disabled={busy} onClick={() => setRemoveId(item.id)}>Sicherung löschen</button>}

@@ -1,5 +1,8 @@
+import {useLocation} from 'react-router-dom'
+import {OnlineMatchCallPanel} from './OnlineMatchCallPanel'
+import {OnlineResultInbox} from './OnlineResultInbox'
 import {useEffect,useState} from 'react'
-import {status,goOffline,synchronize,leaveWorkspace,chooseServer,cloud} from '@/services/syncEngine'
+import {status,routeChanged,goOffline,synchronize,leaveWorkspace,chooseServer,cloud} from '@/services/syncEngine'
 import {captureEventBackup,downloadBackup} from '@/services/eventBackup'
 import {books} from '@/services/workspaceState'
 import {moveMember,listEvents,type TournamentEvent} from '@/domain/eventStore'
@@ -7,6 +10,10 @@ import {getAllMockTournaments} from '@/services/mockTournamentStore'
 import {eventControlState} from '@/services/eventControlState'
 
 export function WorkspaceStatus({children}:{children:React.ReactNode}){
+ const route=useLocation()
+ const tournament=route.pathname.match(/^\/tournaments\/([^/]+)\/control/)?.[1]
+ const [reports,setReports]=useState(false),[calls,setCalls]=useState(false)
+ useEffect(()=>{routeChanged()},[route.pathname,route.search])
  const [state,set]=useState(status),[message,show]=useState('')
  const [offlineReady,ready]=useState(false)
  useEffect(()=>{
@@ -34,7 +41,11 @@ export function WorkspaceStatus({children}:{children:React.ReactNode}){
  <button className="btn small" onClick={()=>run(async()=>downloadBackup(await captureEventBackup()))}>Alles sichern</button>
  <button className="btn small" onClick={()=>run(leaveWorkspace)}>Freigeben und zurück</button>
  </section>}
- <div style={{display:'contents'}} inert={blocked}>{children}</div>
+ {mode==='online'&&tournament&&<>
+ <OnlineMatchCallPanel key={'calls'+tournament} id={tournament} disabled={pending>0||reports} onBusyChange={setCalls}/>
+ <OnlineResultInbox key={'inbox'+tournament} id={tournament} disabled={pending>0||calls} onBusyChange={setReports} onApplied={()=>void synchronize()}/>
+ </>}
+ <div style={{display:'contents'}} inert={blocked||reports||calls}>{children}</div>
  </>
 }
 export function Transfer({event,refresh}:{event:TournamentEvent;refresh:(rows:TournamentEvent[])=>void}){
