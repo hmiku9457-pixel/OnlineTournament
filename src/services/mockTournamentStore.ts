@@ -1,3 +1,5 @@
+import {saveEventInTransaction,type TournamentEvent} from '@/domain/eventStore'
+import {runLocalEventBatch as createBatch} from './localTournamentStorage'
 import { buildTestTournament } from '@/domain/eventTestCopy';
 import { rescheduleEventTournament } from '@/domain/eventSchedule';
 import { localTournamentStorage, flushPendingLocalTournamentWrites } from '@/services/localTournamentStorage';
@@ -395,8 +397,13 @@ export function createMockTournament(input: CreateMockTournamentInput): DemoTour
 
 /** Interactive creations wait for the canonical multi-key IndexedDB commit
  * before the wizard clears its draft or navigates away. */
-export async function createMockTournamentAtomic(input: CreateMockTournamentInput): Promise<DemoTournament> {
-  const tournament = createMockTournament(input);
+export async function createMockTournamentAtomic(input: CreateMockTournamentInput,target?:TournamentEvent): Promise<DemoTournament> {
+  await flushPendingLocalTournamentWrites()
+  const tournament = createBatch(()=>{
+    const t=createMockTournament(input)
+    if(target)saveEventInTransaction({...target,members:[...target.members.filter(id=>id!==input.overwriteTournamentId),t.id]},null)
+    return t
+  })
   await flushPendingLocalTournamentWrites();
   return tournament;
 }

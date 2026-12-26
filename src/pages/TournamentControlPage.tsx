@@ -355,7 +355,7 @@ function StageCompetitionView({
                   const opponentCurrentRecord = getSwissCurrentRecord(tournament, stage, opponent);
                   const result = resultForMatchParticipant({ ...match, score: match.status === 'FINISHED' ? match.score : '–' }, selectedSwissPlayer);
                   return <div className={`player-game-row swiss-player-game-row ${matchVisualClass(match.status)}`} title={matchVisualLabel(match.status)} key={match.id}>
-                    <span className="muted swiss-history-round">{match.round}</span>
+                    <span className="muted swiss-history-round">{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</span>
                     <span className="swiss-history-opponent"><strong>{opponent}</strong><span className="swiss-record" title="Bilanz des Gegners vor der Runde">{opponentRecord}</span><span className="swiss-record swiss-record-current" title="Aktuelle Bilanz des Gegners">{opponentCurrentRecord}</span></span>
                     <PlayerGameOutcome score={result.score} finished={match.status === 'FINISHED'} wonByDecision={match.decisionSide ? match.decisionSide === (match.sideA === selectedSwissPlayer ? 'A' : 'B') : undefined} />
                     <MatchResultDetails score={result.score} sets={result.sets} sport={tournament.sport} decision={match.decision} decisionReversed={match.sideB === selectedSwissPlayer} onOpenResult={['LIVE', 'READY', 'CONFIRMATION', 'FINISHED'].includes(match.status) && onEditResult ? () => { setSelectedSwissPlayer(null); onEditResult(match.id); } : undefined} />
@@ -1196,7 +1196,7 @@ export function TournamentControlPage() {
                     </div>
                     {match ? (
                       <>
-                        <span className="muted">{match.phase} · {match.round}{sportScoring(match.sport).mode === 'sets' ? ` · BO${match.bestOf}` : ''}</span>
+                        <span className="muted">{match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}{sportScoring(match.sport).mode === 'sets' ? ` · BO${match.bestOf}` : ''}</span>
                         {elapsedMatchMinutes(match.startedAt,Date.now())!==null&&<span className="muted" title="Zeit seit der ersten Zuweisung einschließlich Unterbrechungen">Seit erster Zuweisung: {elapsedMatchMinutes(match.startedAt,Date.now())} Min.</span>}
                         <SportResultEntry
                           match={match}
@@ -1586,9 +1586,9 @@ export function TournamentControlPage() {
                   >
                     <span className="queue-position" title="Ursprüngliche Position in der Warteliste">{queuePositions.get(match.id)}</span>
                     <div className="match-queue-main">
-                      <strong>{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>} <em className="pause-time">{formatPlayerRest(match.pauseA)}</em>{busyA && <span className="queue-player-table-flag">Bereits an {venueName(busyA.table)}</span>}</strong>
+                      <strong>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>} <em className="pause-time">{formatPlayerRest(match.pauseA)}</em>{busyA && <span className="queue-player-table-flag">Bereits an {venueName(busyA.table)}</span>}</strong>
                       <strong>{match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>} <em className="pause-time">{formatPlayerRest(match.pauseB)}</em>{busyB && <span className="queue-player-table-flag">Bereits an {venueName(busyB.table)}</span>}</strong>
-                      <span className="muted">{match.phase} · {match.round}{match.matchDay ? ` · Spieltag ${match.matchDay}` : ''}{match.note ? ` · ${venueMessage(match.note)}` : ''}</span>
+                      <span className="muted">{match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}{match.matchDay ? ` · Spieltag ${match.matchDay}` : ''}{match.note ? ` · ${venueMessage(match.note)}` : ''}</span>
                       {isBusy && <span className="queue-conflict-hint">Zuweisung möglich, sobald {busyPlayers.length === 1 ? 'dieser Teilnehmer wieder frei ist.' : 'beide Teilnehmer wieder frei sind.'}</span>}
                       {!isBusy && !canAssign && tournament.status === 'RUNNING' && freeTables.length === 0 && <span className="queue-conflict-hint">Aktuell kein freier, ungesperrter {venue.singular} verfügbar.</span>}
                       {!canAssign && tournament.status === 'PAUSED' && <span className="queue-conflict-hint">Neue Zuweisungen während der Turnierpause gesperrt.</span>}
@@ -1809,8 +1809,8 @@ export function TournamentControlPage() {
               <tbody>{filteredTournamentMatches.map((match) => (
                 <tr key={match.id} className={matchVisualClass(match.status)} title={matchVisualLabel(match.status)}>
                   <td><span className={`badge match-status-table-badge ${matchVisualClass(match.status)}`}>{matchStatusLabel(match.status)}</span></td>
-                  <td>{match.phase}<div className="muted">{match.round}</div></td>
-                  <td><strong>{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>}</strong><div>{match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</div></td>
+                  <td>{match.phase}<div className="muted">{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</div></td>
+                  <td><strong>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>}</strong><div>{match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</div></td>
                   <td>{formatMockMatchRest(match, 'A')} / {formatMockMatchRest(match, 'B')}</td>
                   <td>{venueMessage(match.table)}</td><td>{match.score} {match.extraTimeProgress ? 'n.V. · LIVE' : scoreDecisionSuffix(match.decision)}</td>
                   <td><div className="actions compact-actions"><button className="btn small" type="button" onClick={() => setAdminEditMatchId(match.id)}>Ergebnis anzeigen</button>{match.status === 'FINISHED' && canEditMockMatch(tournament, match.id) && <button className="btn small" type="button" onClick={() => setAdminEditMatchId(match.id)}>Bearbeiten</button>}</div></td>
@@ -1989,7 +1989,7 @@ export function TournamentControlPage() {
                         const stage = tournament.stages.find((item) => item.id === match.stageId);
                         return <tr key={match.id} className={matchVisualClass(match.status)} title={matchVisualLabel(match.status)}>
                           <td>{match.phase}</td>
-                          <td>{match.round}</td>
+                          <td>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</td>
                           <td>{match.sideA === participantPanel.name ? match.sideB : match.sideA}</td>
                           <td>{matchStatusLabel(match.status)}</td>
                           <td><MatchResultDetails {...resultForMatchParticipant(match, participantPanel.name)} sport={tournament.sport} decision={match.decision} decisionReversed={match.sideB === participantPanel.name} /></td>

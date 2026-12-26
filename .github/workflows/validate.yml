@@ -1,0 +1,51 @@
+name: Release checks
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+        env:
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: tournament_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d tournament_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/tournament_ci
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Locked install
+        run: |
+          npm install --global npm@10.9.4 --engine-strict=false
+          test "$(npm -v)" = 10.9.4
+          npm ci --no-fund --no-audit
+          git diff --exit-code package-lock.json
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:db
+      - run: npm run build
+      - run: node_modules/.bin/playwright install --with-deps chromium
+      - name: Browser regressions and offline restart on release build
+        run: bash scripts/browser-tests.sh
+      - name: Dependency audit (advisory)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: dist
+          retention-days: 30

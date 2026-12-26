@@ -1,4 +1,4 @@
-import {listEvents,deleteEvent,type TournamentEvent} from '@/domain/eventStore';
+import {listEvents,deleteEvent,removeEventInTransaction,notifyEvents,type TournamentEvent} from '@/domain/eventStore';
 import {eventControlForTournament,eventControlState} from '@/services/eventControlState';
 import {getAllMockTournaments} from '@/services/mockTournamentStore';
 import {deleteLocalTournamentRecords,flushPendingLocalTournamentWrites,isRemoteTournamentStorage,getTournamentStorageError} from '@/services/localTournamentStorage';
@@ -21,12 +21,7 @@ export async function deleteStoredEvent(event:TournamentEvent,ownerId:string|nul
   const others=(await listEvents(null)).filter(e=>e.source==='local'&&e.id!==event.id&&e.members.some(id=>ids.has(id)));
   if(others.length)throw new Error('Turniere sind noch anderen Veranstaltungen zugeordnet: '+others.map(e=>e.name).join(', ')+'.');
  }
- await deleteEvent(event,ownerId);
- if(includeTournaments){
-  try{
-   const linked=(await listEvents(null)).filter(e=>e.source==='local'&&e.members.some(id=>event.members.includes(id)));
-   if(linked.length||event.members.some(id=>eventControlForTournament(id)))throw new Error('Turnierzuordnungen haben sich geändert.');
-   await deleteLocalTournamentRecords(event.members);
-  }catch(e){throw new Error('Die Veranstaltung wurde gelöscht. Die Turniere konnten nicht vollständig gelöscht werden; bitte unter Lokale Turniere prüfen. '+(e instanceof Error?e.message:''));}
- }
+ if(!includeTournaments)return deleteEvent(event,ownerId)
+ await deleteLocalTournamentRecords(event.members,()=>removeEventInTransaction(event,ownerId))
+ await notifyEvents()
 }

@@ -1,3 +1,5 @@
+import {Transfer} from '@/components/WorkspaceStatus'
+import {cloud,legacyTest,cloudLink} from '@/services/syncEngine'
 import {EventParticipantsPanel} from '@/components/EventParticipantsPanel';
 import type {EventRosterPerson} from '@/domain/eventRoster';
 import { EventForecastPanel } from '@/components/EventForecastPanel';
@@ -24,7 +26,7 @@ import { eventPlanFromTournament,eventPlanFromDraft,eventDays,plansOnDay,eventDa
 import { toLocalDateTime } from '@/domain/tournamentSchedule';
 import { disciplineLabel } from '@/domain/sports';
 
-const sourceLabels:Record<EventSource,string>={local:'Lokal',online:'Online',draft:'Entwurf'};
+const sourceLabels:Record<EventSource,string>={local:cloud?'Online':'Lokal',online:'Online',draft:'Entwurf'};
 const palette=['#315b88','#12746e','#76528e','#a34d25','#4b6685','#39774c','#8d4666','#546d34'];
 const time=(n:number)=>toLocalDateTime(new Date(n)).slice(11);
 const dateLabel=(d:string)=>d.split('-').reverse().join('.');
@@ -42,8 +44,9 @@ function EventActionDialog({title,locked,onClose,children}:{title:string;locked:
 }
 export function EventSchedulePage(){
  const {session}=useAccount();
- return <EventScheduleWorkspace key={session?.user.id??'local'} ownerId={session?.user.id&&!session.user.is_anonymous?session.user.id:null}/>;
+ return <EventScheduleWorkspace key={session?.user.id??'local'} ownerId={legacyTest&&session?.user.id&&!session.user.is_anonymous?session.user.id:null}/>;
 }
+function sessionLink(){return <a className="btn small" href={cloudLink('/events')}>Online-Veranstaltungen öffnen</a>}
 function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const signedIn=!!ownerId;
  const [params]=useSearchParams();
@@ -290,9 +293,11 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
  const axisLabel=(n:number)=>n===bounds?.[1]?'24:00':time(n);
  const comparisonEnd=(end:number|null)=>{if(end===null)return '–';const value=toLocalDateTime(new Date(end));return value.slice(0,10)===edit?.original.scheduledStart?.slice(0,10)?value.slice(11):dateLabel(value.slice(0,10))+' '+value.slice(11);};
  return <div className="tournament-dashboard event-schedule-page">
-  <header className="dashboard-page-hero event-page-heading"><div><h1>{overview?'Veranstaltungen':event?event.name:'Tagesübersicht'}</h1><p className="muted">{overview?'Alle gespeicherten Veranstaltungen auf einen Blick.':event?event.members.length+' verknüpfte Turniere · '+sourceLabels[event.source]+(event.cloud?' · In Supabase gespeichert':' · Veranstaltung in diesem Browser gespeichert'):'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div>
+  <header className="dashboard-page-hero event-page-heading"><div><h1>{overview?'Veranstaltungen':event?event.name:'Tagesübersicht'}</h1><p className="muted">{overview?'Alle gespeicherten Veranstaltungen auf einen Blick.':event?event.members.length+' verknüpfte Turniere · '+sourceLabels[event.source]+(event.cloud||cloud?' · Online-Arbeitsbereich':' · Veranstaltung in diesem Browser gespeichert'):'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div>
    {overview?<Link className="btn small" to="/events/schedule" aria-disabled={savingEvent||!!editor} onClick={e=>{if(savingEvent||editor)e.preventDefault();}}>Tagesübersicht aller Turniere</Link>:<Link className="btn small" to="/events" aria-disabled={savingEvent||savingStart||hallEditing||!!edit||!!editor} onClick={e=>{if(savingEvent||savingStart||hallEditing||edit||editor)e.preventDefault();}}>Zurück zu Veranstaltungen</Link>}
   </header>
+  {event?.source==='local'&&<Transfer event={event} refresh={setEvents}/>}
+  {!cloud&&!legacyTest&&overview&&sessionLink()}
   <section className="card event-management" aria-label="Veranstaltungen">
    <div className={'event-toolbar event-compact-toolbar'+(event?.source==='local'?' is-local-event':'')}>
    {!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
@@ -316,7 +321,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {editor&&<section className="event-editor event-editor-compact" aria-label={editor.id?'Veranstaltung bearbeiten':'Veranstaltung erstellen'}>
     <div className="event-editor-fields">
      <label className="field">Veranstaltungsname<input maxLength={100} disabled={savingEvent} value={editor.name} onChange={e=>setEditor({...editor,name:e.target.value})}/></label>
-     <label className="field">Speicherart<select disabled={!!editor.id||savingEvent} value={editor.source} onChange={e=>{resetMemberFilter();setEditor({...editor,source:e.target.value as 'local'|'online',members:[]});}}><option value="local">Lokale Turniere</option>{signedIn&&<option value="online">Online-Turniere</option>}</select></label>
+     <label className="field">Speicherart<select disabled={!!editor.id||savingEvent} value={editor.source} onChange={e=>{resetMemberFilter();setEditor({...editor,source:e.target.value as 'local'|'online',members:[]});}}><option value="local">{cloud?'Online-Turniere':'Lokale Turniere'}</option>{signedIn&&<option value="online">Online-Turniere</option>}</select></label>
     </div>
     <div className="event-member-tools">
      <h3>Turniere zuordnen (optional) <span className="event-member-count">{editor.members.length} ausgewählt</span></h3>
@@ -394,6 +399,8 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
      <header className="event-start-collapse-head">
       <div><h3 id="event-start-heading">Startzeit ändern</h3><span>{edit.original.name} · {dateLabel(edit.original.scheduledStart!.slice(0,10))}</span></div>
      </header>
+  {event?.source==='local'&&<Transfer event={event} refresh={setEvents}/>}
+  {!cloud&&!legacyTest&&overview&&sessionLink()}
     <fieldset className="event-action-fields" disabled={savingStart}>
      <label className="event-start-label" htmlFor="event-new-start">Neue Startzeit</label>
      <div className="event-start-controls"><ClockTimePicker id="event-new-start" label="Startzeit" value={edit.time} onChange={value=>setEdit(old=>old?{...old,time:value}:old)}/>

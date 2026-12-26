@@ -1,0 +1,54 @@
+import {useEffect,useState} from 'react'
+import {status,goOffline,synchronize,leaveWorkspace,chooseServer,cloud} from '@/services/syncEngine'
+import {captureEventBackup,downloadBackup} from '@/services/eventBackup'
+import {books} from '@/services/workspaceState'
+import {moveMember,listEvents,type TournamentEvent} from '@/domain/eventStore'
+import {getAllMockTournaments} from '@/services/mockTournamentStore'
+import {eventControlState} from '@/services/eventControlState'
+
+export function WorkspaceStatus({children}:{children:React.ReactNode}){
+ const [state,set]=useState(status),[message,show]=useState('')
+ const [offlineReady,ready]=useState(false)
+ useEffect(()=>{
+  const refresh=()=>set(status())
+  const rejected=(e:Event)=>show((e as CustomEvent<string>).detail)
+  window.addEventListener('workspace-status',refresh)
+  window.addEventListener('workspace-rejected',rejected)
+  if('serviceWorker' in navigator)void navigator.serviceWorker.ready.then(()=>ready(true))
+  return ()=>{window.removeEventListener('workspace-status',refresh);window.removeEventListener('workspace-rejected',rejected)}
+ },[])
+ const {mode,detail,pending}=state
+ const blocked=!['online','offline','local','viewer'].includes(mode)
+ const run=(action:()=>Promise<unknown>)=>{show('');void action().catch(e=>show(String(e)))}
+ return <>
+ {message&&<div className="workspace-toast" role="alert">{message} <button className="btn small" onClick={()=>show('')}>Schließen</button></div>}
+ {cloud&&mode!=='viewer'&&<section className="workspace-bar no-print" role="status">
+ <strong>{{online:'Online',offline:'Offlinebetrieb',loading:'Lade Arbeitsbereich …',denied:'Zugriff gesperrt',disconnected:'Verbindung verloren',conflict:'Abgleich erforderlich',locked:'Bearbeitung gesperrt',local:'Lokal'}[mode]}</strong>
+ {detail&&<span>{detail}</span>}
+ {pending>0&&<span>{pending} ausstehend</span>}
+ {!offlineReady&&<span>Offline-Neustart noch nicht bereit</span>}
+ {mode==='offline'&&<span>Nur auf diesem Gerät aktuell</span>}
+ {['disconnected','conflict'].includes(mode)&&<button className="btn small primary" onClick={()=>{if(confirm('Lokal weiterarbeiten? Andere Geräte können zwischenzeitlich Änderungen vornehmen. Bei Konflikten bleiben beide Fassungen gesichert.'))run(goOffline)}}>Offline weiterarbeiten</button>}
+ {mode==='conflict'&&<button className="btn small" onClick={()=>{if(confirm('Serverstand übernehmen? Lokale Änderungen bleiben als Wiederherstellungspunkt gesichert.'))run(chooseServer)}}>Serverstand übernehmen</button>}
+ {mode!=='conflict'&&<button className="btn small" onClick={()=>run(synchronize)}>Abgleichen</button>}
+ <button className="btn small" onClick={()=>run(async()=>downloadBackup(await captureEventBackup()))}>Alles sichern</button>
+ <button className="btn small" onClick={()=>run(leaveWorkspace)}>Freigeben und zurück</button>
+ </section>}
+ <div style={{display:'contents'}} inert={blocked}>{children}</div>
+ </>
+}
+export function Transfer({event,refresh}:{event:TournamentEvent;refresh:(rows:TournamentEvent[])=>void}){
+ const [id,select]=useState(''),[target,choose]=useState(''),[message,show]=useState('')
+ const [rows,set]=useState<TournamentEvent[]>([])
+ useEffect(()=>{void listEvents(null).then(set)},[event])
+ const book=books().find(b=>b.id===event.id)
+ const choices=getAllMockTournaments().filter(t=>event.members.includes(t.id)&&!book?.active.includes(t.id))
+ const targets=rows.filter(e=>e.source==='local'&&e.id!==event.id&&!eventControlState(e.id))
+ if(!choices.length||!targets.length||eventControlState(event.id))return null
+ return <details className="card"><summary>Turnier verschieben</summary>
+ <div className="actions">
+ <select aria-label="Turnier verschieben" value={id} onChange={e=>select(e.target.value)}><option value="">Turnier auswählen</option>{choices.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select>
+ <select aria-label="Zielveranstaltung" value={target} onChange={e=>choose(e.target.value)}><option value="">Zielveranstaltung</option>{targets.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select>
+ <button className="btn small" disabled={!id||!target} onClick={()=>{void moveMember(id,event,targets.find(t=>t.id===target)!).then(()=>listEvents(null)).then(updated=>{set(updated);refresh(updated);select('');show('Turnier verschoben.')}).catch(e=>show(String(e)))}}>Verschieben</button>
+ {message&&<span role="status">{message}</span>}</div></details>
+}

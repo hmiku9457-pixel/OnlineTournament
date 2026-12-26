@@ -1,34 +1,24 @@
-const CACHE_NAME = 'online-tournament-shell-v2';
-const SHELL = ['./', './index.html', './manifest.webmanifest'];
-
-self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)));
-  self.skipWaiting();
+const CACHE_NAME = 'online-tournament-shell-__RELEASE__';
+const files = /* PRECACHE */ [];
+const scope = self.registration.scope;
+const allowed = new Set(files.map(file => new URL(file, scope).href));
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(
+    [...allowed].map(url => new Request(url, {cache:'reload'})))));
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((key) => key.startsWith('online-tournament-shell-') && key !== CACHE_NAME).map((key) => caches.delete(key))))
-    .then(() => self.clients.claim()));
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(key => key.startsWith('online-tournament-shell-') && key !== CACHE_NAME)
+    .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
-
-self.addEventListener('fetch', (event) => {
+self.addEventListener('fetch', event => {
   const request = event.request;
+  if (request.method !== 'GET' || !request.url.startsWith(scope) || request.headers.has('authorization')) return;
   const url = new URL(request.url);
-  // Never cache Supabase, authenticated requests, or auth callback URLs.
-  if (request.method !== 'GET' || url.origin !== self.location.origin
-    || !url.pathname.startsWith(new URL(self.registration.scope).pathname)
-    || request.headers.has('authorization') || url.search) return;
-  event.respondWith(fetch(request).then((response) => {
-    if (response.ok && response.type === 'basic') {
-      const copy = response.clone();
-      void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
-    }
-    return response;
-  }).catch(async () => {
-    const cached = await caches.match(request);
-    if (cached) return cached;
-    if (request.mode === 'navigate') return await caches.match('./index.html') || Response.error();
-    return Response.error();
-  }));
+  const index = new URL('index.html', scope).href;
+  const nav = request.mode === 'navigate' && [scope, index].includes(url.origin + url.pathname)
+    && [...url.searchParams.keys()].every(k => k === 'online' || k === 'workspace');
+  const key = nav ? index : request.url;
+  if (!allowed.has(key)) return;
+  event.respondWith(caches.open(CACHE_NAME).then(async cache => (await cache.match(key)) || fetch(request)));
 });

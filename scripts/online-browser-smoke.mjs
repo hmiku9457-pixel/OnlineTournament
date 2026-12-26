@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 // against a deliberately controlled HTTP contract. Actual SQL is tested separately.
 const base = process.env.E2E_ONLINE_BASE_URL ?? 'http://127.0.0.1:4174';
 const api = 'https://online-smoke.supabase.co';
-const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ headless: true, executablePath:process.env.CHROMIUM_PATH, args: ['--no-sandbox','--disable-gpu'] });
 const user = { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated',
   role: 'authenticated', email: 'online-smoke@example.invalid', app_metadata: {}, user_metadata: {},
   created_at: '2026-01-01T00:00:00Z', is_anonymous: false };

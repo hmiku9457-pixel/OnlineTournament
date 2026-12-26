@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ headless: true, executablePath:process.env.CHROMIUM_PATH, args: ['--no-sandbox','--disable-gpu'] });
 const base = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:4173';
 
 async function next(page) {
@@ -997,7 +997,7 @@ try {
   await damagedPage.locator('.creation-page-container').waitFor();
   await damagedPage.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('online-tournament:local-state:v1', 1);
+      const request = indexedDB.open('online-tournament:workspace:v2', 1);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

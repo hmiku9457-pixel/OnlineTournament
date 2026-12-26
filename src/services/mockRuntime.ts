@@ -1,3 +1,5 @@
+import {numberOf} from './workspaceState';
+import {isPreparingWorkspace,workspaceConfigured} from './localTournamentStorage';
 import { eventControlForTournament,eventControlState,type EventControlState } from '@/services/eventControlState';
 import { eventSidePeople,eventPersonConflict } from '@/domain/eventPeople';
 import { eligibleEventTables,eventTableLimit } from '@/domain/eventVenue';
@@ -33,6 +35,7 @@ export { getRuntimeParticipantNames } from '@/services/mockParticipants';
 export type MockMatchState = 'LIVE' | 'READY' | 'WAITING' | 'CONFIRMATION' | 'FINISHED' | 'CANCELLED';
 
 export interface MockRuntimeMatch {
+  matchNumber?:string;
   id: string;
   table: string;
   sideA: string;
@@ -519,7 +522,7 @@ function swissMatches(tournament: DemoTournament, stage: TournamentStage, result
     const pairings = savedRound?.pairs ?? (round === 1
       ? swissRoundPairings(eligible, [], results, tournament.sport)
       : swissRoundPairings(eligible, matches, results, tournament.sport));
-    if (!savedRound && isStageStarted(tournament, stage) && typeof window !== 'undefined') {
+    if ((!workspaceConfigured()||isPreparingWorkspace()) && !savedRound && isStageStarted(tournament, stage) && typeof window !== 'undefined') {
       writeSwissFixtures([
         ...readSwissFixtures().filter((item) => !(item.tournamentId === tournament.id && item.stageId === stage.id && item.round === round)),
         { tournamentId: tournament.id, stageId: stage.id, round, pairs: pairings },
@@ -605,6 +608,7 @@ function applyStoredState(match: MockRuntimeMatch, storedResults: ReadonlyMap<st
   const status = savedResult?.status === 'FINISHED' ? 'FINISHED' : savedRuntime?.status ?? savedResult?.status ?? match.status;
   return {
     ...match,
+    matchNumber:numberOf(match.id),
     table: savedRuntime?.table ?? match.table,
     status,
     startedAt: savedRuntime?.startedAt,

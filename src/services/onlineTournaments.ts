@@ -341,7 +341,7 @@ async function publishSpectatorDetails(start:NonNullable<typeof workspaceRevisio
     const rank=(status:string)=>['LIVE','READY','CONFIRMATION'].includes(status)?0:status==='FINISHED'?1:2;
     const finishTimes=getMockRecordedFinishTimes();
     rows.sort((a,b)=>rank(a.status)-rank(b.status)||(a.status==='FINISHED'&&b.status==='FINISHED'?(finishTimes.get(b.id)??0)-(finishTimes.get(a.id)??0):0));
-    const matches=rows.slice(0,5000).map(m=>({sideA:m.sideA,sideB:m.sideB,phase:m.phase,round:m.round,status:m.status,
+    const matches=rows.slice(0,5000).map(m=>({sideA:m.sideA,sideB:m.sideB,phase:m.phase,round:m.matchNumber?'#'+m.matchNumber+' · '+m.round:m.round,status:m.status,
       table:m.table,score:[m.score,scoreDecisionSuffix(m.decision)].filter(Boolean).join(' '),sets:(m.sets??[]).map(s=>({sideAScore:s.sideAScore,sideBScore:s.sideBScore}))}));
     if(workspaceRevision!==start||hasPendingRemoteWrites()||getTournamentStorageError())return;
     if(plan.player===true) {
@@ -485,4 +485,9 @@ export async function recallOnlineMatchCall(call:DirectorMatchCall):Promise<void
  if(!start||start.revision!==call.revision||hasPendingRemoteWrites()||getTournamentStorageError()||!supabase)throw new Error('Bitte aktuellen Datenbankstand prüfen.');
  const {data,error}=await supabase.rpc('recall_online_match_call',{p_id:start.id,p_token:start.token,p_call_id:call.callId,p_revision:start.revision}).abortSignal(AbortSignal.timeout(8000));
  if(error||data!==true)throw new Error(error?.message??'Aufruf nicht bestätigt.');
+}
+
+export async function publishWorkspace(id:string,revision:number,ownerId:string,token:string) {
+ workspaceRevision={id,revision,ownerId,token}
+ await publishSpectatorDetails(workspaceRevision).catch(()=>{})
 }

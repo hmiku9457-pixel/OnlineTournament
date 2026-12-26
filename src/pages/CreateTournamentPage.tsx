@@ -1,3 +1,4 @@
+import {cloud,cloudLink,legacyTest} from '@/services/syncEngine'
 import { useAccount } from '@/lib/useAccount';
 import { prepareOnlineCreation, commitOnlineCreation, onlineWorkspaceUrl, type OnlineCreationAttempt } from '@/services/onlineTournaments';
 import { prestartRecoveryStorageKey } from '@/services/localTournamentStorage';
@@ -458,9 +459,9 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const savedDraftId = new URLSearchParams(location.search).get('draft');
   const creationEventId = !prestart ? new URLSearchParams(location.search).get('event') : null;
   const creationEventUrl = creationEventId ? '/events/schedule?event='+encodeURIComponent(creationEventId) : null;
-  const eventOnlineMode = new URLSearchParams(location.search).get('mode') === 'online';
+  const eventOnlineMode = legacyTest&&new URLSearchParams(location.search).get('mode') === 'online';
   const { session } = useAccount();
-  const [onlineCreation, setOnlineCreation] = useState(!prestart && new URLSearchParams(location.search).get('mode') === 'online');
+  const [onlineCreation, setOnlineCreation] = useState(legacyTest&&!prestart && new URLSearchParams(location.search).get('mode') === 'online');
   const onlineAttempt = useRef<OnlineCreationAttempt | null>(null);
   const sessionDraftKey = `${CREATION_DRAFT_KEY}:${savedDraftId ?? 'new'}`;
   const recoveryKey = !prestart ? creationRecoveryKey(savedDraftId) : '';
@@ -2293,6 +2294,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   async function submitTournament(overwriteExistingId?: string) {
     if (step !== 5 || !canCreate || scheduleIssues.length > 0 || submittingTournament || createdTournamentWithDraftNotice) return;
     if (onlineCreation && !session?.user.id) { setCreationError('Bitte für ein Online-Turnier zuerst anmelden.'); return; }
+    if (onlineCreation && !legacyTest) { saveCreationDraft(draftSnapshot, window.sessionStorage, sessionDraftKey); window.location.assign(cloudLink(location.pathname+location.search)); return; }
     const collision = onlineCreation ? null : findTournamentNameConflict(name);
     if (creationEventId && collision) {setCreationError('Bitte für ein neues Veranstaltungsturnier einen eindeutigen Namen verwenden.');return;}
     if (collision && !overwriteExistingId) {
@@ -2376,7 +2378,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       onlineAttempt.current ??= await prepareOnlineCreation(creationInput);
       tournament = await commitOnlineCreation(onlineAttempt.current);
     } else {
-      tournament = await createMockTournamentAtomic(creationInput);
+      tournament = await createMockTournamentAtomic(creationInput,targetEvent?.source==='local'?targetEvent:undefined);
     }
     const attachmentError=await attachCreatedEventTournament(tournament.id);
     clearCreationDraft(window.sessionStorage, sessionDraftKey);
@@ -3965,16 +3967,18 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               </div>
             </div>
             <div className="creation-storage-selector">
+              {cloud?<span>Online-Arbeitsbereich · lokal gesichert</span>:<>
               <div className="creation-storage-row">
                 <span className="creation-storage-label">Speicherort</span>
                 <div className="creation-storage-options" role="group" aria-label="Speicherort" aria-describedby="creation-storage-hint">
                   <button type="button" className="btn small" aria-pressed={!onlineCreation} disabled={!!creationEventId||submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(false)}>Lokal</button>
-                  <button type="button" className="btn small" aria-pressed={onlineCreation} disabled={!!creationEventId||submittingTournament || Boolean(onlineAttempt.current)} onClick={() => setOnlineCreation(true)}>Online (Testbetrieb)</button>
+                  <button type="button" className="btn small" aria-pressed={onlineCreation} disabled={!!creationEventId||submittingTournament || Boolean(onlineAttempt.current)} onClick={() => {setOnlineCreation(true)}}>Online (Testbetrieb)</button>
                 </div>
                 <p id="creation-storage-hint" className="creation-storage-hint">{onlineCreation ? 'Privat in Supabase · Internetverbindung erforderlich' : 'Nur in diesem Browser gespeichert'}</p>
               </div>
               {onlineAttempt.current && !submittingTournament && <div className="callout"><p>Eine frühere Online-Erstellung wurde noch nicht bestätigt. Prüfe die ursprüngliche Anfrage, ohne ein zweites Turnier anzulegen.</p><button type="button" className="btn primary" onClick={() => void retryOnlineCreation()}>Ursprüngliche Speicherung erneut versuchen</button></div>}
               {onlineCreation && !session && <p className="creation-storage-login" role="status">Bitte zuerst in einem anderen Tab <a href="#/login" target="_blank" rel="noopener noreferrer">anmelden</a>. Der Entwurf bleibt erhalten.</p>}
+            </>}
             </div>
             {minimumMatchesShortfall > 0 && (
               <div className="wizard-review-check" role="status">

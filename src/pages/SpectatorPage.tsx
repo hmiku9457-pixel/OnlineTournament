@@ -57,7 +57,7 @@ export function SpectatorPage() {
           ) : live.map((match) => (
             <article className="card spectator-match-card" key={match.id}>
               <div className="spectator-match-head"><span className="badge live">LIVE</span><strong>{venueName(match.table)}</strong></div>
-              <span className="muted">{match.round}</span>
+              <span className="muted">{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</span>
               <div className="spectator-team">{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>}</div>
               <div className="spectator-score">{match.score} {match.extraTimeProgress ? 'n.V. · LIVE' : scoreDecisionSuffix(match.decision)}</div>
               <div className="spectator-team">{match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</div>
@@ -168,7 +168,7 @@ export function SpectatorPage() {
               const opponentRecord = getSwissRecordBeforeRound(tournament, stage, opponent, roundNumber);
               const opponentCurrentRecord = getSwissCurrentRecord(tournament, stage, opponent);
               return <div className="player-game-row swiss-player-game-row" key={match.id}>
-                <span className="muted">{match.round}</span>
+                <span className="muted">{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</span>
                 <span className="swiss-history-opponent"><strong>{opponent}</strong><span className="swiss-record" title="Bilanz des Gegners vor dieser Runde">{opponentRecord}</span><span className="swiss-record swiss-record-current" title="Aktuelle Bilanz des Gegners">{opponentCurrentRecord}</span></span>
                 <PlayerGameOutcome score={result.score} finished={match.status === 'FINISHED'} wonByDecision={match.decisionSide ? match.decisionSide === (match.sideA === selectedSwiss.name ? 'A' : 'B') : undefined} /><MatchResultDetails {...result} sport={tournament.sport} decision={match.decision} decisionReversed={match.sideB === selectedSwiss.name} />
               </div>;
@@ -183,7 +183,7 @@ export function SpectatorPage() {
           {next.map((match) => (
             <div className="spectator-next-row" key={match.id}>
               <span className={match.status === 'READY' ? 'badge ready' : 'badge'}>{venueName(match.table)}</span>
-              <div><strong>{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>} – {match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</strong><span className="muted">{match.phase} · {match.round}</span></div>
+              <div><strong>{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>} – {match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</strong><span className="muted">{match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</span></div>
               <span className="muted">{match.status === 'READY' ? 'bereit' : 'wartet'}</span>
             </div>
           ))}

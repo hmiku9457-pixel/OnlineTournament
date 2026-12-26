@@ -1,15 +1,17 @@
-import {listEvents,isValidTournamentEvent,restoreExactLocalEvent,type TournamentEvent} from '@/domain/eventStore';
-import {eventControlState,eventControlStates,eventConfigMatches,saveEventControlState,type EventControlState} from '@/services/eventControlState';
+import {isValidTournamentEvent,type TournamentEvent} from '@/domain/eventStore';
+import {type EventControlState} from './eventControlState';
 import {eventPeople,eventPersonConflict,eventSidePeople} from '@/domain/eventPeople';
-import {captureLocalTournamentBatch,mergeLocalTournamentBackups,validateTournamentBackup,backupTournamentRecord,flushPendingLocalTournamentWrites,localTournamentStorage,isRemoteTournamentStorage,runLocalEventBatch,type TournamentBackup} from '@/services/localTournamentStorage';
-import {getEventRuntimeSnapshot} from '@/services/mockRuntime';
-import {getAllMockTournaments} from '@/services/mockTournamentStore';
-const JOURNAL='online-tournament:event-restore:v1';
+import {validateTournamentBackup,backupTournamentRecord,flushPendingLocalTournamentWrites as flush,localTournamentStorage as store,workspaceSnapshot,runLocalEventBatch,type TournamentBackup} from './localTournamentStorage';
+import {getEventRuntimeSnapshot} from './mockRuntime';
+import {canonical,hash,documents,closure,validateDocuments,checkpoint,toValues,uuid,type Document,type Journal} from './workspaceJournal'
+import {exportLog,recoverCloud,cloud,synchronize} from './syncEngine'
+import {prepareNumbers,BOOKS} from './workspaceState'
+import {version} from '../../package.json'
 export interface EventBackup {format:'online-tournament-event';version:1;exportedAt:string;event:TournamentEvent;control:EventControlState|null;tournaments:TournamentBackup[]}
 function object(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
 function validateControl(value:unknown,event:TournamentEvent,tournaments:TournamentBackup[]):EventControlState|null{
  if(value===null)return null;
- if(!object(value)||value.eventId!==event.id||value.eventRevision!==event.revision||!Array.isArray(value.members)||JSON.stringify(value.members)!==JSON.stringify(event.members)||!event.venue||JSON.stringify(value.venue)!==JSON.stringify(event.venue)||!object(value.links)||!object(value.priorities))throw new Error('Veranstaltungsleitung passt nicht zum Hallenplan.');
+ if(!object(value)||value.eventId!==event.id||value.eventRevision!==event.revision||!Array.isArray(value.members)||JSON.stringify(value.members)!==JSON.stringify(event.members)||!event.venue||canonical(value.venue)!==canonical(event.venue)||!object(value.links)||!object(value.priorities))throw new Error('Veranstaltungsleitung passt nicht zum Hallenplan.');
  const people=new Set(eventPeople(tournaments.map(backupTournamentRecord)).map(p=>p.key));
  for(const [key,link] of Object.entries(value.links)){
   if(!people.has(key)||!object(link)||typeof link.identity!=='string'||!link.identity||typeof link.nameKey!=='string'||(link.distinctIdentities!==undefined&&(!Array.isArray(link.distinctIdentities)||!link.distinctIdentities.every(x=>typeof x==='string'))))throw new Error('Ungültige Teilnehmerverknüpfungen.');
@@ -24,67 +26,125 @@ export function validateEventBackup(input:unknown):EventBackup{
  if(new Set(ids).size!==ids.length||event.members.some(id=>!ids.includes(id)))throw new Error('Veranstaltung und Turniersicherungen stimmen nicht überein.');
  return {format:'online-tournament-event',version:1,exportedAt:input.exportedAt,event,control:validateControl(input.control,event,tournaments),tournaments};
 }
-export async function captureEventBackup(id:string):Promise<EventBackup>{
- const event=(await listEvents(null)).find(e=>e.id===id&&e.source==='local');
- if(!event)throw new Error('Lokale Veranstaltung fehlt.');
- await flushPendingLocalTournamentWrites();
- const tournaments=captureLocalTournamentBatch(event.members);
- const control=eventControlState(id)??null;
- const result=validateEventBackup({format:'online-tournament-event',version:1,exportedAt:new Date().toISOString(),event,control,tournaments});
- const latest=(await listEvents(null)).find(e=>e.id===id);
- if(!latest||latest.revision!==event.revision)throw new Error('Veranstaltung wurde beim Sichern geändert. Bitte erneut versuchen.');
- return result;
+type Payload={rootEventIds:string[],documents:Document[],sync:Journal}
+export type Portable={format:'online-tournament-workspace',formatVersion:2,applicationVersion:string,backupId:string,createdAt:string,payload:Payload,integrity:{algorithm:'SHA-256',canonicalization:'RFC8785',checksum:string}}
+function select<T>(source:Record<string,T>,ids:string[]){
+ return Object.fromEntries(Object.entries(source).filter(([id])=>ids.includes(id)))
 }
-export function pendingEventRestore():TournamentEvent|null{
- if(isRemoteTournamentStorage())return null;
- const raw=localTournamentStorage.getItem(JOURNAL);
- if(!raw)return null;
- const value:unknown=JSON.parse(raw);
- if(!isValidTournamentEvent(value)||value.source!=='local')throw new Error('Wiederherstellungsjournal beschädigt.');
- return value;
+export async function pack(docs:Document[],log:Journal,root:string[]){
+ const ids=closure(root,log.pending)
+ const sync={...log,base:select(log.base,ids),revision:select(log.revision,ids),modified:select(log.modified,ids),attempted:select(log.attempted,ids),pending:log.pending.filter(o=>o.changes.some(c=>ids.includes(c.id)))}
+ const payload={rootEventIds:root,documents:docs.filter(d=>ids.includes(d.book.id)),sync}
+ const body={format:'online-tournament-workspace' as const,formatVersion:2 as const,applicationVersion:version,backupId:crypto.randomUUID(),createdAt:new Date().toISOString(),payload}
+ return {...body,integrity:{algorithm:'SHA-256' as const,canonicalization:'RFC8785' as const,checksum:await hash(body)}}
 }
-export async function finishPendingEventRestore():Promise<string>{
- await flushPendingLocalTournamentWrites();
- const event=pendingEventRestore();if(!event)throw new Error('Keine ausstehende Veranstaltungswiederherstellung.');
- if(event.members.some(id=>!getAllMockTournaments().some(t=>t.id===id)))throw new Error('Wiederhergestellte Turniere fehlen. Sicherungsdatei aufbewahren und Speicher prüfen.');
- const control=eventControlState(event.id);
- if(control&&!eventConfigMatches(event,control))throw new Error('Wiederhergestellter Leitungszustand stimmt nicht überein.');
- await restoreExactLocalEvent(event);
- await flushPendingLocalTournamentWrites();
- if(pendingEventRestore()?.id!==event.id)throw new Error('Wiederherstellung wurde zwischenzeitlich geändert.');
- localTournamentStorage.removeItem(JOURNAL);
- await flushPendingLocalTournamentWrites();
- window.dispatchEvent(new Event('tournament-canonical-refresh'));
- window.dispatchEvent(new Event('tournament-events-change'));
- return event.id;
+export async function captureEventBackup(id?:string){
+ await flush()
+ const docs=documents(workspaceSnapshot()),log=exportLog()
+ const root=id?docs.filter(d=>d.book.id===id||d.book.members.includes(id)).map(d=>d.book.id):[...new Set([...docs.map(d=>d.book.id),...log.pending.flatMap(op=>op.changes.map(c=>c.id))])]
+ if(!root.length)throw Error('Keine Veranstaltungsdaten verfügbar.')
+ return pack(docs,log,root)
 }
-export async function restoreEventBackup(input:unknown):Promise<string>{
- const backup=validateEventBackup(input),event=backup.event;
- await flushPendingLocalTournamentWrites();
- if(isRemoteTournamentStorage()||pendingEventRestore())throw new Error('Eine andere Wiederherstellung oder ein Online-Arbeitsbereich ist aktiv.');
- const events=await listEvents(null);
- if(events.some(e=>e.id===event.id||(e.source==='local'&&e.members.some(id=>event.members.includes(id)))))throw new Error('Veranstaltung oder Zuordnung bereits vorhanden. Nichts wird überschrieben.');
- await flushPendingLocalTournamentWrites();
- runLocalEventBatch(()=>{
-  if(pendingEventRestore()||eventControlStates().some(s=>s.eventId===event.id||s.members.some(id=>event.members.includes(id))))throw new Error('Veranstaltungsleitung oder Wiederherstellung bereits vorhanden.');
-  mergeLocalTournamentBackups(backup.tournaments);
-  if(backup.control){
-   saveEventControlState(backup.control);
-   const snapshot=getEventRuntimeSnapshot(backup.control);
-   if(snapshot.issues.length)throw new Error(snapshot.issues[0]);
-   for(let i=0;i<snapshot.active.length;i++)for(let j=i+1;j<snapshot.active.length;j++){
-    const a=snapshot.active[i],b=snapshot.active[j];
-    for(const x of [...eventSidePeople(a.tournament,a.match.sideA),...eventSidePeople(a.tournament,a.match.sideB)])for(const y of [...eventSidePeople(b.tournament,b.match.sideA),...eventSidePeople(b.tournament,b.match.sideB)]){
-     if(eventPersonConflict(x,y,backup.control.links))throw new Error('Teilnehmerkonflikt in gesicherter Live-Belegung.');
-    }
-   }
+export async function validatePortable(value:unknown){
+ const backup=value as Portable
+ if(!object(backup)||backup.format!=='online-tournament-workspace'||backup.formatVersion!==2||!uuid(backup.backupId)||!Number.isFinite(Date.parse(backup.createdAt)))throw Error('Erwartet wird eine Veranstaltungssicherung der Version 2.')
+ const {integrity,...body}=backup
+ if(integrity?.algorithm!=='SHA-256'||integrity.canonicalization!=='RFC8785'||integrity.checksum!==await hash(body))throw Error('Prüfsumme ungültig. Datei wurde verändert oder beschädigt.')
+ const {rootEventIds,documents:docs,sync}=body.payload
+ validateDocuments(docs)
+ if(!rootEventIds.length||!rootEventIds.every(uuid)||!Array.isArray(sync.pending)||sync.owner!==null&&!uuid(sync.owner))throw Error('Ungültige Sicherungsdaten.')
+ const all=closure(rootEventIds,sync.pending)
+ const known=new Map<string,Document|null>()
+ const revision=new Map<string,number>()
+ for(const [id,h] of Object.entries(sync.base)){
+  if(!all.includes(id)||!Number.isInteger(h.revision)||h.revision<1||h.document&&h.document.book.id!==id)throw Error('Ungültiger Ausgangsstand.')
+  if(h.document)validateDocuments([h.document])
+  known.set(id,h.document);revision.set(id,h.revision)
+ }
+ const seen=new Set<string>()
+ for(const op of sync.pending){
+  if(!uuid(op.operationId)||seen.has(op.operationId)||!op.changes.length||new Set(op.changes.map(c=>c.id)).size!==op.changes.length)throw Error('Ungültiges Änderungsjournal.')
+  seen.add(op.operationId)
+  for(const c of op.changes){
+   if(!all.includes(c.id)||c.expected!==(revision.get(c.id)??0)||c.document&&c.document.book.id!==c.id)throw Error('Unvollständige Änderungskette.')
+   revision.set(c.id,c.expected+1);known.set(c.id,c.document)
   }
-  // Turniere, Leitungszustand und Journal committen gemeinsam. Die separate
-  // Veranstaltungsdatenbank wird erst danach geschrieben; das Journal macht
-  // den zweiten Schritt nach Reload wiederholbar.
-  localTournamentStorage.setItem(JOURNAL,JSON.stringify(event));
- });
- await flushPendingLocalTournamentWrites();
- try{return await finishPendingEventRestore();}
- catch(error){throw new Error('Turnierdaten wurden wiederhergestellt. Veranstaltungszuordnung ausstehend – Wiederherstellung unter Turniersicherungen fortsetzen. '+(error instanceof Error?error.message:''));}
+  validateDocuments([...known.values()].flatMap(d=>d?[d]:[]))
+ }
+ if(sync.owner&&([...known].some(([id,d])=>canonical(d)!==canonical(docs.find(x=>x.book.id===id)??null)||revision.get(id)!==sync.revision[id])||docs.some(d=>!known.has(d.book.id))))throw Error('Sicherung stimmt nicht mit Änderungsjournal überein.')
+ if(!sync.owner&&sync.pending.length||docs.some(d=>!all.includes(d.book.id)))throw Error('Fremde Daten in Sicherung.')
+ return backup
+}
+export function independentCopy(docs:Document[]){
+ const ids=new Map<string,string>()
+ for(const d of docs){
+  ids.set(d.book.id,crypto.randomUUID())
+  for(const b of d.tournaments){
+   ids.set(b.tournamentId,'local-'+crypto.randomUUID())
+   for(const id of Object.values(backupTournamentRecord(b).participantIds??{}))ids.set(id,crypto.randomUUID())
+   for(const entry of JSON.parse(b.entries['online-tournament:mock-audit:v1']))if(entry.id)ids.set(entry.id,crypto.randomUUID())
+  }
+  for(const p of d.event?.roster??[])ids.set(p.id,crypto.randomUUID())
+  for(const l of Object.values(d.control?.links??{}))if(!ids.has(l.identity))ids.set(l.identity,crypto.randomUUID())
+ }
+ const escaped=[...ids.keys()].sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
+ const pattern=new RegExp(escaped.join('|'),'g')
+ const replace=(s:string)=>s.replace(pattern,key=>ids.get(key)??key)
+ function convert(v:unknown):unknown{
+  if(typeof v==='string')return replace(v)
+  if(Array.isArray(v))return v.map(convert)
+  if(object(v))return Object.fromEntries(Object.entries(v).map(([k,x])=>[replace(k),convert(x)]))
+  return v
+ }
+ const result=docs.map(d=>({...convert({...d,tournaments:[]}) as Document,tournaments:d.tournaments.map(b=>({...b,tournamentId:replace(b.tournamentId),entries:Object.fromEntries(Object.entries(b.entries).map(([k,v])=>[replace(k),JSON.stringify(convert(JSON.parse(v)))]))}))}))
+ validateDocuments(result);return result
+}
+function validateLive(d:Document){
+ if(!d.control||!d.event)return
+ validateControl(d.control,d.event,d.tournaments)
+ const snapshot=getEventRuntimeSnapshot(d.control)
+ if(snapshot.issues.length)throw Error(snapshot.issues[0])
+ const seen:ReturnType<typeof eventSidePeople>=[]
+ for(const m of snapshot.active){
+   const people=[...eventSidePeople(m.tournament,m.match.sideA),...eventSidePeople(m.tournament,m.match.sideB)]
+   if(people.some(x=>seen.some(y=>eventPersonConflict(x,y,d.control!.links))))throw Error('Teilnehmerkonflikt in der Live-Belegung.')
+   seen.push(...people)
+ }
+}
+export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'resume'='identity'){
+ const {payload}=await validatePortable(input)
+ await flush()
+ const old=documents(workspaceSnapshot()),log=exportLog()
+ const incoming=mode==='copy'?independentCopy(payload.documents):payload.documents
+ const first=incoming.find(d=>d.book.id===payload.rootEventIds[0])??incoming[0]
+ if(mode==='resume'){
+   const src=payload.sync
+   if(!cloud||!src.owner||log.owner!==src.owner||log.pending.length)throw Error('Im ursprünglichen Online-Konto öffnen und ausstehende Änderungen zuerst sichern oder synchronisieren.')
+   const scope=closure(payload.rootEventIds,src.pending)
+   const keep=old.filter(d=>!scope.includes(d.book.id))
+   const merged={...src,base:{...log.base,...src.base},revision:{...log.revision,...src.revision},modified:{...log.modified,...src.modified},attempted:{...log.attempted,...src.attempted}}
+   await recoverCloud([...keep,...incoming],merged)
+   await synchronize()
+ }else{
+   if(cloud&&mode==='identity')throw Error('Identische Wiederherstellung bitte im lokalen Bereich durchführen.')
+   if(!first)throw Error('Die Sicherung enthält nur Löschinformationen.')
+   if(incoming.some(d=>log.revision[d.book.id]||old.some(o=>o.book.id===d.book.id)))throw Error('Veranstaltung bereits vorhanden. Als Kopie importieren.')
+   const merged=toValues([...old,...incoming])
+   runLocalEventBatch(()=>{
+    checkpoint('Vor Wiederherstellung',old,log)
+    for(const [k,v] of merged)store.setItem(k,v)
+    for(const d of incoming)validateLive(d)
+    const booksSorted=()=>JSON.parse(store.getItem(BOOKS)??"[]").sort((a:{id:string},b:{id:string})=>a.id.localeCompare(b.id))
+    const expected=canonical(booksSorted())
+    prepareNumbers()
+    if(canonical(booksSorted())!==expected)throw Error('Nummernkreis und verbindliche Paarungen stimmen nicht überein.')
+   })
+   await flush()
+ }
+ for(const name of ['tournament-events-change','tournament-canonical-refresh','mock-runtime-change','mock-phase-change'])window.dispatchEvent(new Event(name))
+ return first?.event?'/events/schedule?event='+first.book.id+'&view=control':first?'/tournaments/'+first.book.members[0]+'/control':'/'
+}
+export function downloadBackup(file:Portable){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(file)],{type:'application/json'}))
+ const a=document.createElement('a');a.href=url;a.download='turnier-'+file.createdAt.slice(0,10)+'-'+file.backupId.slice(0,8)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)
 }

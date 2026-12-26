@@ -120,7 +120,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
     const reason=current?eventAssignmentReason(state,snapshot,current,number):null;
     const available=!entry&&!rule.blocked&&!snapshot.issues.length&&!stale;
     return <button key={cell} type="button" className={'event-live-table '+(entry?'occupied':rule.blocked?'blocked':rule.reservedFor?'reserved':'free')+(current&&available&&!reason?' target':'')} aria-label={'Hallentisch '+number+(entry?' belegt':rule.blocked?' gesperrt':snapshot.issues.length?' Belegung ungeklärt':' frei')} disabled={locked||(!entry&&(!available||!current||!!reason||!allowAssign))} title={reason??undefined} onDragOver={e=>{if(allowAssign&&available)e.preventDefault();}} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(allowAssign&&available&&id)assign(id,number);}} onClick={()=>entry?setSelectedTable(number):current&&assign(current.match.id,number)}>
-      <strong>Hallentisch {number}</strong>{entry?<><small>{entry.tournament.name}</small><span>{entry.match.sideA} – {entry.match.sideB}</span><strong>{entry.match.score}</strong></>:<small>{rule.blocked?'Gesperrt':snapshot.issues.length?'Belegung ungeklärt':rule.reservedFor?snapshot.tournaments.find(t=>t.id===rule.reservedFor)?.name??'Reserviert':'Flexibler Pool'}</small>}
+      <strong>Hallentisch {number}</strong>{entry?<><small>{entry.match.matchNumber&&'#'+entry.match.matchNumber+' · '}{entry.tournament.name}</small><span>{entry.match.sideA} – {entry.match.sideB}</span><strong>{entry.match.score}</strong></>:<small>{rule.blocked?'Gesperrt':snapshot.issues.length?'Belegung ungeklärt':rule.reservedFor?snapshot.tournaments.find(t=>t.id===rule.reservedFor)?.name??'Reserviert':'Flexibler Pool'}</small>}
     </button>;
    })}
    </div></div>
@@ -150,7 +150,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
      const {match,tournament}=entry,available=state.venue.tables.filter(t=>!eventAssignmentReason(state,snapshot,entry,t.number));
      const reason=available.length?null:state.venue.tables.map(t=>eventAssignmentReason(state,snapshot,entry,t.number)).find(r=>r?.includes('Person')||r?.includes('spielt')||r?.includes('anderen Spiel'))??'Zurzeit kein zulässiger Tisch frei.';
      return <div key={match.id} className={'event-live-queue-item'+(selectedMatch===match.id?' selected':'')} draggable={allowAssign&&available.length>0} onDragStart={e=>{e.dataTransfer.setData('text/plain',match.id);setSelectedMatch(match.id);}}>
-      <div><strong>{match.sideA} – {match.sideB}</strong><small>{tournament.name} · {match.phase} · {match.round}</small>{reason&&<small className="muted">{reason}</small>}</div>
+      <div><strong>{match.sideA} – {match.sideB}</strong><small>{tournament.name} · {match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</small>{reason&&<small className="muted">{reason}</small>}</div>
       <button className="btn small" disabled={!allowAssign||!available.length} onClick={()=>setSelectedMatch(old=>old===match.id?'':match.id)}>{selectedMatch===match.id?'Abwählen':'Tisch wählen'}</button>
       <button className="btn small primary" disabled={!allowAssign||!available.length} onClick={()=>assign(match.id,available[0].number)}>Zuweisen</button>
      </div>;

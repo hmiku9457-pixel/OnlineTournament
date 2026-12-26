@@ -9632,3 +9632,6 @@ html:has(.participant-step) { scrollbar-gutter: stable; }
 }
 @media screen and (max-width:760px){.player-dashboard{grid-template-columns:minmax(0,1fr)}.player-dashboard-side{position:static}.player-view-head,.spectator-head{flex-wrap:wrap}}
 @media screen and (max-width:480px){.player-dashboard-side{grid-template-columns:1fr}.player-upcoming-row{flex-wrap:wrap}.spectator-live-grid{grid-template-columns:1fr}.online-hall-grid{grid-template-columns:1fr}}
+
+.workspace-bar,.workspace-toast{position:sticky;top:0;z-index:80;display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.5rem 1rem;justify-content:center;background:#edf5ff;border-bottom:1px solid #a6c8ed;color:#153359;font-size:.88rem}
+.workspace-toast{position:fixed;inset:1rem 1rem auto auto;max-width:38rem;background:#fff2da;border:1px solid #d88c1b;border-radius:.75rem;z-index:3000}

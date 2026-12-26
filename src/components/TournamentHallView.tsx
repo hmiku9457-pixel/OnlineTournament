@@ -119,7 +119,7 @@ export function TournamentHallView({
                       <span className="tournament-hall-table-head"><strong>{displayName}</strong><span>{match ? 'läuft' : blocked ? 'gesperrt' : 'frei'}</span></span>
                       {match ? (
                         <span className="tournament-hall-match">
-                          <span title={match.sideA}>{match.sideA}</span>
+                          <span title={match.sideA}>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.sideA}</span>
                           <strong className="tournament-hall-score">{match.score && match.score !== '–' ? match.score : '– : –'}</strong>
                           {match.extraTimeProgress && <small className="tournament-hall-extra-time">n.V. · LIVE</small>}
                           <span title={match.sideB}>{match.sideB}</span>

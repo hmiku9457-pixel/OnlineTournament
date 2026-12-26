@@ -17,7 +17,7 @@ jobs:
       PGDATABASE: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
       BACKUP_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install age encryption
         run: sudo apt-get update -qq && sudo apt-get install -y age
       - name: Export and encrypt application tables
@@ -29,12 +29,12 @@ jobs:
           mkdir -p backup
           # No plaintext archive on disk. The connection secret is passed as
           # an environment variable, not as a command-line argument.
-          docker run --rm -e PGDATABASE -e PGSSLMODE=require postgres:17 \
+          docker run --rm -e PGDATABASE -e PGSSLMODE=require postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57 \
             pg_dump --format=custom --no-owner --no-privileges --table='tournament_private.*' --table='public.tournament_backups' \
             | age --encrypt --recipient "$BACKUP_RECIPIENT" --output backup/tournament.dump.age
           test -s backup/tournament.dump.age
           sha256sum backup/tournament.dump.age > backup/SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: encrypted-tournament-backup-${{ github.run_id }}
           path: backup/

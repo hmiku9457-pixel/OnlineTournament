@@ -1,3 +1,5 @@
+import {startWorkspace,cloud,legacyTest} from './services/syncEngine'
+import {WorkspaceStatus} from './components/WorkspaceStatus'
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
@@ -7,7 +9,7 @@ import { OnlineSpectatorPage } from './pages/OnlineSpectatorPage';
 import { OnlineRecoveryPage } from './pages/OnlineRecoveryPage';
 import { OnlineWorkspaceApp } from './pages/OnlineWorkspaceApp';
 import { initializeOnlineWorkspace, localOverviewUrl, WorkspaceBusyError } from './services/onlineTournaments';
-import { initializeLocalTournamentStorage, markLocalTournamentStorageUnavailable } from './services/localTournamentStorage';
+import { markLocalTournamentStorageUnavailable } from './services/localTournamentStorage';
 import './styles.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
@@ -32,13 +34,13 @@ window.addEventListener('hashchange',()=>{
     window.location.reload();
   }
 });
-const router = createHashRouter([{ path: '*', element: onlineId ? <OnlineWorkspaceApp id={onlineId} /> : <App /> }]);
+const router = createHashRouter([{ path: '*', element: onlineId && legacyTest ? <OnlineWorkspaceApp id={onlineId} /> : <WorkspaceStatus><App /></WorkspaceStatus> }]);
 async function boot() {
   const player=window.location.hash.match(/^#\/my-games\/([^/?#]+)$/);
   if(player){root.render(<StrictMode><OnlinePlayerPage token={player[1]}/></StrictMode>);return;}
   const spectator=window.location.hash.match(/^#\/watch\/([^/?#]+)$/);
   if(spectator){root.render(<StrictMode><OnlineSpectatorPage token={spectator[1]}/></StrictMode>);return;}
-  if (onlineId !== null) {
+  if (onlineId !== null && legacyTest) {
     root.render(<main className="main"><p role="status">Online-Turnier wird geladen …</p></main>);
     try {
       const unresolved = await initializeOnlineWorkspace(onlineId);
@@ -54,8 +56,11 @@ async function boot() {
       return;
     }
   } else {
-    try { await initializeLocalTournamentStorage(); }
-    catch (error) { markLocalTournamentStorageUnavailable(error); }
+    try { await startWorkspace(); }
+    catch (error) {
+     if(cloud){root.render(<main className="main"><section className="card" role="alert">{error instanceof Error?error.message:'Online-Daten nicht verfügbar.'} <a className="btn" href={location.pathname+'#/online'}>Zurück</a></section></main>);return}
+     markLocalTournamentStorageUnavailable(error);
+    }
   }
   root.render(<StrictMode><RouterProvider router={router} /></StrictMode>);
 }

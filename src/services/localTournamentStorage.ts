@@ -2,7 +2,33 @@ import type { DemoTournament } from '@/data/demoTournaments';
 /** Canonical, transactionally committed browser-local tournament state.
  * The synchronous façade exists for the match engine; IndexedDB is the
  * durable authority. One browser event's writes share one readwrite tx. */
-const DB_NAME = 'online-tournament:local-state:v1';
+let DB_NAME = 'online-tournament:workspace:v2';
+type Snapshot=Map<string,string>
+let previous:Snapshot = new Map()
+let preparing=false
+let hooks:{prepare:(previous:Snapshot,current:Snapshot)=>void,after:()=>void,assertWrite:()=>void}|undefined
+export function configureWorkspace(scope:string,handler:typeof hooks){
+  if(ready)throw Error('Arbeitsbereich bereits geladen.')
+  DB_NAME='online-tournament:workspace:v2'+scope
+  hooks=handler
+}
+export function workspaceSnapshot(){return new Map(workingValues)}
+export function isPreparingWorkspace(){return preparing}
+export function workspaceConfigured(){return !!hooks}
+export function snapshotFor(id:string,map:Snapshot){return captureFromStorage(id,k=>map.get(k)??null)}
+export function replaceWorkspace(data:Snapshot){
+  for(const key of workingValues.keys())if(!data.has(key))localTournamentStorage.removeItem(key)
+  for(const [key,value] of data)if(value!==workingValues.get(key))localTournamentStorage.setItem(key,value)
+}
+export function materialize(backups:TournamentBackup[]){
+  const map=new Map<string,string>()
+  map.set(INDEX,JSON.stringify(backups.map(b=>b.tournamentId)))
+  for(const b of backups)map.set(RECORD_PREFIX+b.tournamentId,b.entries[RECORD_PREFIX+b.tournamentId])
+  for(const k of ARRAY_KEYS)map.set(k,JSON.stringify(backups.flatMap(b=>parseArray(b.entries[k]))))
+  for(const k of OBJECT_KEYS)map.set(k,JSON.stringify(Object.fromEntries(backups.flatMap(b=>Object.entries(parseMap(b.entries[k]))))))
+  return map
+}
+
 const VALUES = 'values';
 const META = 'meta';
 const QUARANTINE = 'quarantine';
@@ -41,7 +67,6 @@ let ready = false;
 let revision = 0;
 let currentError = '';
 let workingValues = new Map<string, string>();
-let nativeCleared = false;
 let quarantine: CorruptLocalRecord[] = [];
 const pendingChanges = new Map<string, string | null>();
 let outstandingCommits = 0;
@@ -55,20 +80,10 @@ let remote: { id: string; save: (snapshot: TournamentBackup) => Promise<void>; c
 export function isRemoteTournamentStorage():boolean{return remote!==null;}
 
 function nativeStorage(): Storage { return window.localStorage; }
-function allLocalKeys(): string[] {
-  const store = nativeStorage();
-  return Array.from({ length: store.length }, (_, i) => store.key(i))
-    .filter((key): key is string => Boolean(key && key.startsWith(PREFIX)));
-}
 function replaceLocalSnapshot(entries: StoredValue[]): void {
   // A synchronous view is still needed by the existing tournament engine,
   // but the browser's quota-limited localStorage must not hold a second copy.
   workingValues = new Map(entries.map((entry) => [entry.key, entry.value]));
-  if (!nativeCleared) {
-    const store = nativeStorage();
-    for (const key of allLocalKeys()) store.removeItem(key);
-    nativeCleared = true;
-  }
 }
 function signalError(message: string): void {
   currentError = message;
@@ -277,7 +292,7 @@ async function refreshCanonical(): Promise<void> {
   revision = canonical.version;
   quarantine = canonical.quarantined;
   const valid = await quarantineInvalidEntries(canonical.entries);
-  replaceLocalSnapshot(valid);
+  replaceLocalSnapshot(valid);previous=new Map(workingValues);
   window.dispatchEvent(new Event('tournament-canonical-refresh'));
   window.dispatchEvent(new Event('mock-runtime-change'));
   window.dispatchEvent(new Event('mock-draw-change'));
@@ -294,7 +309,7 @@ export async function initializeLocalTournamentStorage(): Promise<void> {
   }
   ready = true;
   if (typeof BroadcastChannel !== 'undefined') {
-    channel = new BroadcastChannel('online-tournament:canonical-state');
+    channel = new BroadcastChannel(DB_NAME+':canonical-state');
     channel.onmessage = (event: MessageEvent<{ revision?: number }>) => {
       if ((event.data?.revision ?? 0) <= revision) return;
       if (pendingChanges.size > 0 || outstandingCommits > 0) {
@@ -327,6 +342,8 @@ async function commitChanges(snapshot: Array<{ key: string; value: string | null
     });
     revision = nextVersion;
     channel?.postMessage({ revision });
+    hooks?.after();
+    if(snapshot.some(row=>row.key==='online-tournament:books:v2'))window.dispatchEvent(new Event('mock-runtime-change'));
   } catch (error) {
     signalError('Die Änderungen konnten nicht sicher gespeichert werden. Bitte die Seite neu laden und den aktuellen Turnierstand prüfen.');
     throw error;
@@ -335,6 +352,20 @@ async function commitChanges(snapshot: Array<{ key: string; value: string | null
 
 export function flushPendingLocalTournamentWrites(): Promise<void> {
   if (!ready || pendingChanges.size === 0) return writeTail;
+  if(!remote&&hooks){
+    if(preparing)return writeTail
+    preparing=true
+    try{hooks.prepare(previous,workingValues)}
+    catch(e){
+      workingValues=new Map(previous);pendingChanges.clear()
+      window.dispatchEvent(new Event('tournament-canonical-refresh'))
+      window.dispatchEvent(new Event('mock-runtime-change'))
+      const message=e instanceof Error?e.message:'Änderung abgelehnt.'
+      window.dispatchEvent(new CustomEvent('workspace-rejected',{detail:message}))
+      return Promise.reject(e)
+    }finally{preparing=false}
+    previous=new Map(workingValues)
+  }
   // Capture each tab's own mutations. Sampling shared localStorage later could
   // accidentally commit a competing tab's uncommitted value instead.
   const snapshot = [...pendingChanges].map(([key, value]) => ({ key, value }));
@@ -552,6 +583,7 @@ export function markRemoteWorkspaceStale(): boolean {
   return true;
 }
 function requireWritableStorage(): void {
+  if(!remote)hooks?.assertWrite();
   if (currentError) throw new Error(currentError);
   if (remote?.stale) throw new Error('Ein neuerer Datenbankstand ist vorhanden. Bitte neu laden.');
 }
@@ -641,7 +673,7 @@ export function invalidateRemoteTournamentStorage(): void {
  * the caller has flushed pending writes. */
 export function captureLocalTournamentBatch(ids:readonly string[]):TournamentBackup[]{
  requireHealthyStorage();
- if(remote||!ids.length||new Set(ids).size!==ids.length)throw new Error('Ungültige lokale Turnierauswahl.');
+ if(remote||new Set(ids).size!==ids.length)throw new Error('Ungültige lokale Turnierauswahl.');
  return ids.map(id=>captureFromStorage(id,key=>localTournamentStorage.getItem(key)));
 }
 /** Prevalidate the entire merge before the first write. Caller must flush
@@ -650,7 +682,7 @@ export function mergeLocalTournamentBackups(input:readonly unknown[]):string[]{
  requireHealthyStorage();
  if(remote)throw new Error('Online-Arbeitsbereich zuerst schließen.');
  const backups=input.map(validateTournamentBackup),incoming=backups.map(b=>b.tournamentId);
- if(!incoming.length||new Set(incoming).size!==incoming.length)throw new Error('Doppelte oder fehlende Turniersicherungen.');
+ if(new Set(incoming).size!==incoming.length)throw new Error('Doppelte oder fehlende Turniersicherungen.');
  const ids:unknown=JSON.parse(localTournamentStorage.getItem(INDEX)??'[]');
  if(!Array.isArray(ids)||!ids.every(id=>typeof id==='string'))throw new Error('Ungültiger Turnierindex.');
  if(incoming.some(id=>ids.includes(id)||localTournamentStorage.getItem(RECORD_PREFIX+id)))throw new Error('Mindestens ein Turnier existiert bereits lokal. Es wird nicht überschrieben.');
@@ -675,7 +707,7 @@ export async function restoreTournamentBackup(input:unknown):Promise<string>{
 
 /** Delete only selected local records and their scoped engine data. Backups
  * already exported by the user are intentionally not affected. */
-export async function deleteLocalTournamentRecords(ids:readonly string[]):Promise<void>{
+export async function deleteLocalTournamentRecords(ids:readonly string[],removeEvent?:()=>void):Promise<void>{
  await flushPendingLocalTournamentWrites();
  if(remote)throw new Error('Online-Turniere können hier nicht gelöscht werden.');
  requireHealthyStorage();
@@ -683,13 +715,14 @@ export async function deleteLocalTournamentRecords(ids:readonly string[]):Promis
  runLocalEventBatch(()=>{
   const current:unknown=JSON.parse(localTournamentStorage.getItem(INDEX)??'[]');
   if(!Array.isArray(current)||!current.every(id=>typeof id==='string'))throw new Error('Ungültiger Turnierindex.');
-  if(!ids.length||ids.some(id=>!current.includes(id)||!localTournamentStorage.getItem(RECORD_PREFIX+id)))throw new Error('Turnierbestand wurde geändert. Bitte neu laden.');
+  if(ids.some(id=>!current.includes(id)||!localTournamentStorage.getItem(RECORD_PREFIX+id)))throw new Error('Turnierbestand wurde geändert. Bitte neu laden.');
   const changes=new Map<string,string>();
   for(const key of ARRAY_KEYS)changes.set(key,JSON.stringify(parseArray(localTournamentStorage.getItem(key)).filter(item=>!ids.some(id=>belongsToTournament(key,item,id)))));
   for(const key of OBJECT_KEYS)changes.set(key,JSON.stringify(Object.fromEntries(Object.entries(parseMap(localTournamentStorage.getItem(key))).filter(([entry])=>!ids.some(id=>belongsMapKey(key,entry,id))))));
   for(const [key,value] of changes)localTournamentStorage.setItem(key,value);
   localTournamentStorage.setItem(INDEX,JSON.stringify(current.filter(id=>!selected.has(id))));
   for(const id of selected)localTournamentStorage.removeItem(RECORD_PREFIX+id);
+  removeEvent?.();
  });
  await flushPendingLocalTournamentWrites();
  for(const event of ['mock-runtime-change','mock-phase-change','mock-draw-change','mock-audit-change','tournament-canonical-refresh'])window.dispatchEvent(new Event(event));
