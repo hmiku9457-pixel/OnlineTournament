@@ -54,10 +54,16 @@ export function saveEventInTransaction(draft:EventDraft,ownerId:string|null){
  const occupied=occupiedEventMembers(all,candidate)
  if(candidate.members.some(id=>occupied.has(id)))throw Error('Mindestens ein Turnier gehört bereits zu einer anderen Veranstaltung.')
  const records=getAllMockTournaments().filter(t=>candidate.members.includes(t.id))
+ const detached=books().find(b=>b.id===candidate.id)?.active.filter(id=>!candidate.members.includes(id))??[]
+ if(detached.length){
+   const names=getAllMockTournaments().filter(t=>detached.includes(t.id)).map(t=>t.name)
+   throw Error('„'+names.join('“, „')+'“ kann wegen bereits vergebener Spielnummern nicht aus „'+candidate.name+'“ entfernt werden.')
+ }
  const active=books().filter(b=>b.numberingActive&&(b.id===candidate.id||b.active.some(id=>candidate.members.includes(id))))
  if(active.length>1){
-   const ids=active.filter(b=>b.id!==candidate.id).flatMap(b=>b.active)
-   throw Error('Zwei aktive Nummernkreise können nicht zusammengeführt werden. „'+records.filter(t=>ids.includes(t.id)).map(t=>t.name).join('“, „')+'“ und „'+candidate.name+'“ besitzen verbindliche Spielnummern.')
+   const ids=active.flatMap(b=>b.active)
+   const affected=records.filter(t=>ids.includes(t.id)&&!old?.members.includes(t.id)).map(t=>t.name)
+   throw Error('Zuordnung zu „'+candidate.name+'“ nicht möglich. „'+affected.join('“, „')+'“ hat bereits verbindliche Spielnummern. Zwei aktive Nummernkreise dürfen nicht zusammengeführt werden.')
  }
  const links=live?.links??old?.links
  if(links){

@@ -1328,14 +1328,14 @@ export function beginSwissCutoffPlayoff(tournament: DemoTournament, kind: Playof
   if (current.tie.players.length < 3) return 'Bei zwei Spielern genügt ein Entscheidungssatz.';
   if (current.decision?.mode === 'LOT' || current.decision?.sets.length) return 'Ein anderer Stichentscheid wurde bereits begonnen.';
   if (kind === 'ROUND') {
+    if(getPendingMockApproval(tournament)?.awaitingCutoff)return 'Vor der Zusatzrunde alle Begegnungen in der Abschlusskontrolle bestätigen.'
     // Unlike the separate qualifying playoff, a further Swiss round includes
     // the *whole eligible field* and counts fully toward Swiss standings/SB.
     const count = addSwissExtraRound(tournament.id, current.stageId);
     if (!count) return 'Es können keine weiteren Schweizer Runden angesetzt werden.';
     const stage = tournament.stages.find((item) => item.id === current.stageId)!;
     const round = getTotalSwissRoundCount(tournament, stage);
-    // Choosing an extra Swiss round is itself the director's approval of
-    // the completed preceding round; no duplicate confirmation is required.
+    // The preceding round was reviewed before the tie-break selection.
     approveSwissRound(tournament, stage, round - 1);
     recordMockAudit({ tournamentId: tournament.id, actor: 'Turnierleitung',
       action: 'SWISS_ROUND_APPROVED', description: `Schweizer Runde ${round - 1} fuer Zusatzrunde freigegeben` });
@@ -1757,6 +1757,7 @@ export interface MockProgressApproval {
   totalRounds: number;
   nextStageName?: string;
   isLastStage: boolean;
+  awaitingCutoff?: boolean;
 }
 
 export function getPendingMockApproval(tournament: DemoTournament): MockProgressApproval | null {
@@ -1774,13 +1775,18 @@ export function getPendingMockApproval(tournament: DemoTournament): MockProgress
     : null;
   if (stage.type === 'SWISS' && (!round || (round < totalRounds && isSwissRoundApproved(tournament, stage, round)))) return null;
   const lastRound = stage.type !== 'SWISS' || round === totalRounds;
+  let awaitingCutoff=false;
   if (lastRound) {
     const cutoff = swissCutoffStatus(tournament, stage, readResults());
-    if (cutoff && cutoff.decision?.winners?.length !== cutoff.tie.slots) return null;
+    if (cutoff && cutoff.decision?.winners?.length !== cutoff.tie.slots) {
+      const checked=new Set(readResults().filter(r=>r.reviewConfirmed).map(r=>r.matchId))
+      if(matches.every(m=>checked.has(m.id)))return null
+      awaitingCutoff=true
+    }
     if (['GROUPS', 'ROUND_ROBIN'].includes(stage.type) && getPendingGroupCutoff(tournament)) return null;
   }
   const index = tournament.stages.findIndex((entry) => entry.id === stage.id);
-  return { stageId: stage.id, stageName: stage.name, kind: lastRound ? 'STAGE' : 'ROUND',
+  return { stageId: stage.id, stageName: stage.name, kind: lastRound&&!awaitingCutoff ? 'STAGE' : 'ROUND', ...(awaitingCutoff?{awaitingCutoff}:{}),
     round, completedMatches: matches.length, totalRounds,
     nextStageName: tournament.stages[index + 1]?.name,
     isLastStage: index === tournament.stages.length - 1 };
@@ -1792,7 +1798,7 @@ export function getMockApprovalReviewMatches(tournament: DemoTournament): MockRu
   if (!pending) return [];
   const stage = tournament.stages.find((item) => item.id === pending.stageId);
   if (!stage) return [];
-  return getMockStageMatches(tournament, stage).filter((match) => pending.kind === 'STAGE'
+  return getMockStageMatches(tournament, stage).filter((match) => pending.awaitingCutoff || pending.kind === 'STAGE'
     || Number(match.id.match(/-sw-r(\d+)-m\d+$/)?.[1] ?? 0) === pending.round);
 }
 
@@ -1828,7 +1834,7 @@ export function confirmMockApprovalReviewMatch(tournament: DemoTournament, match
 export function approveMockProgress(tournament: DemoTournament): MockProgressApproval | null {
   const latest = getAllMockTournaments().find((entry) => entry.id === tournament.id) ?? tournament;
   const pending = getPendingMockApproval(latest);
-  if (!pending) return null;
+  if (!pending||pending.awaitingCutoff) return null;
   const stage = latest.stages.find((entry) => entry.id === pending.stageId)!;
   const review = getMockApprovalReviewMatches(latest);
   const checked = new Set(readResults().filter(r=>r.status==='FINISHED'&&r.reviewConfirmed).map(r=>r.matchId));

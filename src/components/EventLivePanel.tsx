@@ -1,3 +1,5 @@
+import {useContext} from 'react'
+import {WorkspaceView} from './workspaceView'
 import {ApprovalRows} from './ApprovalRows'
 import {EventRosterPanel} from '@/components/EventRosterPanel';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
@@ -41,7 +43,8 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const people=useMemo(()=>eventPeople(snapshot?.tournaments??[]),[snapshot]);
  const storageError=getTournamentStorageError();
  const stale=!!state&&!eventConfigMatches(event,state);
- const locked=busy||!!storageError;
+ const workspace=useContext(WorkspaceView)
+ const locked=busy||!!storageError||!!workspace?.reading;
  const allowAssign=!!state&&!stale&&!snapshot?.issues.length&&!locked;
  const current=selectedMatch?snapshot?.waiting.find(e=>e.match.id===selectedMatch):undefined;
  const occupied=new Map(snapshot?.active.map(e=>[e.match.physicalTable,e])??[]);
@@ -57,9 +60,9 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const editing=reviewMatches.find(m=>m.id===edit);
  const questions=useMemo(()=>eventIdentityQuestions(people,state?.links??{}),[people,state]);
  const question=questions[0];
- const showQuestion=!!question&&!!state&&!stale&&!snapshot?.active.length&&!identityDeferred&&!identityOpen&&!confirm&&!reviewId&&!tableEntry&&!rosterId;
+ const showQuestion=!locked&&!!question&&!!state&&!stale&&!snapshot?.active.length&&!identityDeferred&&!identityOpen&&!confirm&&!reviewId&&!tableEntry&&!rosterId;
  async function run(action:()=>void|Promise<void>,success='',requireCurrent=true){
-  if(pending.current||storageError)return;
+  if(pending.current||storageError||workspace?.reading)return;
   pending.current=true;setBusy(true);setError('');setMessage('');
   try{
    await flushPendingLocalTournamentWrites();
@@ -192,12 +195,12 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    <strong>{reviewTournament.name} · {review.stageName} {review.round?'· Runde '+review.round:''}</strong>
    <fieldset disabled={locked||stale} style={{border:0,minWidth:0}}>
    {editing?<SportResultEntry key={edit} match={editing} directorEntry swissAdminEntry allowEditFinished={canEditMockMatch(reviewTournament,edit)} onSaved={()=>setRevision(v=>v+1)} onCompleted={()=>setEdit('')}/>:<>
-   <p>{reviewMatches.length} Begegnungen offen. Der letzte Haken gibt {review.kind==='ROUND'?'die nächste Schweizer Runde':'den Phasenabschluss'} frei.</p>
+   <p>{reviewMatches.length} Begegnungen offen. {review.awaitingCutoff?'Danach den Stichentscheid im Einzelturnier öffnen.':review.kind==='ROUND'?'Der letzte Haken gibt die nächste Schweizer Runde frei.':'Der letzte Haken schließt die Phase ab.'}</p>
    <ApprovalRows tournament={reviewTournament} unreviewedMatches={reviewMatches} openApprovalMatchCorrection={setEdit} confirmApprovalReviewMatch={id=>void run(()=>{
     const t=getAllMockTournaments().find(t=>t.id===reviewId)
     const result=t&&confirmMockApprovalReviewMatch(t,id)
     if(!result)throw new Error('Freigabe nicht mehr möglich.')
-    if(result.advanced)setReviewId('')
+    if(result.advanced||!getPendingMockApproval(t))setReviewId('')
    })}/>
    {!reviewMatches.length&&<button className="btn primary" onClick={()=>void run(()=>{if(!approveMockProgress(reviewTournament))throw new Error('Freigabe nicht mehr möglich.');setReviewId('');},'Freigabe gespeichert.')}>Verbindlich freigeben</button>}
    </>}

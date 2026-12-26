@@ -180,6 +180,8 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     completeRound(t);
     const oldStandings = buildSwissStandings(t, t.stages[0]);
     expect(getPendingSwissCutoff(t)?.tie.players).toHaveLength(3);
+    expect(beginSwissCutoffPlayoff(t, 'ROUND')).toContain('Abschlusskontrolle');
+    reviewAll(t);
     expect(beginSwissCutoffPlayoff(t, 'ROUND')).toBeNull();
     const round2 = getMockStageMatches(t, t.stages[0]).filter((match) => match.round === 'Runde 2');
     expect(round2).toHaveLength(3);
@@ -307,6 +309,8 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     completeRound(t);
     const planned = estimateRemainingTournamentMinutes(t);
     expect(planned).not.toBeNull();
+    expect(beginSwissCutoffPlayoff(t, 'ROUND')).toContain('Abschlusskontrolle');
+    reviewAll(t);
     expect(beginSwissCutoffPlayoff(t, 'ROUND')).toBeNull();
     const scheduled = estimateRemainingTournamentMinutes(t);
     expect(scheduled).toBeGreaterThan(planned!);
@@ -338,6 +342,8 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
   it('gibt keine weitere Schweizer Runde frei, bevor alle angesetzten Spiele fertig sind', () => {
     const t = create(8, 1);
     completeRound(t);
+    expect(beginSwissCutoffPlayoff(t, 'ROUND')).toContain('Abschlusskontrolle');
+    reviewAll(t);
     expect(beginSwissCutoffPlayoff(t, 'ROUND')).toBeNull();
     const round2 = getMockStageMatches(t, t.stages[0]).filter((match) => match.round === 'Runde 2');
     expect(round2).toHaveLength(4);

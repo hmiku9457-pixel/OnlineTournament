@@ -59,6 +59,16 @@ export async function validatePortable(value:unknown){
  if(!Array.isArray(rootEventIds)||!rootEventIds.length||!rootEventIds.every(uuid)||!Array.isArray(sync.pending)||sync.owner!==null&&!uuid(sync.owner))throw Error('Ungültige Sicherungsdaten.')
  const all=closure(rootEventIds,sync.pending)
  if(new Set(rootEventIds).size!==rootEventIds.length||!all.every(uuid)||[sync.revision,sync.modified,sync.attempted].some(map=>!object(map)||Object.keys(map).some(id=>!all.includes(id))))throw Error('Ungültiger Umfang der Sicherung.')
+ for(const d of docs){
+  if(d.event?.links!==undefined){
+   if(!object(d.event.links))throw Error('Ungültige Teilnehmerverknüpfungen.')
+   const people=new Set(eventPeople(d.tournaments.map(backupTournamentRecord)).map(p=>p.key))
+   for(const [key,link] of Object.entries(d.event.links)){
+    if(!people.has(key)||!object(link)||typeof link.identity!=='string'||!link.identity||typeof link.nameKey!=='string'||(link.distinctIdentities!==undefined&&(!Array.isArray(link.distinctIdentities)||!link.distinctIdentities.every(x=>typeof x==='string'))))throw Error('Ungültige Teilnehmerverknüpfungen.')
+   }
+  }
+  if(d.event&&d.control)validateControl(d.control,d.event,d.tournaments)
+ }
  const known=new Map<string,Document|null>()
  const revision=new Map<string,number>()
  for(const [id,h] of Object.entries(sync.base)){

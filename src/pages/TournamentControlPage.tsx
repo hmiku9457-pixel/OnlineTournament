@@ -900,6 +900,7 @@ export function TournamentControlPage() {
       refreshRuntime();
       return;
     }
+    if (!getPendingMockApproval(tournament)) setApprovalModalOpen(false);
     if (outcome.advanced) {
       setApprovalModalOpen(false);
       if (outcome.advanced.kind === 'ROUND') setSelectedStageId(outcome.advanced.stageId);
@@ -2075,7 +2076,7 @@ export function TournamentControlPage() {
             <h2 id="control-approval-title">{pendingApproval.kind === 'ROUND'
               ? `Schweizer Runde ${pendingApproval.round} freigeben?`
               : `${pendingApproval.stageName} abschließen?`}</h2>
-            <p>{reviewMatches.length > 0
+            <p>{pendingApproval.awaitingCutoff?'Vor dem Stichentscheid alle Begegnungen bestätigen.':reviewMatches.length > 0
               ? `${unreviewedMatches.length} von ${reviewMatches.length} Begegnungen noch zu prüfen. Jede Bestätigung entfernt die Begegnung aus der Liste. Nach dem letzten Haken wird die ${pendingApproval.kind === 'ROUND' ? 'nächste Schweizer Runde automatisch freigegeben' : 'Phase automatisch abgeschlossen'}.`
               : 'In dieser Runde gibt es keine regulären Begegnungen (nur Freilose). Die Turnierleitung muss auch diese Runde ausdrücklich freigeben.'}</p>
             <ApprovalRows tournament={tournament} unreviewedMatches={unreviewedMatches} openApprovalMatchCorrection={openApprovalMatchCorrection} confirmApprovalReviewMatch={confirmApprovalReviewMatch}/>
@@ -2084,7 +2085,7 @@ export function TournamentControlPage() {
                 ? 'Nach der Bestätigung wird das gesamte Turnier regulär beendet und die Endplatzierung verbindlich.'
                 : `Danach stehen die Qualifikanten für „${pendingApproval.nextStageName}“ fest. Diese Folgephase kann anschließend vorbereitet werden.`}
             </p>}
-            {pendingApproval.kind === 'ROUND' && <p className="muted">Anschließend werden die Paarungen der nächsten Schweizer Runde erstellt. Bei einer Korrektur vor deren Spielbeginn muss diese Runde erneut freigegeben werden.</p>}
+            {pendingApproval.kind === 'ROUND' && !pendingApproval.awaitingCutoff && <p className="muted">Anschließend werden die Paarungen der nächsten Schweizer Runde erstellt. Bei einer Korrektur vor deren Spielbeginn muss diese Runde erneut freigegeben werden.</p>}
             <div className="actions">
               {!unreviewedMatches.length&&<button className="btn primary control-approval-bulk" type="button" onClick={confirmPendingApproval}>
                 {pendingApproval.kind === 'ROUND' ? 'Runde verbindlich freigeben' : pendingApproval.isLastStage ? 'Phase bestätigen und Turnier beenden' : 'Phase verbindlich freigeben'}
@@ -2201,7 +2202,7 @@ export function TournamentControlPage() {
             return error;
           }} />
       )}
-      {pendingSwissCutoff && !activeRoundRobinPlayoff && !activeCutoffSetMatch && <SwissCutoffDecisionModal
+      {pendingSwissCutoff && !pendingApproval?.awaitingCutoff && !activeRoundRobinPlayoff && !activeCutoffSetMatch && <SwissCutoffDecisionModal
         status={pendingSwissCutoff}
         tournament={tournament}
         onBeginSet={() => {

@@ -95,3 +95,39 @@ it('persistiert echte Gruppenspiele und veranstaltungsübergreifende Offline-Än
  if(process.env.WORKSPACE_FIXTURE)writeFileSync(process.env.WORKSPACE_FIXTURE,JSON.stringify({owner,operations:log.pending}))
  }finally{vi.unstubAllGlobals()}
 })
+
+describe('EP 1.7 · Abgleich pro Veranstaltung',()=>{
+ it('verweigert fehlende Wurzeln selbst bei korrekter Prüfsumme',async()=>{
+  const incomplete=await pack([doc],fresh(null),[id,crypto.randomUUID()])
+  await expect(validatePortable(incomplete)).rejects.toThrow(/Unvollständig/)
+ })
+ it('erlaubt dokumentierte Löschungen ohne lebenden Datensatz',async()=>{
+  const j=fresh(owner)
+  j.base=server.heads;j.revision[id]=1
+  plan([doc],[],j)
+  const file=await pack([],j,[id])
+  await expect(validatePortable(file)).resolves.toEqual(file)
+ })
+ it('übernimmt beim Wiederholen den ursprünglichen Ausgangsstand ohne veraltete Basis',async()=>{
+  const {replaceScope}=await import('@/services/workspaceJournal')
+  const j=fresh(owner),op=plan([],[doc],j)!
+  const local=fresh(owner);local.base=server.heads;local.revision[id]=1
+  const replay=replaceScope(local,[id],j)
+  expect(confirmed({...server,receipts:{[op.operationId]:{[id]:1}}},replay)).toEqual([])
+ })
+ it('trennt eine unabhängige Änderung von einer verschobenen und später bearbeiteten Gruppe',async()=>{
+  const {components,scoped}=await import('@/services/workspaceJournal')
+  const j=fresh(owner)
+  j.pending=[['a','b'],['x'],['b','c'],['a']].map(ids=>({operationId:crypto.randomUUID(),createdAt:'',changes:ids.map(id=>({id,expected:0,document:null}))}))
+  expect(components(j)).toEqual([['a','b','c'],['x']])
+  expect(scoped(j,['a','b','c']).pending).toEqual([j.pending[0],j.pending[2],j.pending[3]])
+ })
+})
+it('verknüpft bei konkurrierendem Verschieben auch das abweichende Serverziel',async()=>{
+ const {components}=await import('@/services/workspaceJournal')
+ const j=fresh(owner)
+ const transfer=(id:string)=>({...doc,book:emptyBook(id,['local-one'])})
+ j.base.A={...server.heads[id],document:transfer('A')}
+ j.pending=[{operationId:crypto.randomUUID(),createdAt:'',changes:[{id:'A',expected:1,document:null},{id:'B',expected:0,document:transfer('B')}]}]
+ expect(components(j,{C:{...server.heads[id],document:transfer('C')}})).toEqual([['A','B','C']])
+})

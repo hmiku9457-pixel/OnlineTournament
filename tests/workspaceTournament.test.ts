@@ -306,3 +306,47 @@ describe('Gemeinsame Übersicht', () => {
     expect(keys()).toEqual(guest);
   });
 });
+
+describe('EP 1.7 · Struktur im Spielbetrieb',()=>{
+ it('ergänzt ein Turnier ohne Unterbrechung und lehnt konkurrierende Nummernkreise mit Namen ab',async()=>{
+  const w=await boot()
+  const e=await w.live()
+  const before=w.snapshot()[0]
+  const added=await w.create('Nachmittag','SWISS',4,e)
+  const updated=w.snapshot().find(d=>d.book.id===e.id)!
+  expect(updated.book.assignments).toEqual(before.book.assignments)
+  expect(updated.control?.members).toEqual([...e.members,added.id])
+  expect(updated.control?.eventRevision).toEqual(updated.event?.revision)
+  expect(w.runtime.getEventRuntimeSnapshot(updated.control!).active.map(x=>x.match.physicalTable).sort()).toEqual([2,3])
+  const separate=await w.start(await w.create('Gastpokal','SWISS',4))
+  const {saveEvent}=await import('@/domain/eventStore')
+  const baseline=w.snapshot()
+  await expect(saveEvent({...updated.event!,members:[...updated.book.members,separate.id]},null)).rejects.toThrow(/Gastpokal/)
+  const venue=structuredClone(updated.event!.venue!)
+  venue.tables[1].blocked=true
+  await expect(saveEvent({...updated.event!,venue},null)).rejects.toThrow(/Hallenbelegung|Kontingent|Tische/)
+  expect(w.snapshot()).toEqual(baseline)
+ })
+ it.each([true,false])('behält bestätigte Personen nach Beenden, Neustart und Kopie (verschieden %s)',async distinct=>{
+  const w=await boot()
+  const e=await w.live()
+  const {eventPeople,linkEventPeople,eventPersonRelation}=await import('@/domain/eventPeople')
+  const {deactivateEventControl,activateEventControl}=await import('@/services/eventControl')
+  const state=w.control.eventControlState(e.id)!
+  for(const entry of w.runtime.getEventRuntimeSnapshot(state).active)await w.finish(entry.match.id)
+  const people=eventPeople(w.runtime.getEventRuntimeSnapshot(state).tournaments)
+  const a=people[0],b=people.find(p=>p.tournamentId!==a.tournamentId)!
+  const links=linkEventPeople(people,{},a.key,b.key,distinct)
+  w.control.saveEventControlState({...state,links})
+  await w.flush()
+  await deactivateEventControl(e.id)
+  await activateEventControl(e)
+  expect(eventPersonRelation(a,b,w.control.eventControlState(e.id)!.links)).toBe(distinct?'different':'same')
+  await deactivateEventControl(e.id)
+  const next=await boot(w.db)
+  const copy=next.backup.independentCopy(next.snapshot())[0]
+  expect(next.snapshot()[0].event?.links).toEqual(links)
+  expect(Object.keys(copy.event!.links!)).toHaveLength(2)
+  expect(Object.keys(copy.event!.links!)).not.toContain(a.key)
+ })
+})
