@@ -31,7 +31,12 @@ export type Portable={format:'online-tournament-workspace',formatVersion:2,appli
 function select<T>(source:Record<string,T>,ids:string[]){
  return Object.fromEntries(Object.entries(source).filter(([id])=>ids.includes(id)))
 }
-export async function pack(docs:Document[],log:Journal,root:string[]){
+// A deleted event has no live document but its outstanding operation is recoverable.
+function backupRoots(docs:Document[],log:Journal){
+ return [...new Set([...docs.map(d=>d.book.id),...log.pending.flatMap(op=>op.changes.map(c=>c.id))])]
+}
+export async function pack(docs:Document[],log:Journal,root:string[]=backupRoots(docs,log)){
+ if(!root.length)throw Error('Keine Veranstaltungsdaten verfügbar.')
  const ids=closure(root,log.pending)
  const sync={...log,base:select(log.base,ids),revision:select(log.revision,ids),modified:select(log.modified,ids),attempted:select(log.attempted,ids),pending:log.pending.filter(o=>o.changes.some(c=>ids.includes(c.id)))}
  const payload={rootEventIds:root,documents:docs.filter(d=>ids.includes(d.book.id)),sync}
@@ -41,8 +46,7 @@ export async function pack(docs:Document[],log:Journal,root:string[]){
 export async function captureEventBackup(id?:string){
  await flush()
  const docs=documents(workspaceSnapshot()),log=exportLog()
- const root=id?docs.filter(d=>d.book.id===id||d.book.members.includes(id)).map(d=>d.book.id):[...new Set([...docs.map(d=>d.book.id),...log.pending.flatMap(op=>op.changes.map(c=>c.id))])]
- if(!root.length)throw Error('Keine Veranstaltungsdaten verfügbar.')
+ const root=id?docs.filter(d=>d.book.id===id||d.book.members.includes(id)).map(d=>d.book.id):undefined
  return pack(docs,log,root)
 }
 export async function validatePortable(value:unknown){

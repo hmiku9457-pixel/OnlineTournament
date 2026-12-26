@@ -596,9 +596,9 @@ export function TournamentControlPage() {
   const [helpTopic, setHelpTopic] = useState<ControlHelpTopic | null>(null);
   const [hallAssignMatchId, setHallAssignMatchId] = useState('');
   const [runtimeVersion, setRuntimeVersion] = useState(0);
-  const [restClockTick, setRestClockTick] = useState(0);
+  const [restClockTick, setRestClockTick] = useState(Date.now);
   useEffect(() => {
-    const interval = window.setInterval(() => setRestClockTick((value) => value + 1), 30000);
+    const interval = window.setInterval(() => setRestClockTick(Date.now()), 30000);
     return () => window.clearInterval(interval);
   }, []);
   const [drawVersion, setDrawVersion] = useState(0);
@@ -657,7 +657,7 @@ export function TournamentControlPage() {
   const [pauseTime, setPauseTime] = useState('12:00');
   const [pauseDate, setPauseDate] = useState(() => toLocalDateTime(new Date()).slice(0, 10));
   const [inlineBreakDecisionOpen, setInlineBreakDecisionOpen] = useState(false);
-  const [pauseClockTick, setPauseClockTick] = useState(0);
+  const [pauseClockTick, setPauseClockTick] = useState(Date.now);
   const [confirmEarlyBreak, setConfirmEarlyBreak] = useState(false);
   const [approvalModalOpen, setApprovalModalOpen] = useState(false);
   const [returnToApprovalAfterEdit, setReturnToApprovalAfterEdit] = useState(false);
@@ -771,11 +771,11 @@ export function TournamentControlPage() {
   const inlineBreakCanFinish = activeStage && inlineBreakRunning ? canFinishInlineBreak(tournament, activeStage) : false;
   const breakReady = activeBreak ? canFinishBreak(tournament, activeBreak, new Date()) : false;
   const activeBreakResume = activeBreak ? getBreakResumeAt(tournament, activeBreak) : null;
-  void pauseClockTick;
+  const displayTime = Math.max(restClockTick, pauseClockTick);
   const pauseTimerActive=Boolean(activeBreak||inlineBreakRunning)&&tournament.status!=='ABORTED';
   useEffect(() => {
     if (!pauseTimerActive) return;
-    const timer = window.setInterval(() => setPauseClockTick((value) => value + 1), 1000);
+    const timer = window.setInterval(() => setPauseClockTick(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [pauseTimerActive]);
   const reviewMatches = pendingApproval ? getMockApprovalReviewMatches(tournament) : [];
@@ -1197,7 +1197,7 @@ export function TournamentControlPage() {
                     {match ? (
                       <>
                         <span className="muted">{match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}{sportScoring(match.sport).mode === 'sets' ? ` · BO${match.bestOf}` : ''}</span>
-                        {elapsedMatchMinutes(match.startedAt,Date.now())!==null&&<span className="muted" title="Zeit seit der ersten Zuweisung einschließlich Unterbrechungen">Seit erster Zuweisung: {elapsedMatchMinutes(match.startedAt,Date.now())} Min.</span>}
+                        {elapsedMatchMinutes(match.startedAt,restClockTick)!==null&&<span className="muted" title="Zeit seit der ersten Zuweisung einschließlich Unterbrechungen">Seit erster Zuweisung: {elapsedMatchMinutes(match.startedAt,restClockTick)} Min.</span>}
                         <SportResultEntry
                           match={match}
                           swissAdminEntry={(activeStage?.type === 'SWISS' || activeStage?.type === 'KNOCKOUT')}
@@ -1333,7 +1333,7 @@ export function TournamentControlPage() {
           overnight={inlineBreakRunning.config.kind === 'overnight'}
           resumeAt={inlineBreakRunning.resumeAt}
           ready={inlineBreakCanFinish}
-          now={Date.now()}
+          now={displayTime}
           onViewDetails={() => { setSelectedStageId(activeStage.id); setTab('flow'); }}
           onFinish={() => inlineBreakCanFinish ? finishCurrentInlineBreak() : setConfirmEarlyBreak(true)}
         />
@@ -1345,7 +1345,7 @@ export function TournamentControlPage() {
           resumeAt={activeBreakResume}
           ready={breakReady}
           note={String(activeBreak.settings.note ?? '')}
-          now={Date.now()}
+          now={displayTime}
           onViewDetails={() => { setSelectedStageId(activeBreak.id); setTab('flow'); }}
           onFinish={() => breakReady ? finishCurrentBreak() : setConfirmEarlyBreak(true)}
         />

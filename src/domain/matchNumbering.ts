@@ -32,7 +32,7 @@ export function validateBook(b:NumberBook){
   const issued=new Set<string>(),live=new Set<string>(),active=new Set<string>()
   b.assignments.forEach((a,i)=>{
     if(a.number!==i+1||a.number>100000||!b.members.includes(a.tournamentId)||!a.fixture.startsWith(a.tournamentId+'-phase-')||
-      !a.a||!a.b||a.a===a.b||!a.matchId||issued.has(a.matchId)||typeof a.cancelled!=='boolean'||(!a.cancelled&&live.has(a.fixture)))
+      !a.a||!a.b||a.a===a.b||a.matchId!==a.fixture+'@'+a.number||issued.has(a.matchId)||typeof a.cancelled!=='boolean'||(!a.cancelled&&live.has(a.fixture)))
       throw Error('Ungültige oder doppelte Spielnummer.')
     issued.add(a.matchId);active.add(a.tournamentId);if(!a.cancelled)live.add(a.fixture)
   })

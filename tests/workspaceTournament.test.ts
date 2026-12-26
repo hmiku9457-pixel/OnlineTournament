@@ -1,0 +1,261 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import type { TournamentEvent } from '@/domain/eventStore';
+import type { DemoTournament } from '@/data/demoTournaments';
+
+beforeEach(() => {
+  vi.stubGlobal('BroadcastChannel', undefined);
+  vi.stubGlobal(
+    'window',
+    Object.assign(new EventTarget(), { localStorage: { getItem: () => null } }),
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function boot(db = new IDBFactory()) {
+  vi.resetModules();
+  vi.stubGlobal('indexedDB', db);
+  const storage = await import('@/services/localTournamentStorage');
+  const journal = await import('@/services/workspaceJournal');
+  const state = await import('@/services/workspaceState');
+  const store = await import('@/services/mockTournamentStore');
+  const runtime = await import('@/services/mockRuntime');
+  const lifecycle = await import('@/services/mockPhaseLifecycle');
+  const backup = await import('@/services/eventBackup');
+  const control = await import('@/services/eventControlState');
+  const { saveEvent } = await import('@/domain/eventStore');
+  const { createEventVenue } = await import('@/domain/eventVenue');
+  storage.configureWorkspace('', {
+    prepare: (before, after) => journal.prepareJournal(null, before, after),
+    after() {},
+    assertWrite() {},
+  });
+  await storage.initializeLocalTournamentStorage();
+  const flush = storage.flushPendingLocalTournamentWrites;
+  const create = (
+    name: string,
+    type: 'KNOCKOUT' | 'SWISS' | 'ROUND_ROBIN',
+    count: number,
+    target?: TournamentEvent,
+  ) =>
+    store.createMockTournamentAtomic(
+      {
+        name,
+        sport: 'table_tennis',
+        discipline: 'SINGLES',
+        tables: 2,
+        minimumMatches: 1,
+        estimatedDurationMinutes: 90,
+        participantNames: Array.from({ length: count }, (_, i) => name + ' Spieler ' + (i + 1)),
+        phases: [
+          {
+            type,
+            label: name,
+            entrantCount: count,
+            groupCount: 1,
+            bestOf: 1,
+            swissRounds: 3,
+            knockoutBestOf: type === 'KNOCKOUT' ? Array(Math.ceil(Math.log2(count))).fill(1) : [],
+          },
+        ],
+      },
+      target,
+    );
+  async function start(t: DemoTournament) {
+    expect(lifecycle.startFirstStage(t)).toBe(true);
+    store.updateMockTournamentStatus(t.id, 'RUNNING');
+    await flush();
+    return store.getMockTournament(t.id);
+  }
+  async function finish(id: string, a = 11, b = 7) {
+    runtime.completeMockMatch(id, [{ number: 1, sideAScore: a, sideBScore: b }], 'FINISHED', true);
+    await flush();
+  }
+  const matches = (t: DemoTournament) =>
+    runtime.getMockStageMatches(store.getMockTournament(t.id), t.stages[0]);
+  const book = () => state.books()[0];
+  const snapshot = () => journal.documents(storage.workspaceSnapshot());
+  async function live() {
+    const a = await create('Jugend', 'ROUND_ROBIN', 4);
+    const b = await create('Aktive', 'ROUND_ROBIN', 4);
+    const venue = createEventVenue(4);
+    const event = await saveEvent(
+      { name: 'Hallentag', members: [a.id, b.id], source: 'local', capacity: 4, venue },
+      null,
+    );
+    await start(a);
+    await start(b);
+    control.saveEventControlState({
+      eventId: event.id,
+      eventRevision: event.revision,
+      members: event.members,
+      venue,
+      links: {},
+      priorities: { [a.id]: 1 },
+    });
+    await flush();
+    for (const [index, t] of [a, b].entries()) {
+      const match = matches(t)[0];
+      expect(runtime.assignMockEventMatch(event.id, match.id, index + 2)).toBeNull();
+      runtime.saveMockMatchSets(match.id, [{ number: 1, sideAScore: 5 + index, sideBScore: 3 }]);
+      await flush();
+    }
+    return event;
+  }
+  return {
+    db,
+    book,
+    matches,
+    finish,
+    start,
+    create,
+    live,
+    snapshot,
+    flush,
+    backup,
+    runtime,
+    control,
+    store,
+    state,
+    journal,
+    storage,
+  };
+}
+
+describe('Verbindliche Spielnummern', () => {
+  it('nummeriert im Schweizer System erst nach Freigabe und lässt Freilose aus', async () => {
+    const w = await boot();
+    const t = await w.start(await w.create('Schweiz', 'SWISS', 5));
+    for (let round = 1; round <= 3; round++) {
+      const current = w.matches(t).filter((m) => m.round === 'Runde ' + round);
+      expect(current).toHaveLength(2);
+      const before = w.book();
+      expect(before.assignments).toHaveLength(2 * round);
+      for (const m of current) await w.finish(m.id);
+      expect(w.book()).toEqual(before);
+      expect(w.runtime.approveMockProgress(w.store.getMockTournament(t.id))?.kind).toBe(
+        round === 3 ? 'STAGE' : 'ROUND',
+      );
+      await w.flush();
+    }
+    const reopened = await boot(w.db);
+    expect(reopened.book().nextMatchNumber).toBe(7);
+    expect(reopened.matches(t).map((m) => m.matchNumber)).toEqual([
+      '00001',
+      '00002',
+      '00003',
+      '00004',
+      '00005',
+      '00006',
+    ]);
+  });
+  it('schützt Finale und Bronze nach einer Korrektur und einem Neustart', async () => {
+    const w = await boot();
+    const t = await w.start(await w.create('Endrunde', 'KNOCKOUT', 4));
+    const [left, right] = w.matches(t);
+    expect(w.book().assignments).toHaveLength(2);
+    await w.finish(left.id);
+    expect(w.book().assignments).toHaveLength(2);
+    await w.finish(right.id);
+    const original = w.book();
+    expect(original.assignments).toHaveLength(4);
+    await w.finish(left.id, 11, 8);
+    expect(w.book()).toEqual(original);
+    await w.finish(left.id, 8, 11);
+    const changed = w.book();
+    expect(changed.assignments.slice(0, 2)).toEqual(original.assignments.slice(0, 2));
+    expect(changed.assignments.map((a) => a.cancelled)).toEqual([
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(changed.nextMatchNumber).toBe(7);
+    const reloaded = await boot(w.db);
+    expect(reloaded.book()).toEqual(changed);
+    const final = reloaded.matches(t).find((m) => m.round === 'Finale')!;
+    expect(['00005', '00006']).toContain(final.matchNumber);
+    await reloaded.finish(final.id);
+    await expect(reloaded.finish(left.id)).rejects.toThrow(/gesperrt/);
+    expect(reloaded.book()).toEqual(changed);
+  });
+  it('vergibt bei sechs KO-Teilnehmern genau sechs Nummern einschließlich Bronze', async () => {
+    const w = await boot();
+    const t = await w.start(await w.create('Pokal', 'KNOCKOUT', 6));
+    for (let round = 0; round < 3; round++) {
+      for (const match of w.matches(t).filter((m) => m.status === 'WAITING'))
+        await w.finish(match.id);
+    }
+    expect(w.matches(t)).toHaveLength(6);
+    expect(w.matches(t).every((m) => m.status === 'FINISHED')).toBe(true);
+    expect(w.book().nextMatchNumber).toBe(7);
+  });
+});
+
+describe('Vollständige Wiederherstellung im laufenden Spielbetrieb', () => {
+  it('stellt zwei Turniere in einer frischen Datenbank samt Leitung, Satzständen und Tischbelegung wieder her', async () => {
+    const w = await boot();
+    const event = await w.live();
+    const expected = w.snapshot();
+    expect(w.book().assignments).toHaveLength(12);
+    const json = JSON.stringify(await w.backup.captureEventBackup(event.members[1]));
+    const other = await boot();
+    await other.backup.restoreEventBackup(JSON.parse(json));
+    const reopened = await boot(other.db);
+    expect(reopened.snapshot()).toEqual(expected);
+    const live = reopened.runtime.getEventRuntimeSnapshot(
+      reopened.control.eventControlState(event.id)!,
+    );
+    expect(live.issues).toEqual([]);
+    expect(
+      live.active.map((e) => [e.match.physicalTable, e.match.sets?.[0].sideAScore]).sort(),
+    ).toEqual([
+      [2, 5],
+      [3, 6],
+    ]);
+    await expect(reopened.backup.restoreEventBackup(JSON.parse(json))).rejects.toThrow(/bereits/);
+    expect(reopened.snapshot()).toEqual(expected);
+  });
+  it('trennt eine Testkopie vom laufenden Original', async () => {
+    const w = await boot();
+    const event = await w.live();
+    const source = w.snapshot()[0];
+    const file = await w.backup.captureEventBackup(event.id);
+    await w.backup.restoreEventBackup(file, 'copy');
+    const copy = w.snapshot().find((d) => d.book.id !== event.id)!;
+    expect(w.snapshot().find((d) => d.book.id === event.id)).toEqual(source);
+    expect(copy.book.members.every((id) => !event.members.includes(id))).toBe(true);
+    expect(copy.book.assignments.map((a) => a.number)).toEqual(
+      source.book.assignments.map((a) => a.number),
+    );
+    expect(w.runtime.getEventRuntimeSnapshot(copy.control!).active).toHaveLength(2);
+    await w.finish(w.runtime.getEventRuntimeSnapshot(copy.control!).active[0].match.id);
+    expect(w.snapshot().find((d) => d.book.id === event.id)).toEqual(source);
+  });
+  it('rollt einen inhaltlich widersprüchlichen Import trotz korrekter Prüfsumme vollständig zurück', async () => {
+    const w = await boot();
+    await w.live();
+    const docs = w.snapshot();
+    const first = docs[0].book.assignments[0];
+    [first.a, first.b] = [first.b, first.a];
+    const file = await w.backup.pack(docs, w.journal.journal(null));
+    const other = await boot();
+    await other.create('Bestand', 'ROUND_ROBIN', 4);
+    const before = other.storage.workspaceSnapshot();
+    await expect(other.backup.restoreEventBackup(file)).rejects.toThrow(/Nummernkreis/);
+    await other.flush();
+    expect(other.storage.workspaceSnapshot()).toEqual(before);
+    expect((await boot(other.db)).storage.workspaceSnapshot()).toEqual(before);
+  });
+});
+
+it('weist eine fremde Spielidentität auch mit neu berechneter Prüfsumme ab', async () => {
+  const w = await boot();
+  await w.start(await w.create('Finale', 'KNOCKOUT', 4));
+  const docs = w.snapshot();
+  docs[0].book.assignments[0].matchId = 'fremd@1';
+  const file = await w.backup.pack(docs, w.journal.journal(null));
+  await expect(w.backup.validatePortable(file)).rejects.toThrow(/Spielnummer/);
+});

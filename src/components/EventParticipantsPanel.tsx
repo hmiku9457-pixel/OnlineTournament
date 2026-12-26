@@ -34,7 +34,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
   await flushPendingLocalTournamentWrites();assertWrite();
   const next=runLocalEventBatch(action);
   await flushPendingLocalTournamentWrites();
-  try{await onSave(next);}catch(e){throw new Error('Turnieränderung gespeichert, zentrale Zuordnung nicht bestätigt. Bitte neu laden und Zuordnung prüfen. '+(e instanceof Error?e.message:''));}
+  try{await onSave(next);}catch(e){throw new Error('Turnieränderung gespeichert, zentrale Zuordnung nicht bestätigt. Bitte neu laden und Zuordnung prüfen. '+(e instanceof Error?e.message:''),{cause:e});}
  }
  function assignSingle(p:EventRosterPerson,t:DemoTournament){
   void execute(async()=>mutate(()=>{

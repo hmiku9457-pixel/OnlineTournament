@@ -58,27 +58,35 @@ function setDocs(docs:Document[],log:Journal){
 }
 export function confirmed(server:Server,j:Journal){
  if(server.schema!==2||server.owner!==j.owner)throw new Failure('denied','Anmeldung oder Serverversion stimmt nicht überein.')
- const pending:Operation[]=[],expected=new Map<string,number>()
- for(const op of j.pending){
-   const receipt=server.receipts[op.operationId]
-   if(!receipt){pending.push(op);continue}
-   for(const c of op.changes){
-     if(receipt[c.id]!==c.expected+1)throw new Failure('conflict','Ungültige Serverbestätigung.')
-     expected.set(c.id,c.expected+1)
-   }
- }
+ const pending:Operation[]=[]
+ const expected=new Map<string,number>()
+ const unconfirmed=new Set<string>()
  for(const [id,head] of Object.entries(j.base)){
    const current=server.heads[id]
-   if(!current||current.revision<head.revision||current.revision===head.revision&&current.hash!==head.hash)throw new Failure('conflict','Abweichender oder älterer Serverstand.')
+   if(!current||!Number.isSafeInteger(current.revision)||current.revision<head.revision||current.revision===head.revision&&current.hash!==head.hash)throw new Failure('conflict','Abweichender oder älterer Serverstand.')
+   expected.set(id,head.revision)
  }
- for(const op of pending)for(const c of op.changes){
-  const revision=expected.get(c.id)??j.base[c.id]?.revision??0
-  if(c.expected!==revision)throw new Failure('conflict','Unvollständige Änderungskette.')
-  expected.set(c.id,revision+1)
- }
- for(const id of expected.keys()){
-  const first=pending.flatMap(o=>o.changes).find(c=>c.id===id)
-  if(first&&(server.heads[id]?.revision??0)!==first.expected)throw new Failure('conflict','Andere Änderungen auf dem Server. Beide Fassungen bleiben erhalten.')
+ // Check the whole local chain in order. A receipt is valid only for the
+ // exact event set and cannot skip a predecessor of any affected event.
+ for(const op of j.pending){
+   const receipt=server.receipts[op.operationId]
+   if(receipt&&Object.keys(receipt).length!==op.changes.length)throw new Failure('conflict','Unvollständige Serverbestätigung.')
+   for(const c of op.changes){
+     if(c.expected!==(expected.get(c.id)??0))throw new Failure('conflict','Unvollständige Änderungskette.')
+     expected.set(c.id,c.expected+1)
+     const head=server.heads[c.id]
+     if(!receipt){
+       if(!unconfirmed.has(c.id)&&(head?.revision??0)!==c.expected)throw new Failure('conflict','Andere Änderungen auf dem Server. Beide Fassungen bleiben erhalten.')
+       unconfirmed.add(c.id)
+       continue
+     }
+     if(unconfirmed.has(c.id)||receipt[c.id]!==c.expected+1)throw new Failure('conflict','Ungültige Serverbestätigung.')
+     if(!head||!Number.isSafeInteger(head.revision)||head.revision<receipt[c.id]||
+       (head.revision===receipt[c.id]&&canonical(head.document)!==canonical(c.document))){
+       throw new Failure('conflict','Serverstand und Speicherbestätigung widersprechen sich. Lokale Änderungen bleiben erhalten.')
+     }
+   }
+   if(!receipt)pending.push(op)
  }
  return pending
 }
@@ -129,8 +137,9 @@ export async function synchronize(){
    if(key!==JSON.stringify(current.pending)){rescan=true;return}
    for(const op of pending)for(const c of op.changes)current.attempted[c.id]={id:op.operationId,at:new Date().toISOString(),revision:c.expected+1}
    await automaticWrite(()=>saveLog(current))
+   const priorReceipts=server.receipts
    server=await rpc<Server>('commit',{operations:pending,hashes:Object.fromEntries(wanted.map(id=>[id,server!.heads[id].hash]))})
-   if(server.owner!==owner||server.schema!==2||pending.some(op=>!server!.receipts[op.operationId]))throw new Failure('conflict','Serverbestätigung unvollständig.')
+   if(confirmed({...server,receipts:{...priorReceipts,...server.receipts}},original).length)throw new Failure('conflict','Serverbestätigung unvollständig.')
   }
   await flush()
   if(mode as Mode==='denied')return

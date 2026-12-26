@@ -6,6 +6,19 @@ updates:
       interval: monthly
       time: "08:00"
       timezone: Europe/Berlin
+    groups:
+      eslint:
+        patterns:
+          - "eslint"
+          - "@eslint/*"
+          - "eslint-plugin-*"
+          - "typescript-eslint"
+          - "globals"
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-react"
+          - "vitest"
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: "/"

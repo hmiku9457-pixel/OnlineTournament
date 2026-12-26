@@ -12,7 +12,7 @@ export function OnlineMatchCallPanel({id,disabled,onBusyChange}:{id:string;disab
  const [busy,setBusy]=useState(false);
  const [open,setOpen]=useState(false);
  const [epoch,setEpoch]=useState(0);
- const [now,setNow]=useState(Date.now());
+ const [now,setNow]=useState(Date.now);
  const lock=useRef(false);
  const path=useLocation();
  const sport=getAllMockTournaments().find(t=>t.id===id)?.sport??'';

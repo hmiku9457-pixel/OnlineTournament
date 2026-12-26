@@ -1644,7 +1644,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     let sequence = 0;
     return distributePlayingDays(phaseDrafts, plannedDays, scheduledDate, tables, timing,
       (entrants) => {
-        let id = '';
+        let id: string;
         do { sequence += 1; id = `auto-daybreak-${sequence}`; } while (ids.has(id));
         ids.add(id);
         return { ...source, id, type: 'BREAK' as const, label: 'Spieltagsende',

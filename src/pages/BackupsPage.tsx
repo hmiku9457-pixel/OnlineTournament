@@ -23,7 +23,7 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
   const [removeId, setRemoveId] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    setCloud([]); setRemoveId(null);
+    // The parent keys this view by user ID, so a new session starts with empty state.
     if (userId) listCloudBackups().then((items) => { if (current) setCloud(items); })
       .catch((error: unknown) => { if (current) setMessage(error instanceof Error ? error.message : 'Sicherungen konnten nicht geladen werden.'); });
     return () => { current = false; };
@@ -54,7 +54,7 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
     <header className="dashboard-page-hero"><div><h1>Turniersicherungen</h1><p className="muted">Vollständige Veranstaltungen einschließlich ausstehender Änderungen sichern oder auf einem anderen Rechner fortsetzen.</p></div><Link className="btn" to="/">Zur Übersicht</Link></header>
     {message && <p className="callout" role="status">{message}</p>}
     <section className="card"><label className="field">Beim Import<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>{inWorkspace?<option value="resume">Online-Veranstaltung fortsetzen</option>:<option value="identity">Identisch wiederherstellen</option>}<option value="copy">Als unabhängige Kopie importieren</option></select></label>
-    {checkpoints().length>0&&<details><summary>Automatische Wiederherstellungspunkte</summary>{checkpoints().map((c,i)=><div className="actions" key={i}>{c.reason} · {new Date(c.at).toLocaleString('de-DE')}<button className="btn small" onClick={()=>void run(async()=>downloadBackup(await pack(c.docs,c.log,c.docs.map(d=>d.book.id))))}>Stand sichern</button></div>)}</details>}
+    {checkpoints().length>0&&<details><summary>Automatische Wiederherstellungspunkte</summary>{checkpoints().map((c,i)=><div className="actions" key={i}>{c.reason} · {new Date(c.at).toLocaleString('de-DE')}<button className="btn small" onClick={()=>void run(async()=>downloadBackup(await pack(c.docs,c.log)))}>Stand sichern</button></div>)}</details>}
     </section>
     <section className="card"><h2>Lokale Turniere</h2>
       <p className="muted">Sicherungen enthalten auch Auslosungen, Ergebnisse, Pausen, Bestätigungen und Teilnehmercodes. Nicht öffentlich weitergeben.</p>

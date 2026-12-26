@@ -84,7 +84,7 @@ export function saveLog(j:Journal){store.setItem(LOG,JSON.stringify(j))}
 export interface Checkpoint {at:string,reason:string,docs:Document[],log:Journal}
 export function checkpoints():Checkpoint[]{return JSON.parse(store.getItem(CHECKPOINT)??'[]')}
 export function checkpoint(reason:string,docs:Document[],log:Journal){
- if(docs.length)store.setItem(CHECKPOINT,JSON.stringify([{at:new Date().toISOString(),reason,docs,log},...checkpoints().slice(0,4)]))
+ if(docs.length||log.pending.length)store.setItem(CHECKPOINT,JSON.stringify([{at:new Date().toISOString(),reason,docs,log},...checkpoints().slice(0,4)]))
 }
 export function plan(before:Document[],after:Document[],j:Journal){
  const changes:Change[]=[]

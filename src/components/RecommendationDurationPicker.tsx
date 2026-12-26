@@ -64,15 +64,16 @@ export function RecommendationDurationPicker({ value, onChange, multiDay = false
   }
   useEffect(() => {
     if (!open) return;
-    const oldOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const style = document.body.style;
+    const oldOverflow = style.overflow;
+    style.setProperty('overflow', 'hidden');
     firstTabRef.current?.focus();
     const onEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); closeDialog(); }
     };
     window.addEventListener('keydown', onEscape);
     return () => {
-      document.body.style.overflow = oldOverflow;
+      style.setProperty('overflow', oldOverflow);
       window.removeEventListener('keydown', onEscape);
     };
   }, [open]);

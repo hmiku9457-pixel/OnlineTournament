@@ -12,7 +12,7 @@ function freshId(): string {
 /** Store only a tiny tab identifier in sessionStorage, never the roster JSON.
  * A named draft and the unfinished new tournament have independent snapshots. */
 export function creationRecoveryKey(draftId?: string | null): string {
-  let tab = '';
+  let tab: string;
   try {
     tab = window.sessionStorage.getItem(TAB_KEY) ?? '';
     if (!tab) {
