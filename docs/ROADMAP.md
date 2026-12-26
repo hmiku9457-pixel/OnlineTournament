@@ -30,7 +30,9 @@ Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md)
 
 ## Entwicklungspaket 1 – 26.12.2026
 
-[Version 0.2.0](ENTWICKLUNGSPAKET_1.md) umfasst die zentrale Speicherung von Veranstaltungen, persistente Spielnummern, gemeinsame Sperren, bestätigte Offline-Arbeit, atomare Mehrveranstaltungsänderungen, portable Sicherungen und die neue Veröffentlichungskette. Die folgenden Zwischenstände dokumentieren den früheren Ausbau.
+[Version 0.2.1](ENTWICKLUNGSPAKET_1.md) vereinheitlicht die Übersichten und die Erstellung. Die Sitzung steuert den automatischen Abgleich. Gerätedaten lassen sich gezielt ins Konto übernehmen. Nächste Freigabestufe ist der [Praxistest](ONLINE_ACCEPTANCE_TEST.md).
+
+Version 0.2.0 führte die zentrale Speicherung von Veranstaltungen, persistente Spielnummern, gemeinsame Sperren, bestätigte Offline-Arbeit, atomare Mehrveranstaltungsänderungen, portable Sicherungen und die neue Veröffentlichungskette ein. Die folgenden Zwischenstände dokumentieren den früheren Ausbau.
 
 ## Veranstaltungs-Ausbau (Stand 02.12.2026)
 - 18: Lokale Live-Zeitprognose; zukünftige Runden und Inline-Pausen bleiben Schätzungen.

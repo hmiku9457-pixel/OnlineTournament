@@ -5,6 +5,8 @@ The publishable key in supabase-public.json is intentionally public and limited 
 
 ## Workspace API v2
 
+The signed-in session selects the account automatically. For Magic Link sign-in, set the production Site URL and allow the exact redirect URL `https://hmiku9457-pixel.github.io/OnlineTournament/` including the trailing slash. The login page removes the query and hash from the callback URL. The application processes the session before routing. Use a fresh email link for a retry and keep callback URLs out of logs.
+
 The active write API is `public.event_workspace_v2(text,jsonb)`. The client keeps a per-account IndexedDB snapshot and operation journal. Each event has a lease with a 90-second lifetime. The client normally schedules a refresh after 15 seconds. The server verifies lease generation, operation identity, expected revision and base hash. Multiple affected events commit in one transaction. See the [EP1 specification](ENTWICKLUNGSPAKET_1.md) for conflict handling, portable backups and deployment checks.
 
 ## Historical implementation notes through v1

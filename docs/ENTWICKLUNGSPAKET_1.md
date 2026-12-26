@@ -1,21 +1,31 @@
 # Entwicklungspaket 1 – Betrieb und Architektur
 
-**Veröffentlicht am 26.12.2026** · [Build 77356478](https://github.com/hmiku9457-pixel/OnlineTournament/commit/77356478dd89d78701a2c350f19f56b817689724) · [Prüfung und Deployment](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/51947691785)
+**Version 0.2.1 vom 26.12.2026** · [Build 1160](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/51993982686) · [Quellstand 29eb3e03](https://github.com/hmiku9457-pixel/OnlineTournament/commit/29eb3e03204692bab502c125d43c0ec952241de4)
 
-Für Version 0.2.0 gelten die folgenden Regeln. Frühere Konzepte zur rein lokalen zentralen Leitung, zu getrennten Online-Sperren je Einzelturnier und zum Sicherungsformat V1 sind historisch. Eine automatische Übernahme alter Teststände ist nicht vorgesehen.
+Die gemeinsame Übersicht ersetzt den früheren Einstieg über Online-Turniere. Der aktuelle Betrieb verwendet veranstaltungsweite Sperren und Sicherungen im Format V2. Eine automatische Migration alter Testformate ist nicht vorgesehen.
 
 ## Vor dem ersten Aufruf
 
 1. [Anwendung](https://hmiku9457-pixel.github.io/OnlineTournament/) öffnen. Nach dem Wechsel von einer älteren Version alle offenen Turnier-Tabs schließen und neu öffnen. Die Versionsanzeige muss zum veröffentlichten Build passen.
-2. Auf dem Leitungsrechner anmelden und unter **Online-Turniere** den **Online-Arbeitsbereich** öffnen. Eine Veranstaltung kann leer angelegt werden. Eine lokale Veranstaltung bleibt im lokalen Profil. Zum Wechsel zwischen Profilen dient der Export mit anschließendem Import als Kopie.
+2. Auf dem Leitungsrechner anmelden. Unter **Veranstaltungen** mit **+ Veranstaltung erstellen** einen Spieltag anlegen. Er darf leer bleiben. Über **+ Turnier erstellen** den ersten Wettbewerb hinzufügen. Einzelturniere ohne gemeinsamen Spieltag lassen sich direkt über **Turnier erstellen** anlegen.
 3. **Online** abwarten. Die Hinweise auf ausstehende Änderungen und einen noch nicht bereiten Offline-Neustart müssen verschwinden. Vor dem Halleneinsatz die Beameransicht im selben Browserprofil und die Wiederherstellung mit Testdaten ausprobieren.
 4. Eine aktuelle JSON-Datei außerhalb des Browserprofils sichern. Die Datei enthält Namen, Ergebnisse und Teilnehmercodes. Vertraulich aufbewahren. Eine Prüfsumme schützt gegen versehentliche Beschädigung, die Datei ist unverschlüsselt.
+
+## Eine gemeinsame Übersicht
+
+**Alle Turniere** und **Veranstaltungen** sind die Einstiege für alle Leitungsaufgaben. Die Sitzung bestimmt beim Start, welche Daten bearbeitet werden. Nach der Anmeldung lädt die Anwendung das Kontoprofil. Die Turnierleitung muss keinen Speicherort auswählen.
+
+- **Mit Konto** werden neue Turniere und Veranstaltungen zunächst im Browser gesichert und automatisch mit dem Konto abgeglichen. **Abgleich ausstehend** bedeutet, dass die Bestätigung noch fehlt. Erst bei **Online** und **Synchronisiert** an ein anderes Gerät übergeben. In der Leitung dazu **Freigeben und zurück** verwenden.
+- **Auf diesem Gerät** bedeutet, dass der Bestand ohne Anmeldung im Browser gespeichert wurde. Wer sich später im selben Browserprofil anmeldet, sieht verfügbare Gerätedaten in der Übersicht. Bei gemeinsam genutzten Rechnern sind diese Daten für andere Nutzer des Browserprofils sichtbar.
+- **Ins Konto übernehmen** kopiert nach Bestätigung die gesamte Veranstaltung mit ihren Wettbewerben oder ein eigenständiges Einzelturnier. Interne IDs werden neu vergeben. Ergebnisse und verbindliche Spielnummern bleiben erhalten. Die ursprüngliche Fassung bleibt abgemeldet verfügbar. Spätere Änderungen an einer Fassung werden nicht in die andere kopiert. Für den weiteren Betrieb ausschließlich die Kontofassung verwenden.
+- Entwürfe und automatische Wiederherstellungspunkte bleiben auf dem Gerät im jeweiligen Profil. Vor dem Abmelden offene Änderungen abgleichen oder extern sichern. Nach einem Kontowechsel fehlen die Daten des vorherigen Kontos in der Ansicht.
+- **Freigaben und Verlauf** an der Turnierkarte öffnet die Verwaltung der persönlichen und öffentlichen Links. Für den Beamer auf dem Leitungsrechner die lokale Live-Ansicht im gleichen Browserprofil verwenden. Nur diese kann während einer Netztrennung neue lokale Ergebnisse anzeigen.
 
 ## Bei einer Störung
 
 | Anzeige | Vorgehen |
 |---|---|
-| Verbindung verloren | **Offline weiterarbeiten** wählen und den Hinweis bestätigen. Voraussetzung ist ein bereits vollständig geladener Arbeitsbereich auf dem Gerät. |
+| Verbindung verloren | **Offline weiterarbeiten** wählen und bestätigen. Mit einer gespeicherten Sitzung lassen sich auch bei ausgefallenem Erstabgleich neue Veranstaltungen anlegen. Vorhandene Stände sind nur soweit verfügbar, wie sie bereits auf dem Gerät liegen. Fehlende Einträge erst nach dem Abgleich beurteilen. |
 | Offlinebetrieb | Nur hier weiterarbeiten. Änderungen einschließlich Zuordnung, Verschieben und Löschen bleiben im Browserjournal. Browserdaten erhalten und regelmäßig **Alles sichern** verwenden. |
 | Bearbeitung gesperrt | Die andere Leitung soll freigeben. Bei einem abgestürzten Gerät den Ablauf der Sperre abwarten. Eine belegte Sperre ist kein Netzfehler. |
 | Abgleich erforderlich | Zuerst **Alles sichern**. Bei Bedarf lokal weiterarbeiten. Zum Übernehmen der Serverfassung **Serverstand übernehmen** bestätigen. Die lokale Fassung bleibt als Wiederherstellungspunkt verfügbar. Abweichende Ergebnisse anhand von Spielzetteln prüfen. |
@@ -57,6 +67,6 @@ Die Vergabe beginnt bei 00001 und endet nach 99999 mit 00000 für das 100.000. S
 
 ## Abnahme und Grenzen
 
-Die Freigabe umfasste 693 automatisierte Tests, 132 wiedergegebene Turnierstände, die SQL-Prüfungen, die Erstellung und Wiederherstellung im Browser sowie einen Neustart des fertigen Builds ohne Netz. Der Test für den neuen Arbeitsbereich leitete simulierte HTTP-Aufrufe an eine isolierte PostgreSQL-Datenbank. Er prüfte auch den zweiten Tab, zwei offline angelegte Veranstaltungen und eine verlorene Antwort. Die Tests erzeugen keine Live-Turniere.
+Build 1160 bestand 713 automatisierte Tests, die Wiedergabe von 132 Turnierständen, SQL-Prüfungen mit PostgreSQL 17 und Browserprüfungen einschließlich Offline-Neustart. Die Browserläufe verwenden simulierte Anmeldungen und Testdaten. Die Kombination aus Browser und isolierter Datenbank prüft unter anderem den zweiten Tab, mehrere offline erstellte Veranstaltungen und eine verlorene Antwort. Die Veröffentlichung prüft zusätzlich die Schema-Version, den ausgelieferten Commit und die Dateien des Builds.
 
 Vor dem ersten Turniereinsatz den [manuellen Abnahmelauf](ONLINE_ACCEPTANCE_TEST.md) mit zwei Geräten und Beamer durchführen. Unterschiedliche Geräte können während einer Netztrennung unabhängig weiterarbeiten. Der Abgleich erkennt konkurrierende Stände. Das Zusammenführen widersprüchlicher Ergebnisse bleibt Aufgabe der Leitung. Öffentliche Live-Ansichten benötigen Netz. Es gibt keine Zusage für unbegrenzte Offline-Dauer oder Datenmengen.

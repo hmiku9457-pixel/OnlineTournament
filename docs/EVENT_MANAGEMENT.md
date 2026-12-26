@@ -1,5 +1,13 @@
 # Veranstaltungsplanung und zentrale Turnierleitung
 
+## Betrieb ab 0.2.1
+
+Unter **Veranstaltungen** lassen sich leere Spieltage anlegen, Turniere hinzufügen und die zentrale Leitung öffnen. Nach der Anmeldung erfolgt der Abgleich automatisch. Ein Einzelturnier besitzt eine implizite Veranstaltung. Für die Zuordnung gelten die [Regeln zum Nummernkreis](ENTWICKLUNGSPAKET_1.md). Vor einem Wechsel die zentrale Leitung beenden. Quelle und Ziel werden auch nach einer Offline-Verschiebung zusammen abgeglichen.
+
+## Historische Entwicklungsschritte
+
+Die früheren Angaben zur getrennten Speicherung und Auswahl des Arbeitsbereichs sind durch die gemeinsame Übersicht abgelöst.
+
 ## Schritt 1 – Tagesübersicht
 Lokale Turniere und gespeicherte Entwürfe, optional angemeldete Online-Turniere über die bestehende eigentümergebundene Lese-API. Auswahl pro Spieltag und Wettbewerb, Phasenzeitachse, Pausen, geplante Flächenkontingente, Kapazitätswarnung. Keine Mutation bestehender Turniere. Planwerte sind keine Live-Prognose; Entwürfe sind keine steuerbaren Turniere. Namensgleiche Entwürfe und Turniere nicht versehentlich doppelt zählen.
 
@@ -54,8 +62,3 @@ Eine lokale JSON-Datei sichert den Veranstaltungsdatensatz, alle zugeordneten Tu
 
 ## Lokale Generalprobe (20)
 Automatisierte Tests prüfen sechs parallel gestartete Wettbewerbe, exklusiv reservierte/gesperrte Tische, Kontingente, Personenkonflikte, Rückzüge, Pausen, Ergebnisabschluss, Freigaben, Rücknavigation, Zuschaueransicht, Live-Prognose und Wiederherstellung in einem frischen Browser. Eine echte Veranstaltung mit realen Geräten, Teilnehmern und Ablaufzeiten muss zusätzlich pilotiert werden. Automatisierter Testbetrieb ist keine Produktionsfreigabe.
-
-
-## Online-Veranstaltungen ab 0.2.0
-
-Über **Online-Turniere → Online-Arbeitsbereich öffnen** werden Veranstaltungen, Mitglieder, Hallenplan, zentrale Leitung und sportliche Stände gemeinsam verwaltet. Auch ein einzelnes Turnier besitzt eine implizite Veranstaltung. Für die Zuordnung gelten die [Regeln zum Nummernkreis](ENTWICKLUNGSPAKET_1.md). Beim Verschieben eines inaktiven Turniers werden Quelle und Ziel gemeinsam gespeichert. Vor einer Änderung der Zuordnung die zentrale Leitung beenden.

@@ -20,7 +20,7 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-Version **0.2.0** is deployed on [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/). The online workspace supports event-wide editing, persistent match numbers, confirmed offline operation and portable backups. The live tournament pilot remains a separate acceptance step.
+Version **0.2.1** is deployed on [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/). Organizers use one dashboard. New events sync automatically when signed in. Guest data stays on the device until the organizer explicitly copies an event into their account. The live tournament pilot remains a separate acceptance step.
 
 - [Betrieb, Nummernkreise und Offline-Abgleich](docs/ENTWICKLUNGSPAKET_1.md)
 - [Development and release checks](docs/DEVELOPMENT.md)
@@ -83,13 +83,13 @@ Tournament backups can include player names, codes and scores. Keep files privat
 
 MIT
 
-## DB-loser Prototyp-Modus
+## Turniere und Veranstaltungen
 
-Lokale Turniere und Veranstaltungen werden in IndexedDB gespeichert. Der Online-Arbeitsbereich verwendet ein separates Profil pro Konto.
+Ohne Anmeldung speichert die Anwendung Daten in IndexedDB. Mit Anmeldung verwendet sie einen lokalen Speicher je Konto und gleicht Änderungen automatisch mit Supabase ab. Über **Ins Konto übernehmen** lässt sich ein vorhandener Gerätebestand als unabhängige Kopie ins Konto übertragen.
 
-Klickbare Prototyp-Oberflächen:
+### Ansichten
 
-- Turniererstellung → lokales Turnier
+- Gemeinsame Turniererstellung und Veranstaltungsübersicht
 - Turnierdetail → Turnierleitung
 - Turnierleitung mit Übersicht, Spielen, Teilnehmern, Phasen und Tischen
 - Spieleransicht
@@ -99,7 +99,7 @@ Klickbare Prototyp-Oberflächen:
 Die Turnierleitung speichert Spiele und Tischbelegung gemeinsam mit den Veranstaltungsdaten.
 
 
-## Aktueller lokaler UI-Prototyp
+## Lokale Funktionen und Prototypen
 
 Der Turnier-Wizard unterstützt optional einen Hallenplan im Grunddaten-Schritt.
 Standardmäßig liegen alle Tische in einer Reihe. Im Editor sind beliebige

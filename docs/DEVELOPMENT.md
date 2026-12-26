@@ -34,4 +34,10 @@ Die Ports 4173 bis 4175 müssen frei sein. Für gezielte Prüfungen stehen `npm 
 
 Schemaänderungen vorab isoliert testen, den betroffenen Datenbestand sichern und die Wiederherstellbarkeit prüfen. Angewendete Migrationsversionen mit dem Repository abgleichen. Für einen Rückbau die letzte kompatible Anwendungsversion als neuen Commit durch dieselben Prüfungen führen. Bei inkompatiblem Schema zuerst eine geprüfte Korrekturmigration planen. Keine aktiven Daten auf ältere Revisionen zurücksetzen.
 
-Dependabot prüft npm und GitHub Actions am ersten Tag jedes Monats um 08:00 Uhr in Europe/Berlin. Updates durchlaufen die reguläre Prüfung.
+Dependabot prüft npm und GitHub Actions am ersten Tag jedes Monats um 08:00 Uhr in Europe/Berlin. Die ESLint-Pakete bilden eine gemeinsame Update-Gruppe. Vite, das React-Plugin und Vitest bilden die zweite Gruppe. Alle Updates durchlaufen die reguläre Prüfung.
+
+## Prüfstand für 0.2.1
+
+Der Build verwendet Vite 8, Vitest 5 und ESLint 10. Das Lockfile legt die Installation fest. Bestehende Ausnahmen für `react-hooks/set-state-in-effect` sind dateiweise in `eslint-suppressions.json` erfasst. Beim Abbau der Ausnahmen den Eintrag mitprüfen. Die Regel bleibt für neuen Code aktiv.
+
+Der Browserlauf mit `VITE_LEGACY_SMOKE=1` prüft historische Funktionen in einem isolierten Entwicklungsserver. Im Produktionsbuild bestimmt die Sitzung den Arbeitsbereich. Die regulären Browserläufe prüfen die gemeinsame Oberfläche. Für die manuelle Abnahme gilt der [Testplan](ONLINE_ACCEPTANCE_TEST.md).
