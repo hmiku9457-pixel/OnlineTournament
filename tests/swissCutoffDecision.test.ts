@@ -1,4 +1,5 @@
-import { approveMockProgress } from '@/services/mockRuntime';
+import {reviewAll} from './reviewAll';
+import { } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { getStageEntrants, isStageCompleted, isStageLockedWaiting, startFirstStage } from '@/services/mockPhaseLifecycle';
@@ -91,7 +92,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(isStageCompleted(t, t.stages[0])).toBe(false);
 
     completeMockMatch(match.id, [{ number: 1, sideAScore: 11, sideBScore: 7 }]);
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     expect(getPendingSwissCutoff(t)).toBeNull();
     expect(getStageEntrants(t, t.stages[1])).toEqual([pending.tie.players[0]]);
@@ -125,7 +126,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     const [winner, loser] = pending.tie.players;
     expect(recordSwissCutoffSet(t, 11, 7)).toBeNull();
     expect(getPendingSwissCutoff(t)).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     expect(getStageEntrants(t, t.stages[1])).toEqual([winner]);
     const standings = buildSwissStandings(t, t.stages[0]);
@@ -141,7 +142,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(recordSwissCutoffLot(t, [alphabetical, chosen])).toContain('genau 1');
     expect(isStageCompleted(t, t.stages[0])).toBe(false);
     expect(recordSwissCutoffLot(t, [chosen])).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(getStageEntrants(t, t.stages[1])).toEqual([chosen]);
     expect(buildSwissStandings(t, t.stages[0])[0].name).toBe(chosen);
     expect(getSwissCutoffHistory(t, t.stages[0])?.mode).toBe('LOT');
@@ -155,7 +156,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(pending.tie).toMatchObject({ slots: 2 });
     expect(pending.tie.players).toHaveLength(3);
     expect(recordSwissCutoffSet(t, 11, 7)).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     expect(getStageEntrants(t, t.stages[1])).toHaveLength(2);
   });
@@ -170,7 +171,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     resetSwissCutoffSets(t);
     expect(getPendingSwissCutoff(t)?.decision).toBeNull();
     expect(recordSwissCutoffLot(t, [initial.tie.players[initial.tie.players.length - 1]])).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
   });
 
@@ -220,7 +221,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
       const [a, b] = points(game);
       expect(recordSwissCutoffPlayoffResult(t, i + 1, a, b)).toBeNull();
     });
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     current = getPendingSwissCutoff(t)!;
     expect(current).toBeNull();
@@ -247,7 +248,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(getPendingSwissCutoff(t)?.decision?.winners).toBeUndefined();
     expect(recordSwissCutoffLot(t, [a])).toContain('genau 2');
     expect(recordSwissCutoffLot(t, [a, b])).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     expect(getStageEntrants(t, t.stages[1])).toEqual([a, b]);
     const history = getSwissCutoffHistory(t, t.stages[0]);
@@ -283,7 +284,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(getMockRuntimeMatches(t).find((match) => match.id === first.id)?.status).toBe('FINISHED');
     expect(isStageCompleted(t, t.stages[0])).toBe(false);
     active.slice(1).forEach((game) => completeMockMatch(game.id, [target(game)]));
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     expect(getSwissRoundRobinMatches(t, t.stages[0])).toHaveLength(3);
     expect(getStageEntrants(t, t.stages[1])).toHaveLength(2);
@@ -325,7 +326,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
       const preferred = favorites.indexOf(match.sideA) < favorites.indexOf(match.sideB);
       expect(recordSwissCutoffPlayoffResult(t, i, preferred ? 11 : 7, preferred ? 7 : 11)).toBeNull();
     });
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(getSwissCutoffHistory(t, t.stages[0])?.winners).toHaveLength(2);
     const game = getMockStageMatches(t, t.stages[0])[0];
     completeMockMatch(game.id, [{ number: 1, sideAScore: 11, sideBScore: 8 }], 'FINISHED', true);
@@ -352,7 +353,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     completeRound(t);
     const old = getPendingSwissCutoff(t)!;
     expect(recordSwissCutoffLot(t, [old.tie.players[0]])).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     const fixtures = getMockStageMatches(t, t.stages[0]);
     // Erst entsteht eine klare Rangfolge. Danach besteht wieder sportlicher
@@ -366,7 +367,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(getPendingSwissCutoff(t)?.decision).toBeNull();
     expect(getPendingSwissCutoff(t)?.signature).not.toBe(old.signature);
     expect(recordSwissCutoffLot(t, [getPendingSwissCutoff(t)!.tie.players[1]])).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
   });
 
@@ -374,7 +375,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     const t = create();
     completeRound(t, [6, 3]);
     expect(getPendingSwissCutoff(t)).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
   });
   it('korrigiert einen bereits freigegebenen Entscheidungssatz samt Qualifikation und Undo', () => {
@@ -385,7 +386,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(beginSwissCutoffSetMatch(t)).toBeNull();
     const match = getMockRuntimeMatches(t)[0];
     completeMockMatch(match.id, [{ number: 1, sideAScore: 11, sideBScore: 7 }]);
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(getStageEntrants(t, t.stages[1])).toEqual([a]);
     expect(canEditMockMatch(t, match.id)).toBe(true);
 
@@ -397,7 +398,7 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(correction).toBeDefined();
     expect(restoreMockCorrectedResult(t, correction!.id)).toBe(true);
     expect(getSwissCutoffHistory(t, t.stages[0])?.winners).toEqual([a]);
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(getStageEntrants(t, t.stages[1])).toEqual([a]);
   });
 

@@ -1,10 +1,11 @@
+import {reviewAll} from './reviewAll';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, getMockTournament, updateMockTournamentStatus, updatePrestartTournamentPhases } from '@/services/mockTournamentStore';
 import { initialPrestartPhases } from '@/domain/prestartPhasePlanning';
 import { startFirstStage, startStage, completeStage, getStageEntrants, getBreakResumeAt, computeBreakResumeAt, formatBreakCountdown, canFinishBreak, isStageCompleted, isStageEditable, getStageStartIssue } from '@/services/mockPhaseLifecycle';
 import { getGroupAssignments, setParticipantGroup } from '@/services/mockDrawStore';
 import { setMockTableBlocked } from '@/services/mockTableLocks';
-import { approveMockProgress, abortMockTournament, completeMockMatch, getMockStageMatches, getMockStageBaseMatches, canEditMockMatch, saveMockMatchSets, withdrawMockParticipant } from '@/services/mockRuntime';
+import { abortMockTournament, completeMockMatch, getMockStageMatches, getMockStageBaseMatches, canEditMockMatch, saveMockMatchSets, withdrawMockParticipant } from '@/services/mockRuntime';
 import { getMockConfirmedFinalStandings, getMockParticipantProgress } from '@/services/mockParticipantProgress';
 import type { MockPhaseInput } from '@/services/mockTournamentStore';
 
@@ -38,7 +39,7 @@ function approvedGroupsWithBreak() {
   expect(startFirstStage(t)).toBe(true);
   updateMockTournamentStatus(t.id, 'RUNNING');
   getMockStageMatches(t, t.stages[0]).forEach((match) => completeMockMatch(match.id, score));
-  expect(approveMockProgress(t)?.kind).toBe('STAGE');
+  expect(reviewAll(t)?.kind).toBe('STAGE');
   return getMockTournament(t.id);
 }
 
@@ -150,7 +151,7 @@ describe('steuerbare Pause', () => {
       expect(startFirstStage(t)).toBe(true);
       updateMockTournamentStatus(t.id, 'RUNNING');
       getMockStageMatches(t, t.stages[0]).forEach((match) => completeMockMatch(match.id, score));
-      expect(approveMockProgress(t)?.kind).toBe('STAGE');
+      expect(reviewAll(t)?.kind).toBe('STAGE');
       expect(startStage(t, t.stages[1])).toBe(true);
       const target = getBreakResumeAt(t, t.stages[1])!;
       expect(target.getHours()).toBe(17);

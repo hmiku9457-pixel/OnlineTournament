@@ -1,24 +1,19 @@
+import {ask} from './ask'
+import {WorkspaceTools} from './workspaceView'
+import {readInstead,takeOver} from '@/services/syncEngine'
 import {useLocation} from 'react-router-dom'
 import {OnlineMatchCallPanel} from './OnlineMatchCallPanel'
 import {OnlineResultInbox} from './OnlineResultInbox'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useState} from 'react'
 import {WorkspaceView,workspaceView} from './workspaceView'
 import {routeChanged,goOffline,synchronize,leaveWorkspace,chooseServer,cloud} from '@/services/syncEngine'
 import {captureEventBackup,downloadBackup} from '@/services/eventBackup'
 import {books} from '@/services/workspaceState'
 import {moveMember,listEvents,type TournamentEvent} from '@/domain/eventStore'
 import {getAllMockTournaments} from '@/services/mockTournamentStore'
-import {eventControlState} from '@/services/eventControlState'
+
 
 export function WorkspaceStatus({children}:{children:React.ReactNode}){
- const bar=useRef<HTMLElement>(null)
- useEffect(()=>{
-  if(!bar.current)return
-  const node=bar.current
-  const observer=new ResizeObserver(()=>document.documentElement.style.setProperty('--sync-height',node.offsetHeight+'px'))
-  observer.observe(node)
-  return ()=>{observer.disconnect();document.documentElement.style.removeProperty('--sync-height')}
- },[])
  const route=useLocation()
  const tournament=route.pathname.match(/^\/tournaments\/([^/]+)\/control/)?.[1]
  const [reports,setReports]=useState(false),[calls,setCalls]=useState(false)
@@ -50,28 +45,50 @@ export function WorkspaceStatus({children}:{children:React.ReactNode}){
  if(mode==='denied')return <main className="main"><section className="card" role="alert">
  <p>{detail}</p><button className="btn primary" onClick={()=>location.reload()}>Neu laden</button>
  </section></main>
- const blocked=!['online','offline','local','viewer'].includes(mode)
+ const blocked=!state.reading&&!['online','offline','local','viewer'].includes(mode)
  const run=(action:()=>Promise<unknown>)=>{show('');void action().catch(e=>show(String(e)))}
- return <>
- {message&&<div className="workspace-toast" role="alert">{message} <button className="btn small" onClick={()=>show('')}>Schließen</button></div>}
- {cloud&&mode!=='viewer'&&<section ref={bar} className="workspace-bar no-print" role="status">
- <strong>{{online:'Online',offline:'Offlinebetrieb',loading:'Lade Arbeitsbereich …',denied:'Zugriff gesperrt',disconnected:'Verbindung verloren',conflict:'Abgleich erforderlich',locked:'Bearbeitung gesperrt',local:'Lokal'}[mode]}</strong>
+ const offline=(id?:string)=>run(async()=>{
+  if(await ask('Änderungen werden auf diesem Gerät gespeichert. Andere Geräte können einen abweichenden Stand haben. Beim Abgleich bleiben Konflikte zur Prüfung erhalten.','Lokal fortfahren','Offline weiterarbeiten?'))await goOffline(id)
+ })
+ const server=(id:string)=>run(async()=>{
+  if(await ask('Die lokale Fassung dieser Auswahl bleibt als Wiederherstellungspunkt gesichert. Andere Veranstaltungen bleiben unverändert.','Stand übernehmen','Serverstand übernehmen?'))await chooseServer(id)
+ })
+ const controls=cloud&&mode!=='viewer'&&<section className={'workspace-bar no-print mode-'+mode} role="status">
+ <strong>{state.reading?'Lesemodus':{online:'Online',offline:'Offlinebetrieb',loading:'Lade Arbeitsbereich …',denied:'Zugriff gesperrt',disconnected:'Verbindung verloren',conflict:'Abgleich erforderlich',locked:'Bearbeitung gesperrt',local:'Lokal'}[mode]}</strong>
  {detail&&<span>{detail}</span>}
- {mode==='online'&&!pending&&<span>Synchronisiert</span>}
+ {mode==='online'&&!pending&&!state.conflicts.length&&<span>Synchronisiert</span>}
  {pending>0&&<span>{pending} ausstehend</span>}
  {!offlineReady&&<span>Offline-Neustart noch nicht bereit</span>}
- {mode==='offline'&&<span>Nur auf diesem Gerät aktuell · Fehlende Daten werden beim Abgleich geladen</span>}
- {['disconnected','conflict'].includes(mode)&&<button className="btn small primary" onClick={()=>{if(confirm('Lokal weiterarbeiten? Andere Geräte können zwischenzeitlich Änderungen vornehmen. Bei Konflikten bleiben beide Fassungen gesichert.'))run(goOffline)}}>Offline weiterarbeiten</button>}
- {mode==='conflict'&&<button className="btn small" onClick={()=>{if(confirm('Serverstand übernehmen? Lokale Änderungen bleiben als Wiederherstellungspunkt gesichert.'))run(chooseServer)}}>Serverstand übernehmen</button>}
- {mode!=='conflict'&&<button className="btn small" onClick={()=>run(synchronize)}>Abgleichen</button>}
+ {mode==='offline'&&<span>Änderungen bleiben bis zum Abgleich auf diesem Gerät.</span>}
+ {mode==='disconnected'&&<button className="btn small primary" onClick={()=>offline()}>Offline weiterarbeiten</button>}
+ {mode!=='disconnected'&&state.conflicts.map(c=><div key={c.ids.join()} className="sync-conflict">
+ <b>{c.name}</b><span>{c.continued?'Lokal in Arbeit':'Abgleich erforderlich'}</span>
+ {!c.continued&&<button className="btn small" onClick={()=>offline(c.ids[0])}>Offline weiterarbeiten</button>}
+ <button className="btn small" onClick={()=>server(c.ids[0])}>Serverstand übernehmen</button></div>)}
+ {mode==='locked'&&(state.reading?<button className="btn small primary" onClick={takeOver}>Bearbeitung übernehmen</button>:<>
+ <p>Die Bearbeitung ist auf einem anderen Gerät aktiv. Du kannst den Stand ansehen. Für einen Wechsel dort die Bearbeitung freigeben und hier erneut abgleichen.</p>
+ <button className="btn primary" onClick={readInstead}>{tournament?'Turnier ansehen':'Veranstaltung ansehen'}</button></>)}
+ {mode!=='loading'&&<>
+ <button className="btn small" onClick={()=>run(synchronize)}>Abgleichen</button>
  <button className="btn small" onClick={()=>run(async()=>downloadBackup(await captureEventBackup()))}>Alles sichern</button>
- {(tournament||route.pathname.startsWith('/events/schedule'))&&<button className="btn small" onClick={()=>run(leaveWorkspace)}>Freigeben und zurück</button>}
- </section>}
+ {(tournament||route.pathname.startsWith('/events/schedule'))&&<button className="btn small" title="Zur Übersicht wechseln" onClick={()=>run(leaveWorkspace)}>{mode==='online'?'Bearbeitung freigeben':'Zur Übersicht'}</button>}
+ </>}
+ </section>
+ return <>
+ {message&&<div className="workspace-toast" role="alert">{message} <button className="btn small" onClick={()=>show('')}>Schließen</button></div>}
+ {blocked&&<div className="prototype-modal-backdrop workspace-block" role="dialog" aria-modal="true" aria-label="Arbeitsbereich">{controls}</div>}
  {mode==='online'&&tournament&&<>
  <OnlineMatchCallPanel key={'calls'+tournament} id={tournament} disabled={pending>0||reports} onBusyChange={setCalls}/>
  <OnlineResultInbox key={'inbox'+tournament} id={tournament} disabled={pending>0||calls} onBusyChange={setReports} onApplied={()=>void synchronize()}/>
  </>}
- <WorkspaceView.Provider value={state}><div style={{display:'contents'}} inert={blocked||reports||calls}>{children}</div></WorkspaceView.Provider>
+ <WorkspaceView.Provider value={state}><WorkspaceTools.Provider value={blocked?null:controls}>
+ <div className={state.reading?'workspace-reader':''} style={{display:'contents'}} inert={blocked||reports||calls}
+ onClickCapture={e=>{
+  if(!state.reading||!(e.target instanceof Element))return
+  const control=e.target.closest('main button,main input,main select,main textarea,main a,main [draggable=true]')
+  if(!control||control.matches('.control-tab,.event-view-switch button,.event-day-field select,[role=tab],button[aria-label="Schließen"],a[href^="#/live/"],a[href$="/control"],a[href="#/events"]'))return
+  e.preventDefault();e.stopPropagation();show('Lesemodus · Zum Ändern zuerst die Bearbeitung übernehmen.')
+ }}>{children}</div></WorkspaceTools.Provider></WorkspaceView.Provider>
  </>
 }
 export function Transfer({event,refresh}:{event:TournamentEvent;refresh:(rows:TournamentEvent[])=>void}){
@@ -80,8 +97,8 @@ export function Transfer({event,refresh}:{event:TournamentEvent;refresh:(rows:To
  useEffect(()=>{void listEvents(null).then(set)},[event])
  const book=books().find(b=>b.id===event.id)
  const choices=getAllMockTournaments().filter(t=>event.members.includes(t.id)&&!book?.active.includes(t.id))
- const targets=rows.filter(e=>e.source==='local'&&e.id!==event.id&&!eventControlState(e.id))
- if(!choices.length||!targets.length||eventControlState(event.id))return null
+ const targets=rows.filter(e=>e.source==='local'&&e.id!==event.id)
+ if(!choices.length||!targets.length)return null
  return <details className="card"><summary>Turnier verschieben</summary>
  <div className="actions">
  <select aria-label="Turnier verschieben" value={id} onChange={e=>select(e.target.value)}><option value="">Turnier auswählen</option>{choices.map(t=><option value={t.id} key={t.id}>{t.name}</option>)}</select>

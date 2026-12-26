@@ -1,5 +1,6 @@
+import {useEventLiveRefresh} from '@/components/EventForecastPanel'
 import { displayMatchSlot, isByeSlot } from '@/domain/matchSlots';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { TournamentBreakNotice } from '@/components/TournamentBreakNotice';
 import { TournamentPlannedSchedule } from '@/components/TournamentPlannedSchedule';
@@ -21,12 +22,13 @@ export function SpectatorPage() {
   const { tournamentId } = useParams();
   const navigate = useNavigate();
   const [selectedSwiss, setSelectedSwiss] = useState<{ name: string; stageId: string } | null>(null);
-  const tournament = useMemo(() => getMockTournament(tournamentId), [tournamentId]);
+  useEventLiveRefresh();
+  const tournament = getMockTournament(tournamentId);
   const venue = getVenueTerminology(tournament.sport);
   const scoreSport = sportScoring(tournament.sport).mode === 'score';
   const scoreUnit = sportScoring(tournament.sport).plural;
   const venueName = (name: string) => displayVenueMessage(tournament.sport, name);
-  const matches = useMemo(() => getMockRuntimeMatches(tournament), [tournament]);
+  const matches = getMockRuntimeMatches(tournament);
   const live = matches.filter((match) => match.status === 'LIVE' || match.status === 'CONFIRMATION');
   const next = matches.filter((match) => match.status === 'READY' || match.status === 'WAITING');
   const swissRecordFor = getActiveSwissRecordLookup(tournament);

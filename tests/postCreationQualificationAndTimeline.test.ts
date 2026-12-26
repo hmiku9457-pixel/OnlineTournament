@@ -1,3 +1,4 @@
+import {reviewAll} from './reviewAll';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, getMockTournament, updateMockTournamentStatus, type MockPhaseInput } from '@/services/mockTournamentStore';
 import { getStageEntrants, startFirstStage } from '@/services/mockPhaseLifecycle';
@@ -54,7 +55,7 @@ describe('same sporting criteria across all qualification formats', () => {
       expect(resolveGroupCutoff(t, [winner], 'PLAYOFF', 'Separates Entscheidungsspiel 3:1')).toBeNull();
     }
     expect(getPendingGroupCutoff(t)).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(new Set(getStageEntrants(t, t.stages[1]))).toEqual(new Set(chosen));
     const recorded = getEditableGroupCutoffs(t);
     expect(recorded).toHaveLength(2);
@@ -77,7 +78,7 @@ describe('same sporting criteria across all qualification formats', () => {
     expect(cutoff.scope).toBe('round-robin');
     const chosen = cutoff.tie.players.slice(-2);
     expect(resolveGroupCutoff(t, chosen, 'LOT', 'Losverfahren mit Zeugen dokumentiert')).toBeNull();
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(new Set(getStageEntrants(t, t.stages[1]))).toEqual(new Set(chosen));
   });
 

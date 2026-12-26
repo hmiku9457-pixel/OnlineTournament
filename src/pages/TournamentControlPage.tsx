@@ -1,3 +1,4 @@
+import {ApprovalRows} from '@/components/ApprovalRows'
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
 import { deleteSingleLocalTournament } from '@/services/localDeletion';
 import { eventControlForTournament } from '@/services/eventControlState';
@@ -62,13 +63,6 @@ import { getBlockedMockTables, setMockTableBlocked } from '@/services/mockTableL
 import { estimateRemainingTournamentMinutes, formatRemainingTournamentDuration } from '@/services/mockDuration';
 import { getMockAudit, recordMockAudit } from '@/services/mockAudit';
 import type { MockAuditEntry } from '@/services/mockAudit';
-
-/** Vollständige Satzergebnisse aus Sicht der zuerst genannten Seite. */
-function approvalSetText(match: ReturnType<typeof getMockStageMatches>[number]): string {
-  if (!match.sets?.length) return match.score === 'W.O.' ? 'Kampflos' : '–';
-  if (sportScoring(match.sport).mode === 'score') return scoreDecisionSuffix(match.decision) || '–';
-  return match.sets.map((set) => `${set.sideAScore}:${set.sideBScore}`).join(' · ');
-}
 
 /** Block sidebar links, browser Back and programmatic route changes while a
  * director has uncommitted changes. Unlike an anchor-only guard this also
@@ -1311,7 +1305,7 @@ export function TournamentControlPage() {
               <div className="control-utility-links">
                 {!new URLSearchParams(window.location.search).has('online') && <>
                   <Link className="btn small" to={`/player/${tournament.id}`}>Spieleransicht</Link>
-                  <Link className="btn small" to={`/live/${tournament.id}`}>Zuschaueransicht</Link><button className="btn small danger-outline" disabled={!!centralEvent||prestartDirty} title={centralEvent?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Turnier löschen</button>
+                  <Link className="btn small" target="_blank" rel="noopener" to={`/live/${tournament.id}`}>Zuschaueransicht</Link><button className="btn small danger-outline" disabled={!!centralEvent||prestartDirty} title={centralEvent?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Turnier löschen</button>
                 </>}
                 <button className="btn small control-help-main-button" type="button" onClick={() => setHelpTopic('start')}>Anleitung & Hilfe</button>
               </div>
@@ -2054,6 +2048,7 @@ export function TournamentControlPage() {
                 onCompleted={() => {
                   if (stage) refreshCompletedStageQualifiers(tournament, stage);
                   refreshRuntime();
+                  if(returnToApprovalAfterEdit)closeAdminMatchEditor();
                 }}
               />
             </section>
@@ -2083,47 +2078,7 @@ export function TournamentControlPage() {
             <p>{reviewMatches.length > 0
               ? `${unreviewedMatches.length} von ${reviewMatches.length} Begegnungen noch zu prüfen. Jede Bestätigung entfernt die Begegnung aus der Liste. Nach dem letzten Haken wird die ${pendingApproval.kind === 'ROUND' ? 'nächste Schweizer Runde automatisch freigegeben' : 'Phase automatisch abgeschlossen'}.`
               : 'In dieser Runde gibt es keine regulären Begegnungen (nur Freilose). Die Turnierleitung muss auch diese Runde ausdrücklich freigeben.'}</p>
-            <div className="control-approval-results" role="table" aria-label="Noch zu prüfende Begegnungen">
-              <div role="rowgroup">
-                <div className="control-approval-result control-approval-result-head" role="row">
-                  <span role="columnheader">Begegnung</span>
-                  <span role="columnheader" className="control-approval-score-heading">Ergebnis</span>
-                  <span role="columnheader">{sportScoring(tournament.sport).mode === 'sets' ? 'Sätze' : 'Details'}</span>
-                  <span role="columnheader">Aktionen</span>
-                </div>
-              </div>
-              <div role="rowgroup">
-                {unreviewedMatches.map((match) => {
-                  const scoreParts = match.score.match(/^(\d+):(\d+)$/);
-                  return (
-                    <div className="control-approval-result" role="row" key={match.id}>
-                      <span role="cell" className="control-approval-name">{match.sideA} – {match.sideB}</span>
-                      <strong role="cell" className="control-approval-score">
-                        <span className="control-approval-mobile-label">Ergebnis:</span>
-                        <span className="control-approval-score-digits">
-                          {scoreParts
-                            ? <><span>{scoreParts[1]}</span><span>:</span><span>{scoreParts[2]}</span></>
-                            : <span className="control-approval-score-other">{match.score}</span>}
-                        </span>
-                      </strong>
-                      <span role="cell" className="control-approval-sets" data-label={sportScoring(tournament.sport).mode === 'sets' ? 'Sätze' : 'Details'}>
-                        {approvalSetText(match)}
-                      </span>
-                      <span role="cell" className="control-approval-edit">
-                        <button className="btn small" type="button" disabled={!canEditMockMatch(tournament, match.id)}
-                          title={canEditMockMatch(tournament, match.id) ? 'Ergebnis direkt korrigieren' : 'Dieses Ergebnis ist gesperrt'}
-                          aria-label={`Ergebnis von ${match.sideA} gegen ${match.sideB} korrigieren`}
-                          onClick={() => openApprovalMatchCorrection(match.id)}>Korrigieren</button>
-                        <button className="btn small control-approval-check" type="button"
-                          title="Ergebnis geprüft und bestätigt"
-                          aria-label={`Ergebnis von ${match.sideA} gegen ${match.sideB} bestätigen`}
-                          onClick={() => confirmApprovalReviewMatch(match.id)}>✓</button>
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            <ApprovalRows tournament={tournament} unreviewedMatches={unreviewedMatches} openApprovalMatchCorrection={openApprovalMatchCorrection} confirmApprovalReviewMatch={confirmApprovalReviewMatch}/>
             {pendingApproval.kind === 'STAGE' && <p className="muted">
               {pendingApproval.isLastStage
                 ? 'Nach der Bestätigung wird das gesamte Turnier regulär beendet und die Endplatzierung verbindlich.'
@@ -2131,9 +2086,9 @@ export function TournamentControlPage() {
             </p>}
             {pendingApproval.kind === 'ROUND' && <p className="muted">Anschließend werden die Paarungen der nächsten Schweizer Runde erstellt. Bei einer Korrektur vor deren Spielbeginn muss diese Runde erneut freigegeben werden.</p>}
             <div className="actions">
-              <button className="btn primary control-approval-bulk" type="button" onClick={confirmPendingApproval}>
+              {!unreviewedMatches.length&&<button className="btn primary control-approval-bulk" type="button" onClick={confirmPendingApproval}>
                 {pendingApproval.kind === 'ROUND' ? 'Runde verbindlich freigeben' : pendingApproval.isLastStage ? 'Phase bestätigen und Turnier beenden' : 'Phase verbindlich freigeben'}
-              </button>
+              </button>}
               <button className="btn" type="button" onClick={() => { setSelectedStageId(pendingApproval.stageId); setTab('flow'); setApprovalModalOpen(false); }}>Im Turnierverlauf prüfen</button>
               <button className="btn" type="button" onClick={() => setApprovalModalOpen(false)}>Später</button>
             </div>

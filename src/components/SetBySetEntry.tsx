@@ -1,3 +1,4 @@
+import {QuickScore} from './QuickScore'
 import { useEffect, useMemo, useState } from 'react';
 import type { MatchSet } from '@/domain/types';
 import { getMatchFinalization, requiresFinalApproval } from '@/domain/matchFinalization';
@@ -169,6 +170,7 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
 
   return (
     <div className={compact ? 'set-by-set-entry compact' : 'set-by-set-entry'}>
+      {directorEntry&&rules.shortSetEntry&&(!alreadyFinished||allowEditFinished)&&!editingFinished&&!correctionOpen&&<QuickScore key={match.id+storedSetsKey} match={match} onSaved={onSaved} onCompleted={onCompleted}/>}
       <div className="set-entry-scoreline">
         <span>{match.sideA}{sideARecord && <em className="swiss-record">{sideARecord}</em>}</span>
         <strong>{alreadyFinished && match.score === 'W.O.' ? 'W.O.' : `${wins.a}:${wins.b}`}</strong>

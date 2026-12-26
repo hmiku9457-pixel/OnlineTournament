@@ -1,3 +1,4 @@
+import {reviewAll} from './reviewAll';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import type { TournamentEvent } from '@/domain/eventStore';
@@ -133,7 +134,7 @@ describe('Verbindliche Spielnummern', () => {
       expect(before.assignments).toHaveLength(2 * round);
       for (const m of current) await w.finish(m.id);
       expect(w.book()).toEqual(before);
-      expect(w.runtime.approveMockProgress(w.store.getMockTournament(t.id))?.kind).toBe(
+      expect(reviewAll(w.store.getMockTournament(t.id),w.runtime)?.kind).toBe(
         round === 3 ? 'STAGE' : 'ROUND',
       );
       await w.flush();

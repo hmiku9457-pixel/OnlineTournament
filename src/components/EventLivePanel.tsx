@@ -1,3 +1,4 @@
+import {ApprovalRows} from './ApprovalRows'
 import {EventRosterPanel} from '@/components/EventRosterPanel';
 import {useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {Link} from 'react-router-dom';
@@ -10,7 +11,7 @@ import {sportScoring} from '@/domain/sportScoring';
 import {eventTableLimit} from '@/domain/eventVenue';
 import {eventConfigMatches,eventControlState,type EventControlState} from '@/services/eventControlState';
 import {activateEventControl,deactivateEventControl,autoAssignEvent,updateEventControl} from '@/services/eventControl';
-import {assignMockEventMatch,eventAssignmentReason,getEventRuntimeSnapshot,getMockRuntimeMatches,getPendingMockApproval,getMockApprovalReviewMatches,getMockStoredResult,confirmMockApprovalReviewMatch,approveMockProgress,unassignMockMatch,reconcileWithdrawalsForTournament} from '@/services/mockRuntime';
+import {canEditMockMatch,assignMockEventMatch,eventAssignmentReason,getEventRuntimeSnapshot,getMockRuntimeMatches,getPendingMockApproval,getMockApprovalReviewMatches,getMockStoredResult,confirmMockApprovalReviewMatch,approveMockProgress,unassignMockMatch,reconcileWithdrawalsForTournament} from '@/services/mockRuntime';
 import {getAllMockTournaments,updateMockTournamentStatus} from '@/services/mockTournamentStore';
 import {getActiveStage,getNextStartableStage,getStageStartIssue,startStage,completeStage,canFinishBreak} from '@/services/mockPhaseLifecycle';
 import {getInlineBreakStatus} from '@/services/mockInlineBreak';
@@ -35,7 +36,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const [reviewId,setReviewId]=useState(''),[confirm,setConfirm]=useState<{title:string;detail:string;action:()=>void}|null>(null);
  const pending=useRef(false);
  useEffect(()=>{const refresh=()=>setRevision(v=>v+1);const events=['mock-runtime-change','mock-phase-change','mock-draw-change','mock-audit-change','tournament-canonical-refresh','focus','tournament-storage-integrity-change'];events.forEach(e=>window.addEventListener(e,refresh));return()=>events.forEach(e=>window.removeEventListener(e,refresh));},[]);
- const state=useMemo(()=>event.source==='local'?eventControlState(event.id):undefined,[event.id,event.source,revision]);
+ const state=useMemo(()=>event.source==='local'?eventControlState(event.id):undefined,[event.id,event.source,event.revision,revision]);
  const snapshot=useMemo(()=>state?getEventRuntimeSnapshot(state):null,[state,revision]);
  const people=useMemo(()=>eventPeople(snapshot?.tournaments??[]),[snapshot]);
  const storageError=getTournamentStorageError();
@@ -49,9 +50,11 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const ordered=(snapshot?.waiting??[]).slice().sort((a,b)=>(state?.priorities[b.tournament.id]??0)-(state?.priorities[a.tournament.id]??0)||Number(!!b.match.startedAt)-Number(!!a.match.startedAt)||a.tournament.name.localeCompare(b.tournament.name,'de-DE'));
  const queue=ordered.filter(e=>(!filter||e.tournament.id===filter)&&(!query||[e.match.sideA,e.match.sideB,e.tournament.name].join(' ').toLocaleLowerCase('de-DE').includes(query.toLocaleLowerCase('de-DE'))));
  const rosterTournament=snapshot?.tournaments.find(t=>t.id===rosterId);
+ const [edit,setEdit]=useState('');
  const reviewTournament=snapshot?.tournaments.find(t=>t.id===reviewId);
  const review=reviewTournament?getPendingMockApproval(reviewTournament):null;
- const reviewMatches=reviewTournament&&review?getMockApprovalReviewMatches(reviewTournament):[];
+ const reviewMatches=reviewTournament&&review?getMockApprovalReviewMatches(reviewTournament).filter(m=>!getMockStoredResult(m.id)?.reviewConfirmed):[];
+ const editing=reviewMatches.find(m=>m.id===edit);
  const questions=useMemo(()=>eventIdentityQuestions(people,state?.links??{}),[people,state]);
  const question=questions[0];
  const showQuestion=!!question&&!!state&&!stale&&!snapshot?.active.length&&!identityDeferred&&!identityOpen&&!confirm&&!reviewId&&!tableEntry&&!rosterId;
@@ -104,7 +107,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  return <section className="event-live-panel" aria-label="Zentrale Veranstaltungsleitung">
   <div className="card event-live-toolbar">
    <div><h2>Gemeinsamer Live-Hallenplan</h2><p className="muted">{snapshot.active.length} belegt · {snapshot.issues.length?'Belegung ungeklärt':state.venue.tables.filter(t=>!t.blocked&&!occupied.has(t.number)).length+' unbelegt'} · {snapshot.waiting.length} wartend</p></div>
-   <div className="actions"><button className="btn small" disabled={locked||stale||!!snapshot.active.length} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button></div>
+   <div className="actions"><button className="btn small" disabled={locked||stale||!!snapshot.active.length} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button>{snapshot.active.length>0&&<small>Zum Beenden zuerst {snapshot.active.length} aktive Tischzuweisungen abschließen oder aufheben.</small>}</div>
   </div>
   {stale&&<p role="alert" className="field-error">Veranstaltungskonfiguration geändert. Neue Zuweisungen gesperrt. Laufende Spiele beenden oder aufheben, dann Leitung neu aktivieren.</p>}
   {snapshot.issues.map((issue,index)=><p key={index} role="alert" className="field-error">{issue}</p>)}
@@ -145,6 +148,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
      </div>;
     })}
    </section>
+  </>}
    <section className="card event-live-queue" aria-label="Gemeinsame Spielwarteschlange"><div className="event-live-queue-head"><h2>Warteschlange ({queue.length})</h2><input type="search" aria-label="Spiele suchen" placeholder="Spieler oder Wettbewerb" value={query} onChange={e=>{setQuery(e.target.value);setQueueLimit(40);}}/><select aria-label="Wettbewerb filtern" value={filter} onChange={e=>{setFilter(e.target.value);setQueueLimit(40);}}><option value="">Alle Wettbewerbe</option>{snapshot.tournaments.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
     <div className="event-live-queue-list">{queue.slice(0,queueLimit).map(entry=>{
      const {match,tournament}=entry,available=state.venue.tables.filter(t=>!eventAssignmentReason(state,snapshot,entry,t.number));
@@ -157,7 +161,6 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
     })}{!queue.length&&<p className="muted">Keine wartenden Spiele. Wettbewerbe starten oder Freigaben prüfen.</p>}</div>
     {queue.length>queueLimit&&<button className="btn small" onClick={()=>setQueueLimit(n=>n+40)}>Weitere Spiele anzeigen</button>}
    </section>
-  </>}
   {selectedTable!==null&&tableEntry&&<LiveDialog title={'Hallentisch '+selectedTable} busy={locked} onClose={()=>setSelectedTable(null)}>
    <div className="event-action-context"><strong>{tableEntry.tournament.name}</strong><span>{tableEntry.match.phase} · {tableEntry.match.round}</span></div>
    <SportResultEntry key={tableEntry.match.id} match={tableEntry.match} directorEntry compact swissAdminEntry={['SWISS','KNOCKOUT'].includes(tableEntry.tournament.stages.find(s=>s.id===tableEntry.match.stageId)?.type??'')} onSaved={()=>{void flushPendingLocalTournamentWrites().catch(e=>setError(String(e)));setRevision(v=>v+1);}} onCompleted={()=>setSelectedTable(null)}/>
@@ -185,9 +188,22 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    {questions.length>0&&<button className="btn small" disabled={locked} onClick={()=>{setIdentityOpen(false);setIdentityDeferred(false);}}>Zum geführten Namensabgleich ({questions.length})</button>}
    {error&&<p role="alert" className="field-error">{error}</p>}
   </LiveDialog>}
-  {reviewTournament&&review&&<LiveDialog title="Abschlusskontrolle" busy={locked} onClose={()=>setReviewId('')}>
-   <strong>{reviewTournament.name} · {review.stageName}</strong><div className="event-live-review">{reviewMatches.map(m=><div key={m.id}><span>{m.sideA} – {m.sideB}<small>{m.sets?.map(s=>s.sideAScore+':'+s.sideBScore).join(' · ')||m.score}</small></span><strong>{m.score}</strong><button className="btn small" disabled={locked||stale||!!getMockStoredResult(m.id)?.reviewConfirmed} onClick={()=>void run(()=>{const t=getAllMockTournaments().find(t=>t.id===reviewId);if(!t||!confirmMockApprovalReviewMatch(t,m.id))throw new Error('Freigabe nicht mehr möglich.');})}>{getMockStoredResult(m.id)?.reviewConfirmed?'Geprüft':'✓'}</button></div>)}</div>
-   <div className="actions"><button className="btn danger-outline" onClick={()=>setReviewId('')}>Schließen</button><button className="btn primary" disabled={locked||stale} onClick={()=>void run(()=>{const t=getAllMockTournaments().find(t=>t.id===reviewId);if(!t||!approveMockProgress(t))throw new Error('Freigabe nicht mehr möglich.');setReviewId('');},'Freigabe gespeichert.')}>Verbindlich freigeben</button></div>
+  {reviewTournament&&review&&<LiveDialog title={editing?'Ergebnis korrigieren':'Abschlusskontrolle'} busy={locked} onClose={()=>editing?setEdit(''):setReviewId('')}>
+   <strong>{reviewTournament.name} · {review.stageName} {review.round?'· Runde '+review.round:''}</strong>
+   <fieldset disabled={locked||stale} style={{border:0,minWidth:0}}>
+   {editing?<SportResultEntry key={edit} match={editing} directorEntry swissAdminEntry allowEditFinished={canEditMockMatch(reviewTournament,edit)} onSaved={()=>setRevision(v=>v+1)} onCompleted={()=>setEdit('')}/>:<>
+   <p>{reviewMatches.length} Begegnungen offen. Der letzte Haken gibt {review.kind==='ROUND'?'die nächste Schweizer Runde':'den Phasenabschluss'} frei.</p>
+   <ApprovalRows tournament={reviewTournament} unreviewedMatches={reviewMatches} openApprovalMatchCorrection={setEdit} confirmApprovalReviewMatch={id=>void run(()=>{
+    const t=getAllMockTournaments().find(t=>t.id===reviewId)
+    const result=t&&confirmMockApprovalReviewMatch(t,id)
+    if(!result)throw new Error('Freigabe nicht mehr möglich.')
+    if(result.advanced)setReviewId('')
+   })}/>
+   {!reviewMatches.length&&<button className="btn primary" onClick={()=>void run(()=>{if(!approveMockProgress(reviewTournament))throw new Error('Freigabe nicht mehr möglich.');setReviewId('');},'Freigabe gespeichert.')}>Verbindlich freigeben</button>}
+   </>}
+   </fieldset>
+   <button className="btn" onClick={()=>editing?setEdit(''):setReviewId('')}>{editing?'Zurück zur Kontrolle':'Später'}</button>
+   {error&&<p role="alert">{error}</p>}
   </LiveDialog>}
   {confirm&&<LiveDialog title={confirm.title} busy={locked} onClose={()=>setConfirm(null)}><p>{confirm.detail}</p><p className="muted">Die aktuelle Auslosung wird übernommen. Den Wettbewerb nur starten, wenn die Planung geprüft wurde.</p><div className="actions"><button className="btn" onClick={()=>setConfirm(null)}>Abbrechen</button><button className="btn primary" disabled={locked||stale} onClick={()=>void run(()=>{confirm.action();setConfirm(null);},'Start gespeichert.')}>Verbindlich starten</button></div></LiveDialog>}
  </section>;

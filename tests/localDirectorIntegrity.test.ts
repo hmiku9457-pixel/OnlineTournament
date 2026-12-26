@@ -1,7 +1,8 @@
+import {reviewAll} from './reviewAll';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { createMockTournament, updateMockTournamentStatus, getMockTournament, updateMockParticipantName } from '@/services/mockTournamentStore';
 import { startFirstStage, startStage, isStageCompleted, getStageEntrants, getStageStartIssue } from '@/services/mockPhaseLifecycle';
-import { approveMockProgress, getPendingGroupCutoff, resolveGroupCutoff, getPendingMockApproval, getMockStageMatches, canEditMockMatch, completeMockMatch, assignMockMatchToTable, getMockStoredResult, withdrawMockParticipant, restoreMockParticipant, canRestoreMockParticipant, saveMockMatchSets, abortMockTournament, canWithdrawMockParticipant } from '@/services/mockRuntime';
+import { getPendingGroupCutoff, resolveGroupCutoff, getPendingMockApproval, getMockStageMatches, canEditMockMatch, completeMockMatch, assignMockMatchToTable, getMockStoredResult, withdrawMockParticipant, restoreMockParticipant, canRestoreMockParticipant, saveMockMatchSets, abortMockTournament, canWithdrawMockParticipant } from '@/services/mockRuntime';
 import { getGroupAssignments, setParticipantGroup, toggleBracketPin, getPinnedBracketSlots, getBracketSlots, randomizeSwissOrder, getSwissOrder } from '@/services/mockDrawStore';
 import { getMockParticipantProgress } from '@/services/mockParticipantProgress';
 import { summarizeParticipantStatuses } from '@/domain/participantStatistics';
@@ -40,7 +41,7 @@ function approveWithGroupTie(t: ReturnType<typeof create>) {
     expect(resolveGroupCutoff(t, cutoff.tie.players.slice(0, cutoff.tie.slots),
       'PLAYOFF', 'Separat ausgetragener Stichentscheid 11:7')).toBeNull();
   }
-  return approveMockProgress(t);
+  return reviewAll(t);
 }
 function start(t: ReturnType<typeof create>) {
   expect(startFirstStage(t)).toBe(true);
@@ -72,8 +73,8 @@ describe('local director integrity', () => {
     const firstB = getMockStageMatches(b, b.stages[0]);
     firstA.forEach(m => completeMockMatch(m.id, win));
     firstB.forEach(m => completeMockMatch(m.id, win));
-    expect(approveMockProgress(a)?.kind).toBe('ROUND');
-    expect(approveMockProgress(b)?.kind).toBe('ROUND');
+    expect(reviewAll(a)?.kind).toBe('ROUND');
+    expect(reviewAll(b)?.kind).toBe('ROUND');
     const bNext = getMockStageMatches(b, b.stages[0]).find(m => m.round === 'Runde 2')!;
     expect(assignMockMatchToTable(b, bNext.id, 'Tisch 2')).toBe(true);
     expect(canEditMockMatch(a, firstA[0].id)).toBe(true);

@@ -1,4 +1,5 @@
-import { approveMockProgress, getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
+import {reviewAll} from './reviewAll';
+import { getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import type { MockPhaseInput } from '@/services/mockTournamentStore';
@@ -41,7 +42,7 @@ function approveWithGroupTie(tournament: ReturnType<typeof makeTournament>) {
     expect(resolveGroupCutoff(tournament, cutoff.tie.players.slice(0, cutoff.tie.slots),
       'PLAYOFF', 'Stichentscheid durchgeführt; dokumentierter Spielstand 11:7')).toBeNull();
   }
-  return approveMockProgress(tournament);
+  return reviewAll(tournament);
 }
 
 describe('Turnierleitung - Regressionen', () => {

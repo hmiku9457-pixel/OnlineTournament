@@ -1,3 +1,4 @@
+import {reviewAll} from './reviewAll';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, getMockTournament, updateMockParticipantName, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { startFirstStage, getStageEntrants } from '@/services/mockPhaseLifecycle';
@@ -57,7 +58,7 @@ describe('mandatory group qualification decision at an exact sporting tie', () =
 
     expect(getPendingGroupCutoff(t)).toBeNull();
     expect(getPendingMockApproval(t)?.kind).toBe('STAGE');
-    expect(approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(getStageEntrants(t, t.stages[1])).toContain(chosen);
     expect(getStageEntrants(t, t.stages[1])).toHaveLength(3);
     expect(getMockAudit(t.id).some((entry) => entry.action === 'GROUP_TIE_RESOLVED'

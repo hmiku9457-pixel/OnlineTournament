@@ -1,3 +1,4 @@
+import {resizeEventVenue} from '@/domain/eventVenue'
 import {Transfer} from '@/components/WorkspaceStatus'
 import {DeviceEntries,SyncLabel} from '@/components/DeviceEntries'
 import {cloud,legacyTest} from '@/services/syncEngine'
@@ -296,13 +297,14 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   <header className="dashboard-page-hero event-page-heading"><div><h1>{overview?'Veranstaltungen':event?event.name:'Tagesübersicht'}</h1><p className="muted">{overview?'Alle gespeicherten Veranstaltungen auf einen Blick.':event?event.members.length+' verknüpfte Turniere · '+(cloud?'Mit Konto':'Auf diesem Gerät'):'Gemeinsamer Zeitplan deiner Wettbewerbe'}</p></div>
    {overview?<Link className="btn small" to="/events/schedule" aria-disabled={savingEvent||!!editor} onClick={e=>{if(savingEvent||editor)e.preventDefault();}}>Tagesübersicht aller Turniere</Link>:<Link className="btn small" to="/events" aria-disabled={savingEvent||savingStart||hallEditing||!!edit||!!editor} onClick={e=>{if(savingEvent||savingStart||hallEditing||edit||editor)e.preventDefault();}}>Zurück zu Veranstaltungen</Link>}
   </header>
-  {event?.source==='local'&&<Transfer event={event} refresh={setEvents}/>}
+
 
   <section className="card event-management" aria-label="Veranstaltungen">
    <div className={'event-toolbar event-compact-toolbar'+(event?.source==='local'?' is-local-event':'')}>
    {!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
-   {event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>navigate('/tournaments/new?event='+encodeURIComponent(event.id)+(event.source==='online'?'&mode=online':''))}>+ Turnier erstellen</button>}
-   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit||!!liveControl} onClick={()=>{resetMemberFilter();changeView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
+   {liveControl&&liveControl.venue.tableCount<200&&<button className="btn" disabled={savingEvent} onClick={()=>void persistVenue(resizeEventVenue(liveControl.venue,liveControl.venue.tableCount+1)).catch(e=>setEventError(String(e)))}>+ Freier Tisch</button>}
+   {event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit} onClick={()=>navigate('/tournaments/new?event='+encodeURIComponent(event.id)+(event.source==='online'?'&mode=online':''))}>+ Turnier erstellen</button>}
+   {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit} onClick={()=>{resetMemberFilter();changeView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
    {event&&<button type="button" className="btn small danger-outline" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!liveControl} title={liveControl?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Veranstaltung löschen</button>}
    {event?.source==='online'&&!event.cloud&&<button className="btn small" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!cloudError} onClick={()=>void publishLegacy()}>In Cloud übernehmen</button>}
@@ -381,6 +383,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   {onlineError&&<p role="alert" className="field-error">{onlineError}</p>}
   {!overview&&<>{draftError&&<p role="alert" className="field-error">Gespeicherte Entwürfe konnten nicht geladen werden.</p>}
   {signedIn&&(!event?sources.online:event.source==='online')&&!onlineLoaded&&!busy&&<p className="muted">Online-Turniere sind noch nicht geladen. Die angezeigte Auswahl kann unvollständig sein.</p>}
+  {event?.source==='local'&&<Transfer event={event} refresh={setEvents}/>}
   {event&&view==='participants'?<EventParticipantsPanel key={event.id} event={event} tournaments={(event.source==='local'?localRecords:onlineRecords.map(r=>r.tournament)).filter(t=>event.members.includes(t.id))} locked={savingEvent||!!liveControl||missingMembers.length>0} onSave={persistRoster}/>:event&&(view==='control'||(view==='hall'&&liveControl))?<EventLivePanel key={event.id} event={event} showQueue={view==='control'}/>:event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
    competitions={event.members.map(id=>({id,tournament:records.get(event.source+':'+id)?.tournament}))}
    busy={savingEvent} onEditingChange={setHallEditing} onSave={persistVenue}/>:<>
@@ -400,7 +403,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
      <header className="event-start-collapse-head">
       <div><h3 id="event-start-heading">Startzeit ändern</h3><span>{edit.original.name} · {dateLabel(edit.original.scheduledStart!.slice(0,10))}</span></div>
      </header>
-  {event?.source==='local'&&<Transfer event={event} refresh={setEvents}/>}
+
 
     <fieldset className="event-action-fields" disabled={savingStart}>
      <label className="event-start-label" htmlFor="event-new-start">Neue Startzeit</label>

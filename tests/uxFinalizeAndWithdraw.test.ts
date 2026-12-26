@@ -1,5 +1,6 @@
+import {reviewAll} from './reviewAll';
 import { getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
-import { approveMockProgress } from '@/services/mockRuntime';
+import { } from '@/services/mockRuntime';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { getMatchFinalization } from '@/domain/matchFinalization';
 import { createVenueLayout, placeVenueCell } from '@/domain/venueLayout';
@@ -17,7 +18,7 @@ function approveWithCutoff(t: ReturnType<typeof makeTournament>) {
     open = getPendingGroupCutoff(t);
   }
   expect(open).toBeNull();
-  return approveMockProgress(t);
+  return reviewAll(t);
 }
 
 const storage = new Map<string, string>();

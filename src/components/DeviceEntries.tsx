@@ -1,3 +1,4 @@
+import {ask} from '@/components/ask'
 import { useContext, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardStatus, type DashboardFilter } from '@/domain/tournamentDashboard';
@@ -16,7 +17,7 @@ export function SyncLabel({ id }: { id: string }) {
   if (!view || !cloud) return <>Auf diesem Gerät</>;
   const { mode } = view;
   const pending = view.outstanding.has(id);
-  if (mode === 'conflict') return <>Abgleich prüfen</>;
+  if (view.conflicted.has(id)) return <>Abgleich prüfen</>;
   if (mode === 'offline' || mode === 'disconnected')
     return <>{pending ? 'Offline · ausstehend' : 'Offline'}</>;
   if (pending) return <>Abgleich ausstehend</>;
@@ -78,7 +79,7 @@ export function DeviceEntries({
   async function connect(doc: Document, name: string) {
     if (
       busy ||
-      !confirm(
+      !await ask(
         '„' +
           name +
           '“ mit allen zugehörigen Turnieren, Teilnehmerdaten und Ergebnissen in dein Konto übernehmen? Die bisherige Fassung bleibt unverändert auf diesem Gerät. Nur die Kontofassung erhält spätere Änderungen.',

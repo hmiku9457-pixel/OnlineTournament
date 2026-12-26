@@ -19,3 +19,7 @@ if test -f supabase/tests/event_workspaces.sql; then sql supabase/tests/event_wo
 
 node_modules/.bin/vitest run tests/workspace.test.ts
 node scripts/replay-workspace.mjs
+
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  bash scripts/test-supabase-ci.sh
+fi

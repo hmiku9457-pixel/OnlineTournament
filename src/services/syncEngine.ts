@@ -1,6 +1,6 @@
 import {supabase,url as supabaseUrl} from '@/lib/supabase'
-import {configureWorkspace,initializeLocalTournamentStorage,localTournamentStorage as store,workspaceSnapshot,runLocalEventBatch,flushPendingLocalTournamentWrites as flush} from './localTournamentStorage'
-import {CHECKPOINT,CONFLICT,LOG,canonical,checkpoint,documents,fresh,journal,prepareJournal,saveLog,toValues,validateDocuments,type Document,type Head,type Journal,type Operation} from './workspaceJournal'
+import {backupTournamentName,configureWorkspace,initializeLocalTournamentStorage,localTournamentStorage as store,workspaceSnapshot,runLocalEventBatch,flushPendingLocalTournamentWrites as flush} from './localTournamentStorage'
+import {components,scoped,replaceScope,CHECKPOINT,CONFLICT,LOG,canonical,checkpoint,documents,fresh,journal,prepareJournal,saveLog,toValues,validateDocuments,type Document,type Head,type Journal,type Operation} from './workspaceJournal'
 import {setDraftOwner} from '@/domain/draftProfile'
 import {books} from './workspaceState'
 import {publishWorkspace} from './onlineTournaments'
@@ -13,8 +13,21 @@ let mode:Mode='local',detail='',administrative=false,busy=false,rescan=false,exp
 let token='',device='',session='',generations:Record<string,number>={}
 let nextTimer:number|undefined,holdConflict=false
 let publishing=0
+let conflicts:string[][]=[]
+const continued=new Set<string>()
+let reading:string|undefined
+export function viewOnly(){return mode==='locked'||mode==='viewer'||!!reading&&reading===routeEvent()}
+export function readInstead(){if(mode==='locked'){reading=routeEvent();update('locked','Lesemodus · Bearbeitung auf anderem Gerät aktiv.');schedule(0)}}
+export function takeOver(){reading=undefined;update('loading');schedule(0)}
+export function conflictName(id:string){
+ const d=documents(workspaceSnapshot()).find(d=>d.book.id===id)??exportLog().base[id]?.document
+ return d?.event?.name??(d?.tournaments[0]?backupTournamentName(d.tournaments[0]):'Gelöschte Veranstaltung')
+}
+export function unresolved(){return conflicts.map(ids=>({ids,name:ids.map(conflictName).join(' / '),continued:ids.some(id=>continued.has(id))}))}
+
 export function routeChanged(){
- if(owner&&mode==='online'&&routeEvent()!==lastEvent){update('loading');schedule(0)}
+ if(reading&&reading!==routeEvent())reading=undefined
+ if(owner&&(['online','locked','conflict'].includes(mode)||mode==='offline'&&continued.size)&&routeEvent()!==lastEvent){update('loading');schedule(0)}
 }
 let lastEvent:string|undefined
 async function publishMembers(server:Server,id:string,account:string){
@@ -26,12 +39,12 @@ async function publishMembers(server:Server,id:string,account:string){
   if(server.versions[member])await publishWorkspace(member,server.versions[member],account,token)
  }
 }
-export function status(){return {mode,detail,owner,pending:owner&&mode!=='denied'?journal(owner).pending.length:0}}
+export function status(){return {mode,detail,owner,reading:!!reading,conflicts:owner?unresolved():[],pending:owner&&mode!=='denied'?journal(owner).pending.length:0}}
 function update(m:Mode,message=''){mode=m;detail=message;window.dispatchEvent(new Event('workspace-status'))}
 function allowed(){
  if(administrative)return
  if(mode==='online'&&Object.keys(generations).length&&performance.now()>=expires){update('disconnected','Sperre wird erneut geprüft.');schedule(0)}
- if(!['local','online','offline'].includes(mode))throw Error('Arbeitsbereich ist schreibgeschützt.')
+ if(viewOnly()||!['local','online','offline'].includes(mode))throw Error('Arbeitsbereich ist schreibgeschützt.')
 }
 class Failure extends Error {constructor(public state:Mode,message:string){super(message)}}
 interface Server {schema:2,owner:string,heads:Record<string,Head>,versions:Record<string,number>,receipts:Record<string,Record<string,number>>}
@@ -47,7 +60,7 @@ async function rpc<T>(action:string,extra:object={}):Promise<T>{
  }
  return data as T
 }
-function schedule(delay:number){window.clearTimeout(nextTimer);if(!holdConflict&&owner&&!['denied','viewer','conflict'].includes(mode))nextTimer=window.setTimeout(()=>void synchronize(),delay)}
+function schedule(delay:number){window.clearTimeout(nextTimer);if(!holdConflict&&owner&&!['denied','viewer'].includes(mode))nextTimer=window.setTimeout(()=>void synchronize(),delay)}
 export function automaticWrite(action:()=>void){
  administrative=true
  try{runLocalEventBatch(action);return flush()}finally{administrative=false}
@@ -120,7 +133,7 @@ function fromServer(s:Server){
  return log
 }
 export async function synchronize(){
- if(!owner||mode==='denied'||mode==='viewer'||mode==='conflict')return
+ if(!owner||mode==='denied'||mode==='viewer')return
  if(busy){rescan=true;return}
  holdConflict=false
  busy=true
@@ -129,34 +142,68 @@ export async function synchronize(){
   await flush()
   const original=journal(owner),key=JSON.stringify(original.pending)
   server=await rpc<Server>('read',{operations:original.pending})
-  const pending=confirmed(server,original)
-  const target=routeEvent()
-  const wanted=[...new Set([...pending.flatMap(op=>op.changes.map(c=>c.id)),...(target?[target]:[])])].filter(id=>server!.heads[id]?.document).sort()
-  await claim(wanted)
-  if(pending.length){
+  if(server.owner!==owner||server.schema!==2)throw new Failure('denied','Konto oder Serverversion stimmt nicht überein.')
+  const target=routeEvent(),blocked:string[][]=[],queued:Operation[]=[]
+  const pendingGroups:{ids:string[],ops:Operation[]}[]=[]
+  for(const ids of components(original)){
+   try{
+    const ops=confirmed(server,scoped(original,ids))
+    if(ops.length)pendingGroups.push({ids,ops})
+   }catch(e){
+    if(!(e instanceof Failure)||e.state!=='conflict')throw e
+    blocked.push(ids)
+   }
+  }
+  const available=(id:string)=>!!server!.heads[id]?.document
+  const held:string[]=[]
+  const wanted=new Set<string>()
+  const reserve=async(ids:string[])=>{
+   const live=ids.filter(available)
+   if(!live.length)return true
+   try{await claim([...new Set([...wanted,...live])].sort());live.forEach(id=>wanted.add(id));return true}
+   catch(e){if(!(e instanceof Failure)||e.state!=='locked')throw e;held.push(...ids);return false}
+  }
+  if(reading&&reading!==target)reading=undefined
+  if(target&&!reading&&!blocked.flat().includes(target)&&!pendingGroups.some(g=>g.ids.includes(target)))await reserve([target])
+  for(const g of pendingGroups)if(await reserve(g.ids))queued.push(...g.ops)
+  if(!wanted.size)await claim([])
+  if(queued.length){
    await flush()
    const current=journal(owner)
    if(key!==JSON.stringify(current.pending)){rescan=true;return}
-   for(const op of pending)for(const c of op.changes)current.attempted[c.id]={id:op.operationId,at:new Date().toISOString(),revision:c.expected+1}
+   for(const op of queued)for(const c of op.changes)current.attempted[c.id]={id:op.operationId,at:new Date().toISOString(),revision:c.expected+1}
    await automaticWrite(()=>saveLog(current))
-   const priorReceipts=server.receipts
-   server=await rpc<Server>('commit',{operations:pending,hashes:Object.fromEntries(wanted.map(id=>[id,server!.heads[id].hash]))})
-   if(confirmed({...server,receipts:{...priorReceipts,...server.receipts}},original).length)throw new Failure('conflict','Serverbestätigung unvollständig.')
+   const receipts=server.receipts
+   server=await rpc<Server>('commit',{operations:queued,hashes:Object.fromEntries([...wanted].map(id=>[id,server!.heads[id].hash]))})
+   const check={...server,receipts:{...receipts,...server.receipts}}
+   for(const group of pendingGroups)if(!group.ids.some(id=>held.includes(id))&&confirmed(check,scoped(original,group.ids)).length)throw new Failure('conflict','Serverbestätigung unvollständig.')
   }
   await flush()
   if(mode as Mode==='denied')return
   const latest=journal(owner)
   if(key!==JSON.stringify(latest.pending)){rescan=true;return}
-  const docs=liveDocs(server.heads)
+  const keep=[...blocked.flat(),...held.filter(id=>latest.pending.some(op=>op.changes.some(c=>c.id===id)))]
+  const local=documents(workspaceSnapshot())
+  const docs=[...liveDocs(server.heads).filter(d=>!keep.includes(d.book.id)),...local.filter(d=>keep.includes(d.book.id))]
   validateDocuments(docs)
-  const log=fromServer(server);log.attempted=latest.attempted
-  const changed=canonical(documents(workspaceSnapshot()))!==canonical(docs)
-  if(!store.getItem(LOG)||changed||canonical(latest)!==canonical(log))await automaticWrite(()=>{if(changed)setDocs(docs,log);else saveLog(log)})
+  const log=replaceScope(fromServer(server),keep,latest);log.attempted=latest.attempted
+  const changed=canonical(local)!==canonical(docs)
+  const found=blocked.some(ids=>!conflicts.some(old=>canonical(ids)===canonical(old)))
+  if(!store.getItem(LOG)||changed||found||canonical(latest)!==canonical(log))await automaticWrite(()=>{
+    if(found)checkpoint('Vor Konfliktauflösung',local,latest)
+    if(changed)setDocs(docs,log);else saveLog(log)
+  })
+  conflicts=blocked
+  for(const id of continued)if(!blocked.flat().includes(id))continued.delete(id)
   if(changed)notify()
   const current=routeEvent()
-  if(current&&server.heads[current]?.document&&!generations[current])await claim([current])
   lastEvent=current
-  update('online')
+  if(current&&held.includes(current)||reading){update('locked',reading?'Lesemodus · Zum Bearbeiten Übernahme wählen.':'Auf dem anderen Gerät „Bearbeitung freigeben“ wählen.');return}
+  if(current&&blocked.flat().includes(current)){
+   update(continued.has(current)?'offline':'conflict',conflictName(current)+' · Abweichende Änderungen');return
+  }
+  if(current&&available(current)&&!generations[current])await claim([current])
+  update('online',held.length?'Ausstehende Änderungen warten auf Freigabe.':'')
   if(current&&generations[current])void publishMembers(server,current,owner).catch(()=>{})
  }catch(e){
   const failure=e instanceof Failure?e:new Failure(e instanceof TypeError?'disconnected':'conflict',e instanceof Error?e.message:'Abgleich fehlgeschlagen.')
@@ -174,19 +221,31 @@ export async function synchronize(){
   schedule(rescan?0:mode==='online'?15000:5000);rescan=false
  }
 }
-export async function chooseServer(){
- if(mode!=='conflict'||!owner)throw Error('Kein Konflikt.')
+export async function chooseServer(id=routeEvent()){
+ if(!owner)throw Error('Kein Konflikt.')
+ if(busy)throw Error('Abgleich läuft. Bitte erneut versuchen.')
+ const ids=conflicts.find(group=>id&&group.includes(id))
+ if(!ids)throw Error('Keine eindeutig zugeordnete Konfliktgruppe. Bitte erneut abgleichen.')
+ busy=true
+ try{
+ await flush()
  const local=documents(workspaceSnapshot()),log=journal(owner)
  const server=await rpc<Server>('read')
  if(server.owner!==owner)throw Error('Falsches Konto.')
  await automaticWrite(()=>{
    checkpoint('Lokale Fassung vor Serverübernahme',local,log)
-   setDocs(liveDocs(server.heads),fromServer(server))
+   if(canonical(journal(owner))!==canonical(log))throw Error('Stand wurde zwischenzeitlich geändert.')
+   const next=[...local.filter(d=>!ids.includes(d.book.id)),...liveDocs(server.heads).filter(d=>ids.includes(d.book.id))]
+   validateDocuments(next)
+   setDocs(next,replaceScope(log,ids,fromServer(server)))
    store.removeItem(CONFLICT)
  })
  location.reload()
+ }finally{busy=false}
 }
-export async function goOffline(){
+export async function goOffline(id=routeEvent()){
+ const group=conflicts.find(g=>id&&g.includes(id))
+ if(group){group.forEach(k=>continued.add(k));if(group.includes(routeEvent()??''))update('offline');else update(mode,detail);return}
  if(!owner||!['disconnected','conflict'].includes(mode))return
  await flush()
  const j=journal(owner)
@@ -211,7 +270,7 @@ export async function leaveWorkspace(){
  if(mode==='online'&&Object.keys(generations).length)await rpc('release',{ids:Object.keys(generations)})
  generations={}
  lastEvent=undefined
- if(mode==='locked'){update('loading');schedule(0)}
+ reading=undefined;if(['locked','conflict','offline'].includes(mode)){schedule(0)}
  location.hash='#/'
 }
 export async function startWorkspace(){
@@ -264,7 +323,7 @@ export async function startWorkspace(){
  if(viewer)mode='viewer'
  configureWorkspace(owner?':'+owner:'',{
   assertWrite:allowed,
-  prepare:(old,now)=>{if(!administrative)prepareJournal(owner,old,now)},
+  prepare:(old,now)=>{if(!administrative)prepareJournal(owner,old,now,conflicts.flat().filter(id=>!continued.has(id)))},
   after:()=>{if(owner&&journal(owner).pending.length&&!busy&&mode==='online')schedule(10);window.dispatchEvent(new Event('workspace-status'))}
  })
  await initializeLocalTournamentStorage()

@@ -1,5 +1,6 @@
+import {reviewAll} from './reviewAll';
 import { getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
-import { approveMockProgress } from '@/services/mockRuntime';
+import { } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -18,7 +19,7 @@ function approveWithCutoff(t: ReturnType<typeof create>) {
     open = getPendingGroupCutoff(t);
   }
   expect(open).toBeNull();
-  return approveMockProgress(t);
+  return reviewAll(t);
 }
 
 const storage = new Map<string, string>();

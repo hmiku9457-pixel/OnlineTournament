@@ -1,3 +1,4 @@
+import {reviewAll} from './reviewAll';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compareRankingRows } from '@/domain/sportScoring';
 import { createMockTournament, getMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
@@ -51,7 +52,7 @@ describe('Verbindliche Kontrollen der Turnierleitung', () => {
     first.forEach((match) => completeMockMatch(match.id, set));
     expect(getMockStageMatches(t, t.stages[0]).filter((m) => m.round === 'Runde 2')).toHaveLength(0);
     expect(getPendingMockApproval(t)).toMatchObject({ kind: 'ROUND', round: 1 });
-    expect(approveMockProgress(t)?.kind).toBe('ROUND');
+    expect(reviewAll(t)?.kind).toBe('ROUND');
     expect(getMockStageMatches(t, t.stages[0]).filter((m) => m.round === 'Runde 2')).toHaveLength(2);
     expect(isStageCompleted(t, t.stages[0])).toBe(false);
   });
@@ -66,6 +67,7 @@ describe('Verbindliche Kontrollen der Turnierleitung', () => {
     expect(getMockStoredResult(first[0].id)?.reviewConfirmed).not.toBe(true);
     expect(confirmMockApprovalReviewMatch(t, first[0].id)).toEqual({ advanced: null });
     expect(getMockStoredResult(first[0].id)?.reviewConfirmed).toBe(true);
+    expect(approveMockProgress(t)).toBeNull();
     expect(getPendingMockApproval(t)).toMatchObject({ kind: 'ROUND', round: 1 });
     expect(getMockStageMatches(t, t.stages[0]).some((match) => match.round === 'Runde 2')).toBe(false);
     expect(confirmMockApprovalReviewMatch(t, first[1].id)?.advanced).toMatchObject({ kind: 'ROUND', round: 1 });
@@ -106,7 +108,7 @@ describe('Verbindliche Kontrollen der Turnierleitung', () => {
     const t = create();
     const first = getMockStageMatches(t, t.stages[0]);
     first.forEach((match) => completeMockMatch(match.id, set));
-    expect(approveMockProgress(t)?.kind).toBe('ROUND');
+    expect(reviewAll(t)?.kind).toBe('ROUND');
     completeMockMatch(first[0].id, [{ number: 1, sideAScore: 7, sideBScore: 11 }], 'FINISHED', true);
     expect(getMockStageMatches(t, t.stages[0]).filter((m) => m.round === 'Runde 2')).toHaveLength(0);
     expect(getPendingMockApproval(t)).toMatchObject({ kind: 'ROUND', round: 1 });
@@ -118,7 +120,7 @@ describe('Verbindliche Kontrollen der Turnierleitung', () => {
     expect(isStageCompleted(t, t.stages[0])).toBe(false);
     expect(getMockTournament(t.id).status).toBe('RUNNING');
     expect(getPendingMockApproval(t)?.kind).toBe('STAGE');
-    expect(approveMockProgress(t)?.isLastStage).toBe(true);
+    expect(reviewAll(t)?.isLastStage).toBe(true);
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     expect(getMockTournament(t.id).status).toBe('FINISHED');
   });

@@ -1,7 +1,8 @@
+import {reviewAll} from './reviewAll';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { startFirstStage } from '@/services/mockPhaseLifecycle';
-import { completeMockMatch, getMockAssignmentBlockReason, getMockStageMatches, approveMockProgress } from '@/services/mockRuntime';
+import { completeMockMatch, getMockAssignmentBlockReason, getMockStageMatches, } from '@/services/mockRuntime';
 import { blocksInlineBreakRound, finishInlineBreak, getInlineBreakConfigs, getInlineBreakStatus,
   startInlineBreak, isScheduledInlineBreakPending } from '@/services/mockInlineBreak';
 
@@ -87,7 +88,7 @@ describe('live day transitions within a competition stage', () => {
       const matches=getMockStageMatches(tournament,stage).filter(x=>x.round===`Runde ${round}`);
       expect(matches).toHaveLength(2);
       matches.forEach(x=>completeMockMatch(x.id,score));
-      expect(approveMockProgress(tournament)?.kind).toBe('ROUND');
+      expect(reviewAll(tournament)?.kind).toBe('ROUND');
       expect(getMockStageMatches(tournament,stage).some(x=>x.round===`Runde ${round+1}`)).toBe(false);
       expect(getInlineBreakStatus(tournament,stage)?.config.afterRound).toBe(round);
       expect(startInlineBreak(tournament,stage,[],{kind:'minutes',minutes:15})).toBe(true);

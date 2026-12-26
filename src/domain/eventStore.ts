@@ -1,3 +1,7 @@
+import {getEventRuntimeSnapshot,getMockRuntimeMatches} from '@/services/mockRuntime'
+import {getAllMockTournaments} from '@/services/mockTournamentStore'
+import {eventPeople,type EventPersonLinks} from './eventPeople'
+import {saveEventControlState} from '@/services/eventControlState'
 import {localTournamentStorage as store,flushPendingLocalTournamentWrites,runLocalEventBatch} from '@/services/localTournamentStorage'
 import {events,books,EVENTS,INDEX} from '@/services/workspaceState'
 import {arrangeBooks} from './matchNumbering'
@@ -5,7 +9,7 @@ import {validEventRoster,type EventRosterPerson} from '@/domain/eventRoster';
 import { eventControlState } from '@/services/eventControlState';
 import {reconcileEventVenue,validateEventVenue,type EventVenue} from '@/domain/eventVenue';
 export interface TournamentEvent {
- id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;cloud?:true;roster?:EventRosterPerson[];
+ id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;cloud?:true;roster?:EventRosterPerson[];links?:EventPersonLinks;
 }
 export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'|'venue'|'cloud'|'roster'>>;
 /** Existing memberships remain editable, including legacy shared memberships.
@@ -36,7 +40,7 @@ export function putEvents(rows:TournamentEvent[]){
 }
 export function saveEventInTransaction(draft:EventDraft,ownerId:string|null){
  if(draft.cloud)throw new Error('Online-Veranstaltung muss in der Cloud gespeichert werden.');
- if(draft.id&&eventControlState(draft.id))throw new Error('Zentrale Leitung zuerst beenden, bevor die Veranstaltung oder der Hallenplan geändert wird.');
+ const live=draft.id?eventControlState(draft.id):undefined
  const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity,...(draft.roster===undefined?{}:{roster:structuredClone(draft.roster)})};
  if(draft.venue!==undefined){
   const errors=validateEventVenue(draft.venue,[...new Set([...draft.members,...draft.venue.tables.map(t=>t.reservedFor).filter((id):id is string=>id!==null),...Object.keys(draft.venue.limits)])]);
@@ -49,6 +53,25 @@ export function saveEventInTransaction(draft:EventDraft,ownerId:string|null){
  if(draft.id?(!old||old.revision!==draft.revision||old.ownerId!==candidate.ownerId||old.source!==candidate.source):!!old)throw Error('Veranstaltung wurde geändert. Bitte neu öffnen.')
  const occupied=occupiedEventMembers(all,candidate)
  if(candidate.members.some(id=>occupied.has(id)))throw Error('Mindestens ein Turnier gehört bereits zu einer anderen Veranstaltung.')
+ const records=getAllMockTournaments().filter(t=>candidate.members.includes(t.id))
+ const active=books().filter(b=>b.numberingActive&&(b.id===candidate.id||b.active.some(id=>candidate.members.includes(id))))
+ if(active.length>1){
+   const ids=active.filter(b=>b.id!==candidate.id).flatMap(b=>b.active)
+   throw Error('Zwei aktive Nummernkreise können nicht zusammengeführt werden. „'+records.filter(t=>ids.includes(t.id)).map(t=>t.name).join('“, „')+'“ und „'+candidate.name+'“ besitzen verbindliche Spielnummern.')
+ }
+ const links=live?.links??old?.links
+ if(links){
+  const keys=new Set(eventPeople(records).map(p=>p.key))
+  candidate.links=Object.fromEntries(Object.entries(links).filter(([key])=>keys.has(key)))
+ }
+ if(live){
+  if(!candidate.venue||!candidate.members.length)throw Error('Eine laufende Leitung benötigt Hallenplan und mindestens ein Turnier.')
+  if(records.some(t=>!live.members.includes(t.id)&&getMockRuntimeMatches(t).some(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch '))))throw Error('Vor der Aufnahme bestehende Tischzuweisungen im Einzelturnier aufheben.')
+  const next={...live,eventRevision:candidate.revision,members:candidate.members,venue:candidate.venue,links:candidate.links??{},priorities:Object.fromEntries(Object.entries(live.priorities).filter(([id])=>candidate.members.includes(id)))}
+  const before=getEventRuntimeSnapshot(live),after=getEventRuntimeSnapshot(next)
+  if(after.issues.length||before.active.some(a=>!after.active.some(b=>a.match.id===b.match.id&&a.match.physicalTable===b.match.physicalTable)))throw Error(after.issues[0]??'Belegte Tische und laufende Spiele müssen erhalten bleiben.')
+  saveEventControlState(next)
+ }
  putEvents([...all.filter(e=>e.id!==candidate.id),candidate])
  return candidate
 }

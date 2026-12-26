@@ -1,3 +1,4 @@
+import {reviewAll} from './reviewAll';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type Snapshot = import('@/services/localTournamentStorage').TournamentBackup;
@@ -189,7 +190,7 @@ describe('isolated remote tournament persistence', () => {
       await nextAdapter.flushPendingLocalTournamentWrites();
     }
     expect(nextRuntime.getPendingMockApproval(active)?.kind).toBe('STAGE');
-    expect(nextRuntime.approveMockProgress(active)?.isLastStage).toBe(true);
+    expect(reviewAll(active,nextRuntime)?.isLastStage).toBe(true);
     await nextAdapter.flushPendingLocalTournamentWrites();
     expect(nextStore.getMockTournament(t.id).status).toBe('FINISHED');
     expect(JSON.parse(persisted.entries['online-tournament:mock-match-results:v2'])).toHaveLength(6);
@@ -214,7 +215,7 @@ describe('isolated remote tournament persistence', () => {
     for(const match of runtime.getMockStageMatches(t,t.stages[0])) {
       runtime.completeMockMatch(match.id,score); await adapter.flushPendingLocalTournamentWrites();
     }
-    expect(runtime.approveMockProgress(t)?.kind).toBe('ROUND');
+    expect(reviewAll(t,runtime)?.kind).toBe('ROUND');
     await adapter.flushPendingLocalTournamentWrites();
     expect(runtime.getMockStageMatches(t,t.stages[0]).some(m=>m.round==='Runde 2')).toBe(false);
     expect(breaks.startInlineBreak(t,t.stages[0],[],{kind:'minutes',minutes:15})).toBe(true);
@@ -236,7 +237,7 @@ describe('isolated remote tournament persistence', () => {
     const second=nextRuntime.getMockStageMatches(active,active.stages[0]).filter(m=>m.round==='Runde 2');
     expect(second).toHaveLength(2);
     for(const match of second){nextRuntime.completeMockMatch(match.id,score);await nextAdapter.flushPendingLocalTournamentWrites();}
-    expect(nextRuntime.approveMockProgress(active)?.kind).toBe('STAGE');
+    expect(reviewAll(active,nextRuntime)?.kind).toBe('STAGE');
     await nextAdapter.flushPendingLocalTournamentWrites();
     expect(nextStore.getMockTournament(t.id).status).toBe('FINISHED');
   });
@@ -268,7 +269,7 @@ describe('isolated remote tournament persistence', () => {
       expect(byes.has(byePairs[0][0])).toBe(false);
       byes.add(byePairs[0][0]);
       expect(JSON.stringify(pairs)).not.toContain('\\u0000');
-      expect(runtime.approveMockProgress(active)?.kind).toBe(round<4?'ROUND':'STAGE');
+      expect(reviewAll(active,runtime)?.kind).toBe(round<4?'ROUND':'STAGE');
       await adapter.flushPendingLocalTournamentWrites();
     }
     expect(store.getMockTournament(t.id).status).toBe('FINISHED');
@@ -291,7 +292,7 @@ describe('isolated remote tournament persistence', () => {
     for(const match of runtime.getMockStageMatches(t,t.stages[0])) {
       runtime.completeMockMatch(match.id,score);await adapter.flushPendingLocalTournamentWrites();
     }
-    expect(runtime.approveMockProgress(t)?.kind).toBe('STAGE');
+    expect(reviewAll(t,runtime)?.kind).toBe('STAGE');
     await adapter.flushPendingLocalTournamentWrites();
     vi.resetModules();
     const nextAdapter=await import('@/services/localTournamentStorage');
@@ -309,7 +310,7 @@ describe('isolated remote tournament persistence', () => {
     expect(final).toHaveLength(1);
     nextRuntime.completeMockMatch(final[0].id,score);
     await nextAdapter.flushPendingLocalTournamentWrites();
-    expect(nextRuntime.approveMockProgress(active)?.isLastStage).toBe(true);
+    expect(reviewAll(active,nextRuntime)?.isLastStage).toBe(true);
     await nextAdapter.flushPendingLocalTournamentWrites();
     expect(nextStore.getMockTournament(t.id).status).toBe('FINISHED');
   });
@@ -340,7 +341,7 @@ describe('isolated remote tournament persistence', () => {
     const active=store.getMockTournament(t.id);
     expect(played).toBe(6);
     expect(runtime.getMockStageMatches(active,active.stages[0]).find(m=>m.round==='Spiel um Platz 3')?.status).toBe('FINISHED');
-    expect(runtime.approveMockProgress(active)?.isLastStage).toBe(true);
+    expect(reviewAll(active,runtime)?.isLastStage).toBe(true);
     await adapter.flushPendingLocalTournamentWrites();
     expect(store.getMockTournament(t.id).status).toBe('FINISHED');
   });
@@ -442,7 +443,7 @@ describe('isolated remote tournament persistence', () => {
     }
     const active=store.getMockTournament(t.id);
     expect(runtime.getPendingMockApproval(active)?.kind).toBe('STAGE');
-    expect(runtime.approveMockProgress(active)?.isLastStage).toBe(true);
+    expect(reviewAll(active,runtime)?.isLastStage).toBe(true);
     await adapter.flushPendingLocalTournamentWrites();
     expect(store.getMockTournament(t.id).status).toBe('FINISHED');
     const finished=JSON.parse(saved.entries['online-tournament:mock-match-results:v2']);
@@ -492,7 +493,7 @@ describe('isolated remote tournament persistence', () => {
       const active=store.getMockTournament(t.id);
       expect(runtime.getPendingGroupCutoff(active)).toBeNull();
       expect(runtime.getPendingMockApproval(active)?.kind).toBe('STAGE');
-      expect(runtime.approveMockProgress(active)?.kind).toBe('STAGE');
+      expect(reviewAll(active,runtime)?.kind).toBe('STAGE');
       await adapter.flushPendingLocalTournamentWrites();
     }
     expect(total).toBe(size*2);

@@ -1,3 +1,5 @@
+import {events,EVENTS} from './workspaceState';
+import {localTournamentStorage} from './localTournamentStorage';
 import {rosterLinks} from '@/domain/eventRoster';
 import {listEvents,type TournamentEvent} from '@/domain/eventStore';
 import {validateEventVenue} from '@/domain/eventVenue';
@@ -16,14 +18,14 @@ export async function activateEventControl(event:TournamentEvent){
  const tournaments=getAllMockTournaments().filter(t=>event.members.includes(t.id));
  if(!event.members.length||tournaments.length!==event.members.length||tournaments.some(t=>eventControlForTournament(t.id)))throw new Error('Turnier fehlt oder wird bereits zentral gesteuert.');
  if(tournaments.some(t=>getMockRuntimeMatches(t).some(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch '))))throw new Error('Alle bisherigen Tischzuweisungen müssen zuerst aufgehoben oder beendet werden.');
- saveEventControlState({eventId:event.id,eventRevision:event.revision,members:[...event.members],venue:structuredClone(event.venue),links:rosterLinks(persisted.roster??[],tournaments),priorities:{}});
+ saveEventControlState({eventId:event.id,eventRevision:event.revision,members:[...event.members],venue:structuredClone(event.venue),links:persisted.links??rosterLinks(persisted.roster??[],tournaments),priorities:{}});
  await flushPendingLocalTournamentWrites();
 }
 export async function deactivateEventControl(id:string){
  await flushPendingLocalTournamentWrites();
  const state=eventControlState(id);if(!state)return;
  if(getEventRuntimeSnapshot(state).active.length)throw new Error('Zuerst alle laufenden Tischzuweisungen beenden oder aufheben.');
- removeEventControlState(id);await flushPendingLocalTournamentWrites();
+ runLocalEventBatch(()=>{localTournamentStorage.setItem(EVENTS,JSON.stringify(events().map(e=>e.id===id?{...e,links:state.links}:e)));removeEventControlState(id)});await flushPendingLocalTournamentWrites();
 }
 export async function updateEventControl(state:EventControlState){
  saveEventControlState(state);await flushPendingLocalTournamentWrites();

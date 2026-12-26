@@ -1,7 +1,8 @@
+import {reviewAll} from './reviewAll';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {createMockTournament,updateMockTournamentStatus,getAllMockTournaments} from '@/services/mockTournamentStore';
 import {startFirstStage,getPhaseLifecycle} from '@/services/mockPhaseLifecycle';
-import {assignMockEventMatch,assignMockMatchToTable,completeMockMatch,getEventRuntimeSnapshot,getMockRuntimeMatches,unassignMockMatch,getMockQueueAssignableTables,moveMockMatchToTable,getPendingMockApproval,approveMockProgress,withdrawMockParticipant} from '@/services/mockRuntime';
+import {assignMockEventMatch,assignMockMatchToTable,completeMockMatch,getEventRuntimeSnapshot,getMockRuntimeMatches,unassignMockMatch,getMockQueueAssignableTables,moveMockMatchToTable,getPendingMockApproval,withdrawMockParticipant} from '@/services/mockRuntime';
 import {createEventVenue} from '@/domain/eventVenue';
 import {eventPeople,eventPersonConflict,linkEventPeople,eventIdentityQuestions,eventPersonRelation,type EventPerson} from '@/domain/eventPeople';
 import {saveEventControlState,eventControlState,type EventControlState} from '@/services/eventControlState';
@@ -142,7 +143,7 @@ describe('six-competition local event rehearsal',()=>{
    expect(active.every(e=>e.match.physicalTable!==6&&(e.match.physicalTable!==1||e.tournament.id===competitions[0].id))).toBe(true);
    for(const e of active){completeMockMatch(e.match.id,[{number:1,sideAScore:11,sideBScore:5}],'FINISHED',true);played++;}
    for(const competition of getAllMockTournaments().filter(t=>state.members.includes(t.id))){
-    if(getPendingMockApproval(competition))expect(approveMockProgress(competition)).not.toBeNull();
+    if(getPendingMockApproval(competition))expect(reviewAll(competition)).not.toBeNull();
    }
    if(getAllMockTournaments().filter(t=>state.members.includes(t.id)).every(t=>t.status==='FINISHED'))break;
    expect(active.length).toBeGreaterThan(0);

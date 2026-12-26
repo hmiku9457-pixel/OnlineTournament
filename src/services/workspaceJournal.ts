@@ -100,11 +100,12 @@ export function plan(before:Document[],after:Document[],j:Journal){
  if(j.owner)j.pending.push(op)
  return op
 }
-export function prepareJournal(owner:string|null,before:Map<string,string>,now:Map<string,string>){
+export function prepareJournal(owner:string|null,before:Map<string,string>,now:Map<string,string>,blocked:string[]=[]){
  prepareNumbers()
  const previous=documents(before),next=documents(now),j=journal(owner)
  const op=plan(previous,next,j)
  if(!op)return
+ if(op.changes.some(c=>blocked.includes(c.id)))throw Error("Vor Änderungen an dieser Veranstaltung den Konflikt klären oder offline weiterarbeiten.")
  const critical=previous.some(p=>{
    const d=next.find(n=>n.book.id===p.book.id)
    return !d||canonical(p.book.members)!==canonical(d.book.members)||d.book.active.length!==p.book.active.length||
@@ -112,4 +113,24 @@ export function prepareJournal(owner:string|null,before:Map<string,string>,now:M
  })
  if(critical)checkpoint('Vor Änderung des Turnierbetriebs',previous,JSON.parse(before.get(LOG)??JSON.stringify(fresh(owner))))
  saveLog(j)
+}
+
+// A transfer connects both events even when subsequent edits only touch one.
+export function components(j:Journal){
+ const done=new Set<string>(),groups:string[][]=[]
+ for(const id of [...j.pending.flatMap(o=>o.changes.map(c=>c.id)),...Object.keys(j.base)]){
+  if(done.has(id))continue
+  const group=closure([id],j.pending)
+  group.forEach(k=>done.add(k));groups.push(group)
+ }
+ return groups
+}
+export function scoped(j:Journal,ids:string[]):Journal{
+ const pick=<T>(m:Record<string,T>)=>Object.fromEntries(Object.entries(m).filter(([id])=>ids.includes(id)))
+ return {...j,base:pick(j.base),revision:pick(j.revision),modified:pick(j.modified),attempted:pick(j.attempted),pending:j.pending.filter(op=>op.changes.some(c=>ids.includes(c.id)))}
+}
+export function replaceScope(j:Journal,ids:string[],source:Journal):Journal{
+ const keep=scoped(j,[...new Set([...Object.keys(j.revision),...Object.keys(j.base),...Object.keys(j.attempted),...Object.keys(j.modified)])].filter(k=>!ids.includes(k)))
+ const add=scoped(source,ids)
+ return {...j,base:{...keep.base,...add.base},revision:{...keep.revision,...add.revision},modified:{...keep.modified,...add.modified},attempted:{...keep.attempted,...add.attempted},pending:[...keep.pending,...add.pending]}
 }

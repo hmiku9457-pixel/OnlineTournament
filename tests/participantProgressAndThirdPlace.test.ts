@@ -1,6 +1,7 @@
+import {reviewAll} from './reviewAll';
 import { PENDING_SLOT } from '@/domain/matchSlots';
 import { getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
-import { approveMockProgress } from '@/services/mockRuntime';
+import { } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockPhaseInput } from '@/services/mockTournamentStore';
 import { createMockTournament, getMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
@@ -18,7 +19,7 @@ function approveWithCutoff(tournament: ReturnType<typeof create>) {
     open = getPendingGroupCutoff(tournament);
   }
   expect(open).toBeNull();
-  return approveMockProgress(tournament);
+  return reviewAll(tournament);
 }
 
 const storage = new Map<string, string>();

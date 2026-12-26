@@ -1,4 +1,5 @@
-import { approveMockProgress } from '@/services/mockRuntime';
+import {reviewAll} from './reviewAll';
+import { } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seededGroupAssignments, seededKnockoutSlotsAvoidingGroups } from '@/engine/seededDraws';
 import { getMatchFinalization, requiresFinalApproval } from '@/domain/matchFinalization';
@@ -41,7 +42,7 @@ function finishOpeningStage(tournament: ReturnType<typeof createTransition>) {
   expect(startFirstStage(tournament)).toBe(true);
   updateMockTournamentStatus(tournament.id, 'RUNNING');
   getMockStageMatches(tournament, tournament.stages[0]).forEach((match) => completeMockMatch(match.id, oneSet));
-  expect(approveMockProgress(tournament)?.kind).toBe('STAGE');
+  expect(reviewAll(tournament)?.kind).toBe('STAGE');
   expect(isStageCompleted(tournament, tournament.stages[0])).toBe(true);
 }
 
@@ -107,7 +108,7 @@ describe('Setzungen und Gruppenrangbereiche', () => {
     });
     expect(startFirstStage(tournament)).toBe(true);
     getMockStageMatches(tournament, tournament.stages[0]).forEach((match) => completeMockMatch(match.id, oneSet));
-    expect(approveMockProgress(tournament)?.kind).toBe('STAGE');
+    expect(reviewAll(tournament)?.kind).toBe('STAGE');
     expect(isStageCompleted(tournament, tournament.stages[0])).toBe(true);
     const groups = buildMockGroups(tournament, tournament.stages[0]);
     for (const group of groups) {

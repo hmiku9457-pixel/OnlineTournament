@@ -159,6 +159,7 @@ try {
   await duplicate.close();
   await context.setOffline(true);
   await page.getByText('Offline weiterarbeiten', { exact: true }).click();
+  await page.locator('.workspace-confirm .primary').getByText('Lokal fortfahren',{exact:true}).click();
   await wait('Offlinebetrieb');
   await create('Hallentag');
   await page.locator('.workspace-bar').getByText('1 ausstehend').waitFor();
@@ -191,6 +192,7 @@ try {
   await wait('Verbindung verloren');
   assert.equal(await page.evaluate(() => navigator.onLine), true);
   await page.getByText('Offline weiterarbeiten', { exact: true }).click();
+  await page.locator('.workspace-confirm .primary').getByText('Lokal fortfahren',{exact:true}).click();
   await wait('Offlinebetrieb');
   const rename = async (tab, name) => {
     await tab.getByRole('button', { name: 'Veranstaltung bearbeiten', exact: true }).click();
@@ -202,6 +204,13 @@ try {
   await page.locator('.workspace-bar').getByText('1 ausstehend').waitFor();
   const eventId = new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('event');
   assert.match(eventId, /^[0-9a-f-]{36}$/);
+  const conflictUrl=page.url()
+  await page.goto(base+'#/events')
+  await page.getByRole('link',{name:'Hallentag öffnen'}).click()
+  await rename(page,'Hallentag offline')
+  await page.locator('.workspace-bar').getByText('2 ausstehend').waitFor()
+  await page.goto(conflictUrl)
+  await page.getByRole('heading',{name:'Sonntag lokal',exact:true}).first().waitFor()
   const peer = await browser.newContext();
   await connect(peer);
   const second = await peer.newPage();
@@ -211,13 +220,16 @@ try {
     .locator('.workspace-bar strong')
     .getByText('Bearbeitung gesperrt', { exact: true })
     .waitFor();
+  await second.getByRole('button',{name:'Veranstaltung ansehen'}).click()
+  await second.locator('.workspace-bar strong').getByText('Lesemodus').waitFor()
+  await second.getByRole('heading',{name:'Sonntag',exact:true}).first().waitFor()
   // Advance only this synthetic lease in the throwaway test database.
   sql(
     "update tournament_private.online_event_leases set expires_at=clock_timestamp()-interval '1 second' where event_id='" +
       eventId +
       "'",
   );
-  await second.getByRole('button', { name: 'Abgleichen', exact: true }).click();
+  await second.getByRole('button', { name: 'Bearbeitung übernehmen', exact: true }).click();
   await second.waitForFunction(
     () => document.querySelector('.workspace-bar strong')?.textContent === 'Online',
   );
@@ -226,13 +238,15 @@ try {
     () => !document.querySelector('.workspace-bar').innerText.includes('ausstehend'),
   );
   assert.equal(commits, 2);
-  await second.getByRole('button', { name: 'Freigeben und zurück' }).click();
+  await second.getByRole('button', { name: 'Bearbeitung freigeben' }).click();
   await second.waitForURL('**/#/');
   await peer.close();
   unavailable = false;
   await page.getByRole('button', { name: 'Abgleichen', exact: true }).click();
   await wait('Abgleich erforderlich');
-  assert.equal(commits, 2);
+  assert.ok(Object.values(latest.heads).some(h=>h.document?.event?.name==='Hallentag offline'))
+  assert.equal(latest.heads[eventId].document.event.name,'Sonntag Server')
+  assert.equal(commits, 3);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Alles sichern' }).click();
   const file = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
@@ -243,19 +257,21 @@ try {
   );
   assert.equal(JSON.stringify(file).includes(accessToken), false);
   await page.getByRole('button', { name: 'Serverstand übernehmen' }).click();
+  await page.locator('.workspace-confirm .primary').getByText('Stand übernehmen',{exact:true}).click();
   await wait('Online');
   await page.getByRole('heading', { name: 'Sonntag Server', exact: true }).first().waitFor();
-  assert.equal(commits, 2);
+  assert.equal(commits, 3);
   await page.goto(base + '#/events');
   const device = page.locator('.device-entry');
   await device.getByRole('button', { name: 'Ins Konto übernehmen' }).click();
+  await page.locator('.workspace-confirm .primary').getByText('Bestätigen',{exact:true}).click();
   await page.getByRole('heading', { name: 'Gasttag', exact: true }).first().waitFor();
   await page.waitForFunction(
     () =>
       document.querySelector('.workspace-bar strong')?.textContent === 'Online' &&
       !document.querySelector('.workspace-bar').innerText.includes('ausstehend'),
   );
-  assert.equal(commits, 3);
+  assert.equal(commits, 4);
   await page.goto(base + '#/events');
   await page.getByRole('link', { name: 'Gasttag öffnen' }).waitFor();
   assert.equal(await device.count(), 0);
@@ -275,7 +291,7 @@ try {
   await page.getByRole('link', { name: 'Gasttag öffnen' }).waitFor();
   assert.equal(await page.locator('.event-overview-card').count(), 3);
   assert.equal(await device.count(), 0);
-  assert.equal(commits, 3, 'no duplicate adoption on re-login');
+  assert.equal(commits, 4, 'no duplicate adoption on re-login');
   await page.goto(base + '#/online');
   await page.waitForURL('**/#/');
   await page.getByRole('heading', { name: 'Turniere', exact: true }).waitFor();
@@ -324,7 +340,7 @@ try {
       document.querySelector('.workspace-bar strong')?.textContent === 'Online' &&
       !document.querySelector('.workspace-bar').innerText.includes('ausstehend'),
   );
-  assert.equal(commits, 4);
+  assert.equal(commits, 5);
   assert.equal(latest.heads[eventId].document.book.members.length, 1);
   await page.goto(base + '#/');
   await page.reload();

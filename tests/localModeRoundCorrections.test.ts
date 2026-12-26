@@ -1,4 +1,5 @@
-import { approveMockProgress } from '@/services/mockRuntime';
+import {reviewAll} from './reviewAll';
+import { } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { startFirstStage } from '@/services/mockPhaseLifecycle';
@@ -69,7 +70,7 @@ describe('Korrekturen an abgeschlossenen K.-o.- und Schweizer Runden', () => {
     const first = getMockStageMatches(t, stage).filter((m) => m.round === 'Runde 1');
     expect(first).toHaveLength(4);
     first.forEach((m) => completeMockMatch(m.id, win));
-    expect(approveMockProgress(t)?.kind).toBe('ROUND');
+    expect(reviewAll(t)?.kind).toBe('ROUND');
     const next = getMockStageMatches(t, stage).filter((m) => m.round === 'Runde 2');
     expect(next).toHaveLength(4);
     const key = 'online-tournament:swiss-round-fixtures:v1';
@@ -78,7 +79,7 @@ describe('Korrekturen an abgeschlossenen K.-o.- und Schweizer Runden', () => {
     completeMockMatch(first[0].id, reverse, 'FINISHED', true);
     // Eine Korrektur entzieht der Folgerunde ihre Freigabe.
     expect(getMockStageMatches(t, stage).filter((m) => m.round === 'Runde 2')).toHaveLength(0);
-    expect(approveMockProgress(t)?.kind).toBe('ROUND');
+    expect(reviewAll(t)?.kind).toBe('ROUND');
     const regenerated = getMockStageMatches(t, stage).filter((m) => m.round === 'Runde 2');
     expect(regenerated).toHaveLength(4);
     expect(regenerated.map((m) => [m.sideA,m.sideB])).not.toEqual(next.map((m) => [m.sideA,m.sideB]));

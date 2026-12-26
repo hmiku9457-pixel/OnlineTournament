@@ -3,7 +3,7 @@ import {type EventControlState} from './eventControlState';
 import {eventPeople,eventPersonConflict,eventSidePeople} from '@/domain/eventPeople';
 import {validateTournamentBackup,backupTournamentRecord,flushPendingLocalTournamentWrites as flush,localTournamentStorage as store,workspaceSnapshot,runLocalEventBatch,type TournamentBackup} from './localTournamentStorage';
 import {getEventRuntimeSnapshot} from './mockRuntime';
-import {canonical,hash,documents,closure,validateDocuments,checkpoint,toValues,uuid,type Document,type Journal} from './workspaceJournal'
+import {replaceScope,canonical,hash,documents,closure,validateDocuments,checkpoint,toValues,uuid,type Document,type Journal} from './workspaceJournal'
 import {exportLog,recoverCloud,cloud,synchronize} from './syncEngine'
 import {prepareNumbers,BOOKS} from './workspaceState'
 import {version} from '../../package.json'
@@ -78,6 +78,11 @@ export async function validatePortable(value:unknown){
  }
  if(sync.owner&&([...known].some(([id,d])=>canonical(d)!==canonical(docs.find(x=>x.book.id===id)??null)||revision.get(id)!==sync.revision[id])||docs.some(d=>!known.has(d.book.id))))throw Error('Sicherung stimmt nicht mit Änderungsjournal überein.')
  if(!sync.owner&&sync.pending.length||docs.some(d=>!all.includes(d.book.id)))throw Error('Fremde Daten in Sicherung.')
+ for(const id of all){
+  const present=docs.some(d=>d.book.id===id)
+  const deleted=sync.owner&&known.get(id)===null&&sync.pending.some(op=>op.changes.some(c=>c.id===id&&c.document===null))
+  if(!present&&!deleted)throw Error('Unvollständige Sicherung. Eine Veranstaltung fehlt.')
+ }
  return backup
 }
 export function independentCopy(docs:Document[]){
@@ -90,7 +95,7 @@ export function independentCopy(docs:Document[]){
    for(const entry of JSON.parse(b.entries['online-tournament:mock-audit:v1']))if(entry.id)ids.set(entry.id,crypto.randomUUID())
   }
   for(const p of d.event?.roster??[])ids.set(p.id,crypto.randomUUID())
-  for(const l of Object.values(d.control?.links??{}))if(!ids.has(l.identity))ids.set(l.identity,crypto.randomUUID())
+  for(const l of Object.values({...d.event?.links,...d.control?.links}))if(!ids.has(l.identity))ids.set(l.identity,crypto.randomUUID())
  }
  const escaped=[...ids.keys()].sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
  const pattern=new RegExp(escaped.join('|'),'g')
@@ -136,7 +141,7 @@ export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'r
    if(!cloud||!src.owner||log.owner!==src.owner||log.pending.length)throw Error('Im ursprünglichen Online-Konto öffnen und ausstehende Änderungen zuerst sichern oder synchronisieren.')
    const scope=closure(payload.rootEventIds,src.pending)
    const keep=old.filter(d=>!scope.includes(d.book.id))
-   const merged={...src,base:{...log.base,...src.base},revision:{...log.revision,...src.revision},modified:{...log.modified,...src.modified},attempted:{...log.attempted,...src.attempted}}
+   const merged=replaceScope(log,scope,src)
    await recoverCloud([...keep,...incoming],merged,verify)
    await synchronize()
  }else{

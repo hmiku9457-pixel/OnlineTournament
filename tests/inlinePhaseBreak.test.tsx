@@ -1,3 +1,4 @@
+import {reviewAll} from './reviewAll';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -5,7 +6,7 @@ import { createMockTournament, getMockTournament, updateMockTournamentStatus, up
 import { initialPrestartPhases } from '@/domain/prestartPhasePlanning';
 import { buildPlannedTimeline, plannedTimelineDurationMinutes } from '@/domain/tournamentSchedule';
 import { startFirstStage } from '@/services/mockPhaseLifecycle';
-import { approveMockProgress, completeMockMatch, getMockStageMatches, getMockAssignmentBlockReason } from '@/services/mockRuntime';
+import { completeMockMatch, getMockStageMatches, getMockAssignmentBlockReason } from '@/services/mockRuntime';
 import { getInlineBreakConfig, getInlineBreakStatus, startInlineBreak, finishInlineBreak, canFinishInlineBreak, blocksInlineBreakRound } from '@/services/mockInlineBreak';
 import { PlannedScheduleEditor } from '@/components/PlannedScheduleEditor';
 
@@ -108,7 +109,7 @@ describe('Zwischenpause innerhalb einer Wettkampfphase', () => {
       const matches=getMockStageMatches(t,stage).filter(m=>m.round===`Runde ${round}`);
       expect(matches).toHaveLength(2);
       matches.forEach(m=>completeMockMatch(m.id,score));
-      expect(approveMockProgress(t)?.kind).toBe('ROUND');
+      expect(reviewAll(t)?.kind).toBe('ROUND');
     }
     expect(getInlineBreakStatus(t,stage)?.state).toBe('ready');
     expect(getMockStageMatches(t,stage).some(m=>m.round==='Runde 3')).toBe(false);

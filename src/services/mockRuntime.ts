@@ -1830,7 +1830,10 @@ export function approveMockProgress(tournament: DemoTournament): MockProgressApp
   const pending = getPendingMockApproval(latest);
   if (!pending) return null;
   const stage = latest.stages.find((entry) => entry.id === pending.stageId)!;
-  const ids = new Set(getMockApprovalReviewMatches(latest).map((match) => match.id));
+  const review = getMockApprovalReviewMatches(latest);
+  const checked = new Set(readResults().filter(r=>r.status==='FINISHED'&&r.reviewConfirmed).map(r=>r.matchId));
+  if(review.some(match=>!checked.has(match.id)))return null;
+  const ids = new Set(review.map((match) => match.id));
   if (pending.kind === 'STAGE' && stage.type === 'SWISS') {
     const decision = swissCutoffStatus(latest, stage, readResults())?.decision;
     if (decision?.mode === 'SET') {

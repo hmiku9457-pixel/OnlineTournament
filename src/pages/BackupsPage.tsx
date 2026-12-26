@@ -1,3 +1,4 @@
+import {ask} from '@/components/ask'
 import {listEvents,type TournamentEvent} from '@/domain/eventStore';
 import {captureEventBackup,restoreEventBackup,downloadBackup,pack} from '@/services/eventBackup';
 import { useEffect, useState } from 'react';
@@ -42,12 +43,12 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
   }
   async function download(id: string) {
     const backup=await captureEventBackup(id)
-    if(backup.payload.documents.length>1&&!confirm('Verknüpfte Änderungen erfordern eine gemeinsame Sicherung von '+backup.payload.documents.length+' Veranstaltungen. Fortfahren?'))return
+    if(backup.payload.documents.length>1&&!await ask('Verknüpfte Änderungen erfordern eine gemeinsame Sicherung von '+backup.payload.documents.length+' Veranstaltungen. Fortfahren?'))return
     downloadBackup(backup)
     setMessage('JSON-Sicherung erstellt. Bitte vertraulich aufbewahren.');
   }
   async function restore(input:unknown) {
-    if(mode==='resume'&&!confirm('Online-Fassung mit dem gesicherten Stand abgleichen? Der aktuelle Stand wird zuvor lokal gesichert.'))return
+    if(mode==='resume'&&!await ask('Online-Fassung mit dem gesicherten Stand abgleichen? Der aktuelle Stand wird zuvor lokal gesichert.'))return
     navigate(await restoreEventBackup(input,mode))
   }
   return <div className="tournament-dashboard">
