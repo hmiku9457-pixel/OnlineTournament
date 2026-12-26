@@ -221,7 +221,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    eventSaved=true;
    if(alive.current){
     setLocalRecords(old=>[...copies,...old.filter(t=>!copies.some(c=>c.id===t.id))]);
-    setEvents(old=>[...old,saved].sort((a,b)=>a.name.localeCompare(b.name,'de-DE')));
+    setEvents(old=>[...old.filter(e=>e.id!==saved.id),saved].sort((a,b)=>a.name.localeCompare(b.name,'de-DE')));
     setCopyName(null);selectEvent(saved.id);setMessage('Eigenständige Testkopie erstellt.');
    }
   }catch(e){
