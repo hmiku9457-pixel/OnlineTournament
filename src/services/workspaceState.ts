@@ -1,3 +1,5 @@
+import {eventPeople,confirmedEventIdentity,type EventPersonLinks} from '@/domain/eventPeople'
+import type {EventControlState} from './eventControlState'
 import {arrangeBooks,reconcilePairs,displayNumber,type NumberBook} from '@/domain/matchNumbering'
 import {localTournamentStorage as store} from './localTournamentStorage'
 import {getAllMockTournaments} from './mockTournamentStore'
@@ -22,7 +24,24 @@ export function numberOf(fixture:string){
 export function prepareNumbers(){
   const all=getAllMockTournaments()
   const byId=new Map(all.map(t=>[t.id,t]))
-  const next=arrangeBooks(books(),events().filter(e=>e.source==='local'),[...byId.keys()])
+  const catalog=events()
+  const controls:EventControlState[]=JSON.parse(store.getItem(CONTROL)??'[]')
+  // An unstarted competition can be edited between sessions. Retain all
+  // unchanged identities, but never export orphan links or reuse a renamed slot.
+  function prune(rows:{members:string[],links?:EventPersonLinks}[],key:string){
+    let changed=false
+    for(const row of rows){
+      const links=row.links
+      if(!links||!Object.keys(links).length)continue
+      const people=eventPeople(row.members.flatMap(id=>byId.get(id)??[]))
+      const valid=new Set(people.filter(p=>confirmedEventIdentity(p,links)).map(p=>p.key))
+      for(const id of Object.keys(links))if(!valid.has(id)){delete links[id];changed=true}
+    }
+    if(changed)store.setItem(key,JSON.stringify(rows))
+  }
+  prune(catalog,EVENTS)
+  prune(controls,CONTROL)
+  const next=arrangeBooks(books(),catalog.filter(e=>e.source==='local'),[...byId.keys()])
   const result=next.map(b=>reconcilePairs(b,b.members.flatMap(id=>{
     const t=byId.get(id)!
     return t.stages.filter(s=>s.type!=='BREAK'&&isStageStarted(t,s)).flatMap(s=>[

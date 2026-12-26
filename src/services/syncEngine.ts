@@ -431,7 +431,7 @@ export async function synchronize() {
       update(
         'locked',
         reading
-          ? 'Lesemodus · Zum Bearbeiten Übernahme wählen.'
+          ? 'Der Stand aktualisiert sich automatisch.'
           : 'Auf dem anderen Gerät „Bearbeitung freigeben“ wählen.',
       );
       return;
@@ -440,7 +440,7 @@ export async function synchronize() {
       await claim([]);
       update(
         continued.has(current) ? 'offline' : 'conflict',
-        conflictName(current) + ' · Abweichende Änderungen',
+        continued.has(current) ? 'Lokale Fassung' : 'Lokale Änderungen weichen vom Serverstand ab.',
       );
       return;
     }
@@ -450,6 +450,9 @@ export async function synchronize() {
       Object.keys(generations).some((id) => !retain.includes(id))
     )
       await claim(retain);
+    // A reply may finish after the browser has already signalled an outage.
+    // Never dismiss the offline prompt or an explicit offline choice with it.
+    if (!navigator.onLine) throw new Failure('disconnected', 'Verbindung unterbrochen.');
     update('online', held.length ? 'Ausstehende Änderungen warten auf Freigabe.' : '');
     if (current && generations[current])
       void publishMembers(server, current, owner).catch(() => {});
@@ -647,6 +650,7 @@ export async function startWorkspace() {
   if (journal(owner).offlineSince) mode = 'offline';
   window.addEventListener('offline', () => {
     if (mode === 'online') update('disconnected', 'Verbindung unterbrochen.');
+    if (busy) rescan = true;
   });
   window.addEventListener('online', () => schedule(0));
   window.addEventListener('hashchange', routeChanged);

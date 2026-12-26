@@ -4,7 +4,7 @@ import { readInstead, takeOver } from '@/services/syncEngine';
 import { useLocation } from 'react-router-dom';
 import { OnlineMatchCallPanel } from './OnlineMatchCallPanel';
 import { OnlineResultInbox } from './OnlineResultInbox';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { WorkspaceView, workspaceView } from './workspaceView';
 import {
   routeChanged,
@@ -19,6 +19,26 @@ import { books } from '@/services/workspaceState';
 import { moveMember, listEvents, type TournamentEvent } from '@/domain/eventStore';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
 
+// Use the browser top layer so a connection loss is actionable even when a
+// hall table or result editor already has a modal open. Keep its draft mounted.
+function WorkspaceBlock({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="workspace-block"
+      aria-label="Arbeitsbereich"
+      onCancel={(event) => event.preventDefault()}
+    >
+      {children}
+    </dialog>
+  );
+}
 export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
   const route = useLocation();
   const tournament = route.pathname.match(/^\/tournaments\/([^/]+)\/control/)?.[1];
@@ -179,7 +199,7 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
   );
   return (
     <>
-      {message && (
+      {message && !blocked && (
         <div className="workspace-toast" role="alert">
           {message}{' '}
           <button className="btn small" onClick={() => show('')}>
@@ -188,14 +208,14 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
         </div>
       )}
       {blocked && (
-        <div
-          className="prototype-modal-backdrop workspace-block"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Arbeitsbereich"
-        >
+        <WorkspaceBlock>
           {controls}
-        </div>
+          {message && (
+            <p role="alert" className="field-error">
+              {message}
+            </p>
+          )}
+        </WorkspaceBlock>
       )}
       {mode === 'online' && tournament && (
         <>

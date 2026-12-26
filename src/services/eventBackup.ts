@@ -9,13 +9,17 @@ import {prepareNumbers,BOOKS} from './workspaceState'
 import {version} from '../../package.json'
 export interface EventBackup {format:'online-tournament-event';version:1;exportedAt:string;event:TournamentEvent;control:EventControlState|null;tournaments:TournamentBackup[]}
 function object(v:unknown):v is Record<string,unknown>{return !!v&&typeof v==='object'&&!Array.isArray(v);}
+function validateLinks(links:unknown,tournaments:TournamentBackup[]){
+ if(!object(links))throw Error('Ungültige Teilnehmerverknüpfungen.')
+ const people=new Set(eventPeople(tournaments.map(backupTournamentRecord)).map(p=>p.key));
+ for(const [key,link] of Object.entries(links)){
+  if(!people.has(key)||!object(link)||typeof link.identity!=='string'||!link.identity||typeof link.nameKey!=='string'||(link.distinctIdentities!==undefined&&(!Array.isArray(link.distinctIdentities)||!link.distinctIdentities.every(x=>typeof x==='string'))))throw new Error('Ungültige Teilnehmerverknüpfungen.');
+ }
+}
 function validateControl(value:unknown,event:TournamentEvent,tournaments:TournamentBackup[]):EventControlState|null{
  if(value===null)return null;
  if(!object(value)||value.eventId!==event.id||value.eventRevision!==event.revision||!Array.isArray(value.members)||JSON.stringify(value.members)!==JSON.stringify(event.members)||!event.venue||canonical(value.venue)!==canonical(event.venue)||!object(value.links)||!object(value.priorities))throw new Error('Veranstaltungsleitung passt nicht zum Hallenplan.');
- const people=new Set(eventPeople(tournaments.map(backupTournamentRecord)).map(p=>p.key));
- for(const [key,link] of Object.entries(value.links)){
-  if(!people.has(key)||!object(link)||typeof link.identity!=='string'||!link.identity||typeof link.nameKey!=='string'||(link.distinctIdentities!==undefined&&(!Array.isArray(link.distinctIdentities)||!link.distinctIdentities.every(x=>typeof x==='string'))))throw new Error('Ungültige Teilnehmerverknüpfungen.');
- }
+ validateLinks(value.links,tournaments)
  if(Object.entries(value.priorities).some(([id,n])=>!event.members.includes(id)||![-1,0,1].includes(n as number)))throw new Error('Ungültige Wettbewerbspriorität.');
  return value as unknown as EventControlState;
 }
@@ -60,13 +64,7 @@ export async function validatePortable(value:unknown){
  const all=closure(rootEventIds,sync.pending)
  if(new Set(rootEventIds).size!==rootEventIds.length||!all.every(uuid)||[sync.revision,sync.modified,sync.attempted].some(map=>!object(map)||Object.keys(map).some(id=>!all.includes(id))))throw Error('Ungültiger Umfang der Sicherung.')
  for(const d of docs){
-  if(d.event?.links!==undefined){
-   if(!object(d.event.links))throw Error('Ungültige Teilnehmerverknüpfungen.')
-   const people=new Set(eventPeople(d.tournaments.map(backupTournamentRecord)).map(p=>p.key))
-   for(const [key,link] of Object.entries(d.event.links)){
-    if(!people.has(key)||!object(link)||typeof link.identity!=='string'||!link.identity||typeof link.nameKey!=='string'||(link.distinctIdentities!==undefined&&(!Array.isArray(link.distinctIdentities)||!link.distinctIdentities.every(x=>typeof x==='string'))))throw Error('Ungültige Teilnehmerverknüpfungen.')
-   }
-  }
+  if(d.event?.links!==undefined)validateLinks(d.event.links,d.tournaments)
   if(d.event&&d.control)validateControl(d.control,d.event,d.tournaments)
  }
  const known=new Map<string,Document|null>()

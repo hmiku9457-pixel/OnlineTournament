@@ -157,6 +157,13 @@ try {
   await duplicate.goto(page.url());
   await duplicate.getByText(/bereits in einem anderen Tab/).waitFor({ timeout: 8000 });
   await duplicate.close();
+  // A modal opened by the application must not cover the outage decision.
+  await page.evaluate(() => {
+    const d = document.createElement('dialog');
+    d.id = 'open-before-outage';
+    document.body.appendChild(d);
+    d.showModal();
+  });
   await context.setOffline(true);
   await page.getByText('Offline weiterarbeiten', { exact: true }).click();
   await page
@@ -164,6 +171,12 @@ try {
     .getByText('Lokal fortfahren', { exact: true })
     .click();
   await wait('Offlinebetrieb');
+  await page.evaluate(() => {
+    const dialog = document.querySelector('#open-before-outage');
+    if (!dialog.open) throw Error('Existing dialog unexpectedly dismissed');
+    dialog.close();
+    dialog.remove();
+  });
   await create('Hallentag');
   await page.locator('.workspace-bar').getByText('1 ausstehend').waitFor();
   await page.reload();
@@ -229,6 +242,16 @@ try {
   await second.getByRole('button', { name: 'Veranstaltung ansehen' }).click();
   await second.locator('.workspace-bar strong').getByText('Lesemodus').waitFor();
   await second.getByRole('heading', { name: 'Sonntag', exact: true }).first().waitFor();
+  await second.getByRole('button', { name: 'Veranstaltung bearbeiten', exact: true }).click();
+  assert.equal(await second.locator('.event-editor-save').count(), 0);
+  await second.getByRole('button', { name: 'Hallenplan', exact: true }).click();
+  assert.equal(
+    await second
+      .getByRole('button', { name: 'Hallenplan', exact: true })
+      .getAttribute('aria-pressed'),
+    'true',
+  );
+  await second.getByRole('button', { name: 'Zeitplanung', exact: true }).click();
   // Advance only this synthetic lease in the throwaway test database.
   sql(
     "update tournament_private.online_event_leases set expires_at=clock_timestamp()-interval '1 second' where event_id='" +
@@ -264,6 +287,12 @@ try {
     'Sonntag lokal',
   );
   assert.equal(JSON.stringify(file).includes(accessToken), false);
+  await page.getByRole('button', { name: 'Offline weiterarbeiten', exact: true }).click();
+  await page.locator('.workspace-confirm .primary').click();
+  await wait('Offlinebetrieb');
+  await rename(page, 'Sonntag weiterhin lokal');
+  await page.locator('.workspace-bar').getByText('2 ausstehend').waitFor();
+  assert.equal(commits, 3);
   await page.getByRole('button', { name: 'Serverstand übernehmen' }).click();
   await page
     .locator('.workspace-confirm .primary')

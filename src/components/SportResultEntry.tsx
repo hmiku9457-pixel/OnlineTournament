@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { ScoreMatchEntry } from '@/components/ScoreMatchEntry';
 import { SetBySetEntry } from '@/components/SetBySetEntry';
 import { sportScoring } from '@/domain/sportScoring';
@@ -17,7 +18,24 @@ export interface SportResultEntryProps {
 }
 
 export function SportResultEntry(props: SportResultEntryProps) {
-  return sportScoring(props.match.sport).mode === 'score'
-    ? <ScoreMatchEntry {...props} />
-    : <SetBySetEntry {...props} />;
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = host.current;
+    if (!props.directorEntry || !node?.closest('dialog,[role=dialog],.prototype-modal')) return;
+    const frame = requestAnimationFrame(() => {
+      const input = node.querySelector<HTMLInputElement>('input:not([disabled]):not([readonly])');
+      input?.focus();
+      input?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [props.match.id, props.directorEntry]);
+  return (
+    <div ref={host} style={{ display: 'contents' }}>
+      {sportScoring(props.match.sport).mode === 'score' ? (
+        <ScoreMatchEntry {...props} />
+      ) : (
+        <SetBySetEntry {...props} />
+      )}
+    </div>
+  );
 }

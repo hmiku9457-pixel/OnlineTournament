@@ -9639,7 +9639,9 @@ html:has(.participant-step) { scrollbar-gutter: stable; }
 .sidebar .workspace-bar strong {color:#81e7ba}
 .sidebar .workspace-bar.mode-offline strong,.sidebar .workspace-bar.mode-locked strong {color:#ffce80}
 .workspace-bar .btn:not(.primary){background:white;color:#173454}
-.workspace-block {z-index:2500;background:#11243c66}
+.workspace-block {border:0;border-radius:18px;padding:0;max-width:96vw;max-height:92dvh;background:white;color:#193454}
+.workspace-block::backdrop,.workspace-confirm::backdrop {background:#11243c66}
+.workspace-block .field-error {padding:0 1.6rem 1rem}
 .workspace-block .workspace-bar,.workspace-confirm {position:relative;top:auto;border:0;border-radius:18px;width:min(92vw,32rem);max-height:85dvh;overflow:auto;background:white;color:#193454;padding:1.6rem;box-shadow:0 18px 70px #11243c33;justify-content:flex-start;line-height:1.5}
 .workspace-block strong {font-size:1.25rem;width:100%}
 .workspace-block span,.sync-conflict {width:100%}

@@ -1,23 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { formatShortSet } from '@/domain/shortSetNotation';
 import { parseScoreLine } from '@/domain/scoreLine';
 import { completeMockMatch } from '@/services/mockRuntime';
 import type { SportResultEntryProps } from './SportResultEntry';
 
 export function QuickScore({ match, onSaved, onCompleted }: SportResultEntryProps) {
-  const input = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState(() => (match.sets ?? []).map(formatShortSet).join(' '));
   const [error, setError] = useState('');
-  useEffect(() => {
-    const el = input.current;
-    if (!el?.closest('dialog,[role=dialog],.prototype-modal')) return;
-    // The host dialog acquires focus when it opens, after child effects.
-    const frame = requestAnimationFrame(() => {
-      el.focus();
-      el.select();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [match.id]);
   function save() {
     try {
       const sets = parseScoreLine(match.sport, match.bestOf, value);
@@ -34,7 +23,6 @@ export function QuickScore({ match, onSaved, onCompleted }: SportResultEntryProp
       <label className="field">
         Gesamtergebnis · aus Sicht von {match.sideA}
         <input
-          ref={input}
           placeholder="z. B. 7 -8 10"
           value={value}
           autoComplete="off"
