@@ -87,8 +87,9 @@ try {
       const { p_action, p_body } = req.postDataJSON();
       assert.match(p_action, /^(claim|renew|read|release|commit)$/);
       const body = JSON.stringify(p_body).replaceAll("'", "''");
+      let response;
       try {
-        latest = JSON.parse(
+        response = JSON.parse(
           sql(
             "set role authenticated; set request.jwt.claim.sub = '" +
               user.id +
@@ -116,7 +117,8 @@ try {
           return route.abort();
         }
       }
-      return send(latest);
+      if (p_action === 'commit' || p_action === 'read') latest = response;
+      return send(response);
     });
   }
   await connect(context);
