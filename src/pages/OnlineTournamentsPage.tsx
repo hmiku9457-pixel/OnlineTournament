@@ -1,9 +1,9 @@
-import {legacyTest,cloudLink,cloud} from '@/services/syncEngine'
+import {legacyTest} from '@/services/syncEngine'
 import type { PendingOnlineOperation } from '@/services/onlineOutbox';
 import { backupTournamentName, restoreTournamentBackup, type TournamentBackup } from '@/services/localTournamentStorage';
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useAccount } from '@/lib/useAccount';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
 import { createOnlineTournamentFromLocal, listPendingOnlineCreations, listOnlineCatalog, setOnlineArchive, loadConfirmedOnlineBackup, onlineWorkspaceUrl, listOnlineCheckpoints, loadOnlineCheckpoint, manageOnlineSpectator, onlineSpectatorUrl, spectatorDetailSetting, listOnlinePlayerAccess, manageOnlinePlayerAccess, batchOnlinePlayerAccess, onlinePlayerUrl, type OnlinePlayerAccess, type OnlineCheckpoint, type OnlineCatalogItem } from '@/services/onlineTournaments';
@@ -16,13 +16,14 @@ function download(backup:TournamentBackup,revision:number) {
 }
 export function OnlineTournamentsPage() {
   const {session,loading}=useAccount();
+  const {tournamentId}=useParams();
   if(loading) return <p>Konto wird geladen …</p>;
   return <div className="tournament-dashboard">
-    <header className="dashboard-page-hero"><div><h1>Online-Turniere</h1><p className="muted">Experimenteller Entwicklungsmodus – noch nicht für echte Veranstaltungen freigegeben.</p></div><div className="actions"><Link className="btn" to="/events/schedule">Tagesübersicht</Link><Link className="btn" to="/">Lokale Turniere</Link></div></header>
-    {session?.user.id ? <><a className="btn primary" href={cloudLink('/events')}>Online-Arbeitsbereich öffnen</a><OnlineCatalog key={session.user.id}/></> : <div className="card"><p>Bitte melde dich an, um Online-Turniere anzulegen.</p><Link className="btn primary" to="/login">Anmelden</Link></div>}
+    <header className="dashboard-page-hero"><div><h1>{legacyTest?'Online-Turniere':'Freigaben und Verlauf'}</h1></div><Link className="btn" to="/">Alle Turniere</Link></header>
+    {session?.user.id ? <OnlineCatalog key={session.user.id+':'+tournamentId} id={tournamentId}/> : <Link className="btn primary" to="/login">Anmelden</Link>}
   </div>;
 }
-function OnlineCatalog() {
+function OnlineCatalog({id}:{id?:string}) {
   const [items,setItems]=useState<OnlineCatalogItem[]>([]);
   const [pendingCreations,setPendingCreations]=useState<PendingOnlineOperation[]>([]);
   const [busy,setBusy]=useState(false);
@@ -62,11 +63,11 @@ function OnlineCatalog() {
     catch(e){if(alive.current)setMessage(e instanceof Error?e.message:'Aktion fehlgeschlagen.');}
     finally{running.current=false;if(alive.current)setBusy(false);}
   }
-  const visible=items.filter(item=>(filter==='all'||(filter==='active'?!item.archived_at:filter==='archived'?!!item.archived_at:!item.archived_at&&item.status===filter))&&item.name.toLocaleLowerCase('de-DE').includes(search.trim().toLocaleLowerCase('de-DE')));
+  const visible=items.filter(item=>id?item.id===id:(filter==='all'||(filter==='active'?!item.archived_at:filter==='archived'?!!item.archived_at:!item.archived_at&&item.status===filter))&&item.name.toLocaleLowerCase('de-DE').includes(search.trim().toLocaleLowerCase('de-DE')));
   return <>
     {message && <p className="callout" role="status">{message}</p>}
     {pendingCreations.length>0 && <section className="card"><h2>Unbestätigte Turniererstellungen</h2><p>Bitte kläre diese Anfragen vor einer weiteren Online-Erstellung.</p>{pendingCreations.map(op=><div className="actions" key={op.operationId}><strong>{backupTournamentName(op.snapshot)}</strong><a className="btn primary" href={onlineWorkspaceUrl(op.tournamentId)}>Erstellung wiederherstellen</a></div>)}</section>}
-    <section className="card"><h2>Meine Online-Testturniere</h2>
+    <section className="card">{legacyTest&&<><h2>Meine Online-Testturniere</h2>
       <p className="muted">Online-Turniere werden im Arbeitsbereich auf diesem Gerät gespeichert. Alle Wettbewerbe einer Veranstaltung teilen sich eine Bearbeitungssperre.</p>
       <div className="control-match-filter-fields">
         <label>Turnier suchen<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Name eingeben …"/></label>
@@ -74,13 +75,15 @@ function OnlineCatalog() {
         <button className="btn small" disabled={busy} onClick={()=>void run(refresh)}>Aktualisieren</button>
       </div>
       <p className="muted">{loaded?visible.length+' von '+items.length+' Turnieren':'Turnierliste wird geladen oder ist nicht verfügbar.'}</p>
-      {loaded&&!visible.length && <p>Keine passenden Online-Turniere vorhanden.</p>}
+      </>}
+      {loaded&&!visible.length && <p>{legacyTest?'Keine passenden Online-Turniere vorhanden.':'Das Turnier wurde noch nicht synchronisiert.'}</p>}
       {visible.map(item=><article className="online-catalog-row" key={item.id}>
         <div className="actions"><strong>{item.name}</strong><span className="badge">{statuses[item.status]??item.status}</span>{item.archived_at&&<span className="badge">Archiviert</span>}{item.editing&&<span className="badge live">In Bearbeitung</span>}</div>
         <p className="muted">Revision {item.revision} · Zuletzt geändert: {new Date(item.updated_at).toLocaleString('de-DE')}</p>
         <div className="actions">
-          {!item.archived_at&&<a className="btn primary" href={onlineWorkspaceUrl(item.id)}>Online-Turnierleitung öffnen</a>}
-          {legacyTest?<button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const result=await loadConfirmedOnlineBackup(item.id);if(alive.current)download(result.backup,result.revision);})}>JSON sichern</button>:<a className="btn small" href={cloudLink('/backups')}>JSON sichern</a>}
+          {!legacyTest&&<Link className="btn primary" to={'/tournaments/'+item.id+'/control'}>Turnierleitung öffnen</Link>}
+          {legacyTest&&!item.archived_at&&<a className="btn primary" href={onlineWorkspaceUrl(item.id)}>Online-Turnierleitung öffnen</a>}
+          {legacyTest?<button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const result=await loadConfirmedOnlineBackup(item.id);if(alive.current)download(result.backup,result.revision);})}>JSON sichern</button>:<Link className="btn small" to="/backups">Sicherungen</Link>}
           <button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const rows=await listOnlineCheckpoints(item.id);if(alive.current)setHistory({id:item.id,rows});})}>Wiederherstellungspunkte</button>
           <button className="btn small" disabled={busy||!!item.archived_at} onClick={()=>void run(async()=>{const token=await manageOnlineSpectator(item.id,'read');const details=token?await spectatorDetailSetting(item.id):false;if(alive.current)setShare({item,token,details});})}>Zuschauerlink</button>
           <button className="btn small" disabled={busy||!!item.archived_at} onClick={()=>void run(async()=>{const rows=await listOnlinePlayerAccess(item.id);if(alive.current){setPlayerSearch('');setPlayerFilter('all');setPlayerBatch(null);setPlayers({item,rows});}})}>Spielerzugänge</button>
@@ -89,13 +92,13 @@ function OnlineCatalog() {
       </article>)}
       {history&&<div className="card" style={{marginTop:12}}><div className="actions"><h3>Wiederherstellungspunkte</h3><button className="btn small" onClick={()=>setHistory(null)}>Schließen</button></div>
         <p className="muted">Bis zu 20 Revisionen (maximal 16 MiB je Turnier). Der aktive Datenbankstand bleibt unverändert.</p>
-        {history.rows.map(row=><div className="actions" key={row.revision}><strong>Revision {row.revision}</strong><span>{new Date(row.created_at).toLocaleString('de-DE')}</span><button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const backup=await loadOnlineCheckpoint(history.id,row.revision);if(alive.current)download(backup,row.revision);})}>JSON herunterladen</button><button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const backup=await loadOnlineCheckpoint(history.id,row.revision);if(alive.current)setRestore({backup,revision:row.revision});})}>Lokal wiederherstellen …</button></div>)}
+        {history.rows.map(row=><div className="actions" key={row.revision}><strong>Revision {row.revision}</strong><span>{new Date(row.created_at).toLocaleString('de-DE')}</span><button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const backup=await loadOnlineCheckpoint(history.id,row.revision);if(alive.current)download(backup,row.revision);})}>JSON herunterladen</button>{legacyTest&&<button className="btn small" disabled={busy} onClick={()=>void run(async()=>{const backup=await loadOnlineCheckpoint(history.id,row.revision);if(alive.current)setRestore({backup,revision:row.revision});})}>Lokal wiederherstellen …</button>}</div>)}
       </div>}
     </section>
     {legacyTest?<section className="card"><h2>Online-Testturnier vorbereiten</h2><p className="muted">Neues Online-Turnier erstellen oder ungestartetes lokales Turnier als unabhängige Kopie übernehmen.</p>
       <Link className="btn primary" to="/tournaments/new?mode=online">Neues Online-Turnier erstellen</Link>
       {local.map(t=><div key={t.id} className="actions" style={{marginTop:12}}><strong>{t.name}</strong><button className="btn small primary" disabled={busy||!loaded||pendingCreations.length>0||items.some(i=>i.id===t.id)} onClick={()=>void run(async()=>{try{await createOnlineTournamentFromLocal(t.id);if(alive.current)setMessage('Online-Testturnier angelegt. Lokale und Online-Version sind unabhängig.');}finally{await refresh();}})}>Als Online-Testturnier anlegen</button></div>)}
-    </section>:<div className="actions"><a className="btn primary" href={cloudLink('/tournaments/new')}>Neues Online-Turnier erstellen</a><a className="btn" href={cloudLink('/backups')}>Online-Sicherungen</a>{cloud&&<a className="btn" href={location.pathname+'#/'}>Lokale Turniere</a>}</div>}
+    </section>:null}
     {restore&&<div className="prototype-modal-backdrop"><section className="prototype-modal" role="dialog" aria-modal="true" aria-label="Lokalen Notfallstand wiederherstellen"><h2>Lokalen Notfallstand wiederherstellen</h2><p><strong>{backupTournamentName(restore.backup)}</strong> · Revision {restore.revision}</p>{message&&<p role="alert">{message}</p>}<p>Erstellt ausschließlich einen lokalen Turnierstand. Das Online-Turnier und seine Zugänge bleiben unverändert. Ein bereits vorhandenes lokales Turnier wird nicht überschrieben. Nicht beide Stände parallel als denselben Wettbewerb leiten.</p><div className="actions"><button className="btn" disabled={busy} onClick={()=>setRestore(null)}>Abbrechen</button><button className="btn primary" disabled={busy} onClick={()=>void run(async()=>{await restoreTournamentBackup(restore.backup);if(alive.current){setRestore(null);setMessage('Lokaler Notfallstand wiederhergestellt. Öffne ihn unter Lokale Turniere.');}})}>Lokal wiederherstellen</button></div></section></div>}
     {players&&<div className="prototype-modal-backdrop" onMouseDown={()=>!busy&&setPlayers(null)}><section className="prototype-modal online-player-access-modal" role="dialog" aria-modal="true" aria-labelledby="players-title" onMouseDown={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==='Escape'&&!busy)setPlayers(null);}}>
       <h2 id="players-title">Spielerzugänge · {players.item.name}</h2>

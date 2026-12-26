@@ -1,3 +1,4 @@
+import {legacyTest} from '@/services/syncEngine';
 import {EventSpectatorPage} from '@/pages/EventSpectatorPage';
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
@@ -86,7 +87,8 @@ export default function App() {
         <Route path="/" element={<DashboardPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/backups" element={<BackupsPage />} />
-        <Route path="/online" element={<OnlineTournamentsPage />} />
+        <Route path="/online" element={legacyTest ? <OnlineTournamentsPage /> : <Navigate to="/" replace />} />
+        <Route path="/tournaments/:tournamentId/access" element={<OnlineTournamentsPage />} />
         <Route path="/events/*" element={<EventSchedulePage />} />
         <Route path="/tournaments/new" element={<CreateTournamentRoute />} />
         <Route path="/tournaments/:tournamentId" element={<TournamentPage />} />

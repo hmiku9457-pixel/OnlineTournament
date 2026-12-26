@@ -2,6 +2,7 @@ import { validDraft, type CreationDraft, type SavedCreationDraft } from '@/domai
 
 /** Each saved draft exists only in the current IndexedDB schema.
  * Development-era localStorage draft lists are intentionally not imported. */
+import { draftKey } from './draftProfile';
 const DATABASE = 'online-tournament:named-creation-drafts:v2';
 const STORE = 'drafts';
 const INVALID = 'damaged-drafts';
@@ -62,7 +63,7 @@ export async function discardIsolatedCreationDraftAtomic(id: string): Promise<vo
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') { reject(new Error('IndexedDB ist in diesem Browser nicht verfügbar.')); return; }
-    const request = indexedDB.open(DATABASE, 2);
+    const request = indexedDB.open(draftKey(DATABASE), 2);
     request.onupgradeneeded = () => {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE)) database.createObjectStore(STORE, { keyPath: 'id' });

@@ -1,3 +1,4 @@
+import {draftKey} from '@/domain/draftProfile'
 import type { DemoTournament } from '@/data/demoTournaments';
 /** Canonical, transactionally committed browser-local tournament state.
  * The synchronous façade exists for the match engine; IndexedDB is the
@@ -574,7 +575,7 @@ export function initializeRemoteTournamentStorage(input: unknown, save: (snapsho
   });
 }
 export function prestartRecoveryStorageKey(id: string): string {
-  return 'online-tournament:' + (remote ? 'online-prestart-recovery:' : 'prestart-recovery:') + id;
+  return draftKey('online-tournament:' + (remote ? 'online-prestart-recovery:' : 'prestart-recovery:') + id);
 }
 /** Freeze the actual storage boundary, not only pointer/keyboard interaction. */
 export function markRemoteWorkspaceStale(): boolean {

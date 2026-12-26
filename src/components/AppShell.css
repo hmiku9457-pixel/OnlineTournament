@@ -51,3 +51,16 @@
 .sidebar-event-members{margin-left:10px;padding-left:7px;border-left:1px solid #405570;min-width:0}
 .sidebar-event-members .sidebar-live-item{min-width:0}
 .sidebar-standalone-tournaments{min-width:0}
+
+.device-entry { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.75rem; margin-block:.6rem; overflow-wrap:anywhere; }
+.device-entry p { margin:.25rem 0 0; }
+.event-editor-fields:has(>label:only-child) { grid-template-columns: minmax(0,1fr); }
+
+/* Keep the account status visible without covering the sidebar on scroll. */
+@media (min-width: 901px) {
+  #root:has(.workspace-bar) .shell > .sidebar {
+    top: var(--sync-height, 0px);
+    height: calc(100dvh - var(--sync-height, 0px));
+  }
+  #root:has(.workspace-bar) .shell { min-height: calc(100dvh - var(--sync-height, 0px)); }
+}

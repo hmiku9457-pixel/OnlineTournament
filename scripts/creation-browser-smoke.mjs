@@ -367,12 +367,9 @@ try {
   const storageGroup=page.getByRole('group',{name:'Speicherort',exact:true});
   await storageSelector.waitFor();
   assert.ok((await storageSelector.boundingBox()).height<=64,'storage selector must stay compact on desktop');
-  assert.equal(await storageGroup.getByRole('button',{name:'Lokal',exact:true}).getAttribute('aria-pressed'),'true');
-  await storageGroup.getByRole('button',{name:'Online (Testbetrieb)',exact:true}).click();
-  assert.equal(await storageGroup.getByRole('button',{name:'Online (Testbetrieb)',exact:true}).getAttribute('aria-pressed'),'true');
-  assert.equal(await page.locator('.wizard-create-button').isEnabled(),false,'online creation without an account remains blocked');
-  assert.match(await storageSelector.innerText(),/Bitte zuerst/);
-  await storageGroup.getByRole('button',{name:'Lokal',exact:true}).click();
+  assert.equal(await storageGroup.count(),0,'no storage decision in the wizard');
+  assert.match(await storageSelector.innerText(),/Auf diesem Gerät gespeichert/);
+  assert.equal(await page.getByRole('link',{name:'Online-Turniere',exact:true}).count(),0);
   await page.setViewportSize({width:390,height:844});
   assert.equal(await storageSelector.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'storage selector must not overflow on mobile');
   await page.setViewportSize({width:1440,height:960});
@@ -420,7 +417,7 @@ try {
   await page.locator('.control-tabs').getByRole('button', { name: 'Phasen bearbeiten' }).click();
   assert.equal(await prestartBestOf.inputValue(), '3', 'prestart phase edits must survive director tab switches');
   // The sidebar is also protected; rejecting navigation must retain all edits.
-  await page.locator('.sidebar-navigation').getByRole('link', { name: 'Lokale Turniere', exact: true }).click();
+  await page.locator('.sidebar-navigation').getByRole('link', { name: 'Alle Turniere', exact: true }).click();
   const navigationDialog = page.getByRole('alertdialog', { name: 'Ungespeicherte Phasenänderungen' });
   await navigationDialog.waitFor();
   await navigationDialog.getByRole('button', { name: 'Weiter bearbeiten' }).click();
@@ -2245,7 +2242,7 @@ try {
   assert.equal(remaining.length,7,'only the five still assigned copies were removed');
   const unassigned=remaining.find(t=>t.name.includes('(Testkopie)'));
   assert.ok(unassigned);
-  await eventPage.getByRole('navigation',{name:'Turniernavigation'}).getByRole('link',{name:'Lokale Turniere',exact:true}).click();
+  await eventPage.getByRole('navigation',{name:'Turniernavigation'}).getByRole('link',{name:'Alle Turniere',exact:true}).click();
   const card=eventPage.locator('.dashboard-tournament-card').filter({has:eventPage.getByRole('link',{name:unassigned.name,exact:true})});
   await card.getByRole('button',{name:'Löschen',exact:true}).click();
   const deleteTournament=eventPage.getByRole('dialog',{name:'Turnier löschen?',exact:true});

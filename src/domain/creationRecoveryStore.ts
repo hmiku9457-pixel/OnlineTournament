@@ -1,5 +1,6 @@
 import { validDraft, type CreationDraft } from '@/domain/creationDraft';
 
+import { draftKey } from './draftProfile';
 const DATABASE = 'online-tournament:creation-recovery:v1';
 const STORE = 'recovery';
 const TAB_KEY = 'online-tournament:creation-tab-id';
@@ -29,7 +30,7 @@ function database(): Promise<IDBDatabase> {
       reject(new Error('IndexedDB ist für die automatische Wiederherstellung nicht verfügbar.'));
       return;
     }
-    const request = indexedDB.open(DATABASE, 1);
+    const request = indexedDB.open(draftKey(DATABASE), 1);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE, { keyPath: 'id' });
     };

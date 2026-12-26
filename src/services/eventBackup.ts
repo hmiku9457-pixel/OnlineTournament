@@ -116,11 +116,13 @@ function validateLive(d:Document){
    seen.push(...people)
  }
 }
-export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'resume'='identity'){
+// Stored in the same IndexedDB transaction as the adopted records, never exported.
+export function deviceLink(id:string){return 'online-tournament:device-import:'+id}
+export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'resume'|'device'='identity'){
  const {payload}=await validatePortable(input)
  await flush()
  const old=documents(workspaceSnapshot()),log=exportLog()
- const incoming=mode==='copy'?independentCopy(payload.documents):payload.documents
+ const incoming=mode==='copy'||mode==='device'?independentCopy(payload.documents):payload.documents
  const first=incoming.find(d=>d.book.id===payload.rootEventIds[0])??incoming[0]
  function verify(){
     for(const d of incoming)validateLive(d)
@@ -138,10 +140,20 @@ export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'r
    await recoverCloud([...keep,...incoming],merged,verify)
    await synchronize()
  }else{
-   if(cloud&&mode==='identity')throw Error('Identische Wiederherstellung bitte im lokalen Bereich durchführen.')
+   if(mode==='device'&&(!cloud||payload.sync.owner!==null||incoming.length!==1))throw Error('Ungültige Geräteübernahme.')
+   if(cloud&&mode==='identity')throw Error('Für eine identische Wiederherstellung ohne Konto bitte zuerst abmelden.')
    if(!first)throw Error('Die Sicherung enthält nur Löschinformationen.')
    if(incoming.some(d=>log.revision[d.book.id]||old.some(o=>o.book.id===d.book.id)))throw Error('Veranstaltung bereits vorhanden. Als Kopie importieren.')
    const merged=toValues([...old,...incoming])
+   if(mode==='device'){
+     // Fresh internal IDs keep uploads from a shared PC independent across accounts.
+     const source=payload.documents[0].book
+     for(const id of [source.id,...source.members]){
+       const existing=store.getItem(deviceLink(id))
+       if(existing&&log.revision[existing])throw Error('Bereits in dieses Konto übernommen.')
+       merged.set(deviceLink(id),first.book.id)
+     }
+   }
    runLocalEventBatch(()=>{
     checkpoint('Vor Wiederherstellung',old,log)
     for(const [k,v] of merged)store.setItem(k,v)

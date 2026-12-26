@@ -259,3 +259,49 @@ it('weist eine fremde Spielidentität auch mit neu berechneter Prüfsumme ab', a
   const file = await w.backup.pack(docs, w.journal.journal(null));
   await expect(w.backup.validatePortable(file)).rejects.toThrow(/Spielnummer/);
 });
+
+describe('Gemeinsame Übersicht', () => {
+  it('liest Gastdaten ohne Kontoänderung und erkennt einen geänderten Ausgangsstand', async () => {
+    const w = await boot();
+    await w.live();
+    const { readDeviceDocuments, connectDeviceDocument, unlinkedDocuments } =
+      await import('@/services/deviceEntries');
+    const docs = await readDeviceDocuments();
+    expect(docs).toEqual(w.snapshot());
+    const { book } = docs[0];
+    expect(unlinkedDocuments(docs, {}, new Set())).toEqual(docs);
+    expect(unlinkedDocuments(docs, { [book.id]: 3 }, new Set())).toEqual([]);
+    expect(unlinkedDocuments(docs, {}, new Set([book.members[1]]))).toEqual([]);
+    const stale = structuredClone(docs[0]);
+    stale.event!.name = 'Fremder Stand';
+    await expect(connectDeviceDocument(stale)).rejects.toThrow(/geändert/);
+    await expect(connectDeviceDocument(docs[0])).rejects.toThrow(/Anmeldung/);
+    expect(w.snapshot()).toEqual(docs);
+  });
+
+  it('erzeugt beim Lesen ohne Gerätebestand keine leere Gastdatenbank', async () => {
+    vi.resetModules();
+    const db = new IDBFactory();
+    vi.stubGlobal('indexedDB', db);
+    const { readDeviceDocuments } = await import('@/services/deviceEntries');
+    expect(await readDeviceDocuments()).toEqual([]);
+    expect(await db.databases()).toEqual([]);
+  });
+
+  it('trennt Wiederherstellung und Entwurfsschlüssel pro Konto und Gast', async () => {
+    const w = await boot();
+    const { setDraftOwner, draftKey } = await import('@/domain/draftProfile');
+    const keys = () => [draftKey('new'), w.storage.prestartRecoveryStorageKey('id')];
+    const guest = keys();
+    const first = crypto.randomUUID();
+    setDraftOwner(first);
+    const account = keys();
+    setDraftOwner(crypto.randomUUID());
+    expect(keys()).not.toEqual(guest);
+    expect(keys()).not.toEqual(account);
+    setDraftOwner(first);
+    expect(keys()).toEqual(account);
+    setDraftOwner(null);
+    expect(keys()).toEqual(guest);
+  });
+});

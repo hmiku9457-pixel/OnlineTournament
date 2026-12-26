@@ -1,11 +1,12 @@
 import {supabase,url as supabaseUrl} from '@/lib/supabase'
 import {configureWorkspace,initializeLocalTournamentStorage,localTournamentStorage as store,workspaceSnapshot,runLocalEventBatch,flushPendingLocalTournamentWrites as flush} from './localTournamentStorage'
 import {CHECKPOINT,CONFLICT,LOG,canonical,checkpoint,documents,fresh,journal,prepareJournal,saveLog,toValues,validateDocuments,type Document,type Head,type Journal,type Operation} from './workspaceJournal'
+import {setDraftOwner} from '@/domain/draftProfile'
 import {books} from './workspaceState'
 import {publishWorkspace} from './onlineTournaments'
 export const legacyTest=import.meta.env.DEV&&import.meta.env.VITE_LEGACY_SMOKE==='1'
-export const cloud=typeof window!=='undefined'&&!legacyTest&&!!window.location?.search&&['workspace','online'].some(k=>new URLSearchParams(location.search).has(k))
-export const cloudLink=(hash='/',online?:string)=> (online?'?online='+encodeURIComponent(online):'?workspace=cloud')+'#'+hash
+// The authenticated identity selects the durable profile. URLs only select views.
+export let cloud=false
 type Mode='local'|'loading'|'online'|'offline'|'disconnected'|'conflict'|'locked'|'viewer'|'denied'
 export let owner:string|null=null
 let mode:Mode='local',detail='',administrative=false,busy=false,rescan=false,expires=0
@@ -35,6 +36,7 @@ function allowed(){
 class Failure extends Error {constructor(public state:Mode,message:string){super(message)}}
 interface Server {schema:2,owner:string,heads:Record<string,Head>,versions:Record<string,number>,receipts:Record<string,Record<string,number>>}
 async function rpc<T>(action:string,extra:object={}):Promise<T>{
+ if(mode==='denied')throw new Failure('denied','Anmeldung geändert.')
  if(!supabase||!navigator.onLine)throw new Failure('disconnected','Netzwerk nicht erreichbar.')
  const {data,error,status}=await supabase.rpc('event_workspace_v2',{p_action:action,p_body:{token,session,device,generations,...extra}}).abortSignal(AbortSignal.timeout(12000))
  if(error){
@@ -188,32 +190,59 @@ export async function goOffline(){
  if(!owner||!['disconnected','conflict'].includes(mode))return
  await flush()
  const j=journal(owner)
- if(!Object.keys(j.base).length&&!j.pending.length&&!store.getItem(LOG))throw Error('Noch kein vollständiger Online-Stand auf diesem Gerät.')
+ // On a first offline visit no server documents can be edited. Newly
+ // created events still carry expected revision zero and cannot overwrite one.
+ if(!store.getItem(LOG)&&documents(workspaceSnapshot()).length)throw Error('Abgleichstand fehlt. Bitte zuerst die Daten sichern.')
  await automaticWrite(()=>{
    checkpoint('Vor Offlinebetrieb',documents(workspaceSnapshot()),j)
    j.offlineSince??=new Date().toISOString();saveLog(j)
  })
  update('offline');schedule(5000)
 }
+export async function prepareSignOut(){
+ await flush()
+ if(!owner)return
+ if(journal(owner).pending.length)throw Error('Vor dem Abmelden bitte alle Änderungen abgleichen.')
+ if(busy)throw Error('Abgleich läuft noch. Bitte kurz warten.')
+ if(mode==='online'&&Object.keys(generations).length)await claim([])
+}
 export async function leaveWorkspace(){
  await flush()
  if(mode==='online'&&Object.keys(generations).length)await rpc('release',{ids:Object.keys(generations)})
- location.assign(location.pathname+'#/online')
+ generations={}
+ lastEvent=undefined
+ if(mode==='locked'){update('loading');schedule(0)}
+ location.hash='#/'
 }
 export async function startWorkspace(){
  const viewer=location.hash.startsWith('#/live/')
- if(cloud){
-  if(!supabase)throw Error('Supabase ist nicht konfiguriert.')
+ if(!legacyTest&&supabase){
+  // Let Supabase consume a magic-link fragment before the hash router starts.
+  const client=supabase
   // An expired access token must not make an already cached, explicitly
   // authorised offline workspace inaccessible while refresh cannot reach auth.
   const key='sb-'+new URL(supabaseUrl).hostname.split('.')[0]+'-auth-token'
-  const cachedUser=JSON.parse(localStorage.getItem(key)??'null')?.user
+  let cachedUser
+  try{cachedUser=JSON.parse(localStorage.getItem(key)??'null')?.user}catch{ /* Supabase validates its own session. */ }
   const cached=navigator.onLine?await Promise.race([
    supabase.auth.getSession(),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),8000))
   ]):null
   const user=cached?.data.session?.user??(!cached||cached.error?.status===0?cachedUser:null)
-  owner=user?.id??null
-  if(!owner||user.is_anonymous)throw Error('Bitte zuerst anmelden.')
+  owner=user&&!user.is_anonymous&&typeof user.id==='string'&&user.id?user.id:null
+  cloud=Boolean(owner)
+  setDraftOwner(owner)
+  client.auth.onAuthStateChange((event,s)=>{
+   const next=s?.user&&!s.user.is_anonymous?s.user.id:null
+   if((event==='SIGNED_OUT'&&owner)||(next&&next!==owner)){
+    // Never let an in-flight write cross an account boundary. An old guest
+    // tab must not take the writer lock from a newly opened magic-link tab.
+    window.clearTimeout(nextTimer)
+    update('denied','Anmeldung geändert.')
+    if(owner)window.setTimeout(()=>location.reload(),0)
+   }
+  })
+ }
+ if(owner){
   mode='loading'
   device=localStorage.getItem('ot-device')??crypto.randomUUID();localStorage.setItem('ot-device',device)
   if(!viewer){
@@ -225,15 +254,12 @@ export async function startWorkspace(){
       if(lock)return new Promise<void>(release=>window.addEventListener('pagehide',()=>release(),{once:true}))
      }).catch(reject)
     })
-    if(!acquired)throw Error('Der Online-Arbeitsbereich ist bereits in einem anderen Tab geöffnet.')
+    if(!acquired)throw Error('Die Turnierleitung ist bereits in einem anderen Tab geöffnet. Schließe ihn und lade diese Seite neu.')
    }
    token=acquired&&sessionStorage.getItem('ot-token')||crypto.randomUUID()
    session=acquired&&sessionStorage.getItem('ot-session')||crypto.randomUUID()
    sessionStorage.setItem('ot-token',token);sessionStorage.setItem('ot-session',session)
   }
-  supabase.auth.onAuthStateChange((event,s)=>{
-   if(event==='SIGNED_OUT'||s&&s.user.id!==owner){update('denied','Anmeldung geändert.');location.replace(location.pathname+'#/login')}
-  })
  }
  if(viewer)mode='viewer'
  configureWorkspace(owner?':'+owner:'',{

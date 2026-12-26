@@ -1,3 +1,5 @@
+import {cloud} from '@/services/syncEngine';
+import {DeviceEntries,SyncLabel} from '@/components/DeviceEntries';
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
 import { deleteSingleLocalTournament } from '@/services/localDeletion';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -40,6 +42,7 @@ function TournamentCard({ item,onDelete }: { item: DashboardTournament;onDelete:
             <span className={`dashboard-status dashboard-status-${item.statusGroup}`}>
               <span className="dashboard-status-dot" aria-hidden="true" />{item.statusLabel}
             </span>
+            <span className="event-overview-source"><SyncLabel id={tournament.id}/></span>
             {notice && <span className="dashboard-action-required">Handlungsbedarf</span>}
           </div>
           <h3><Link to={open}>{tournament.name}</Link></h3>
@@ -96,8 +99,9 @@ function TournamentCard({ item,onDelete }: { item: DashboardTournament;onDelete:
       <div className="dashboard-tournament-footer">
         <Link className="btn primary dashboard-tournament-open" to={open}>Turnierleitung öffnen</Link>
         <div className="dashboard-tournament-secondary-actions">
+          {cloud&&<Link to={`/tournaments/${tournament.id}/access`}>Freigaben und Verlauf</Link>}
           <Link to={`/player/${tournament.id}`} title="Spieleransicht öffnen">Spieleransicht</Link>
-          <Link to={`/live/${tournament.id}`} title="Zuschaueransicht öffnen">Zuschaueransicht</Link><button className="btn small danger-outline" type="button" onClick={onDelete}>Löschen</button>
+          <Link target="_blank" rel="noopener" to={`/live/${tournament.id}`} title="Zuschaueransicht öffnen">Zuschaueransicht</Link><button className="btn small danger-outline" type="button" onClick={onDelete}>Löschen</button>
         </div>
       </div>
     </article>
@@ -195,11 +199,11 @@ export function DashboardPage() {
           <h1>Turniere</h1>
           <p className="muted">Alle Turniere, ihre aktuellen Stände und die nächsten Schritte an einem Ort.</p>
         </div>
-        <div className="actions"><Link className="btn" to="/events/schedule">Tagesübersicht</Link><Link className="btn" to="/online">Online-Turniere</Link><Link className="btn" to="/backups">Turniersicherungen</Link><Link className="btn primary dashboard-new-button" to="/tournaments/new">+ Neues Turnier</Link></div>
+        <div className="actions"><Link className="btn" to="/events/schedule">Tagesübersicht</Link><Link className="btn" to="/events">Veranstaltungen</Link><Link className="btn" to="/backups">Turniersicherungen</Link><Link className="btn primary dashboard-new-button" to="/tournaments/new">+ Neues Turnier</Link></div>
       </header>
 
       <section className="dashboard-kpis" aria-label="Kennzahlen aller Turniere">
-        <div className="dashboard-kpi"><span>Turniere gesamt</span><strong>{summary.total}</strong><small>Im aktuellen Browser</small></div>
+        <div className="dashboard-kpi"><span>Turniere gesamt</span><strong>{summary.total}</strong><small>{cloud?'Mit Konto':'Auf diesem Gerät'}</small></div>
         <div className="dashboard-kpi"><span>Vor Turnierstart</span><strong>{summary.before}</strong><small>Entwurf, Anmeldung oder bereit</small></div>
         <div className="dashboard-kpi"><span>Laufend &amp; pausiert</span><strong>{summary.active}</strong><small>{summary.playing} laufende {summary.playing === 1 ? 'Partie' : 'Partien'}</small></div>
         <div className="dashboard-kpi"><span>Freigaben offen</span><strong>{summary.approvals}</strong><small>{summary.confirmations} offene Spielerbestätigungen</small></div>
@@ -240,10 +244,11 @@ export function DashboardPage() {
           </div>
         </>}
 
+        <DeviceEntries kind="tournaments" query={query} filter={filter}/>
         {summary.total === 0 ? (
           <div className="dashboard-empty">
             <div className="dashboard-empty-icon" aria-hidden="true">+</div>
-            <h3>Dein erstes Turnier wartet</h3>
+            <h3>{cloud?'Neues Turnier planen':'Dein erstes Turnier wartet'}</h3>
             <p>Lege ein Turnier an, füge die Teilnehmer hinzu und konfiguriere das passende Turniersystem.</p>
             <Link className="btn primary" to="/tournaments/new">Erstes Turnier erstellen</Link>
           </div>
@@ -259,7 +264,7 @@ export function DashboardPage() {
         )}
       </section>
 
-      {summary.total > 0 && (
+      {!cloud&&summary.total > 0 && (
         <details className="dashboard-maintenance no-print">
           <summary>Lokale Testdaten verwalten</summary>
           <p>Die Turniere und ihre Ergebnisse sind derzeit nur in diesem Browser gespeichert. Das Zurücksetzen löscht sämtliche lokalen Turnierdaten.</p>
@@ -267,7 +272,7 @@ export function DashboardPage() {
         </details>
       )}
 
-      {deleting&&<TypedDeleteDialog title="Turnier löschen?" name={deleting.tournament.name} description="Alle Teilnehmer, Spielstände, Auslosungen und Protokolle dieses lokalen Turniers werden gelöscht. Bestehende Veranstaltungszuordnungen müssen vorher entfernt werden." onCancel={()=>setDeleting(null)} onDelete={async()=>{await deleteSingleLocalTournament(deleting.tournament.id);setDeleting(null);setTournaments(getAllMockTournaments());}}/>}
+      {deleting&&<TypedDeleteDialog title="Turnier löschen?" name={deleting.tournament.name} description={'Alle Teilnehmer, Spielstände, Auslosungen und Protokolle werden '+(cloud?'auch im Konto und auf verbundenen Geräten':'in diesem Browser')+' gelöscht. Bestehende Veranstaltungszuordnungen müssen vorher entfernt werden.'} onCancel={()=>setDeleting(null)} onDelete={async()=>{await deleteSingleLocalTournament(deleting.tournament.id);setDeleting(null);setTournaments(getAllMockTournaments());}}/>}
       {resetConfirmOpen && <div className="dashboard-reset-backdrop" role="presentation">
         <div className="dashboard-reset-dialog" ref={resetDialogRef} role="alertdialog" aria-modal="true"
           aria-labelledby="dashboard-reset-title" aria-describedby="dashboard-reset-description">

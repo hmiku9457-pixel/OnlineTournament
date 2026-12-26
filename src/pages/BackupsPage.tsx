@@ -29,7 +29,7 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
     return () => { current = false; };
   }, [userId]);
   useEffect(()=>{
-    let active=true;const refresh=()=>{void listEvents(null).then(items=>{if(active)setEvents(items.filter(e=>e.source==='local'));}).catch(e=>{if(active)setMessage(String(e));});};
+    let active=true;const refresh=()=>{void listEvents(null).then(items=>{if(active)setLocal(getAllMockTournaments());setEvents(items.filter(e=>e.source==='local'));}).catch(e=>{if(active)setMessage(String(e));});};
     refresh();window.addEventListener('tournament-events-change',refresh);window.addEventListener('tournament-canonical-refresh',refresh);
     return()=>{active=false;window.removeEventListener('tournament-events-change',refresh);window.removeEventListener('tournament-canonical-refresh',refresh);};
   },[]);
@@ -56,9 +56,9 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
     <section className="card"><label className="field">Beim Import<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>{inWorkspace?<option value="resume">Online-Veranstaltung fortsetzen</option>:<option value="identity">Identisch wiederherstellen</option>}<option value="copy">Als unabhängige Kopie importieren</option></select></label>
     {checkpoints().length>0&&<details><summary>Automatische Wiederherstellungspunkte</summary>{checkpoints().map((c,i)=><div className="actions" key={i}>{c.reason} · {new Date(c.at).toLocaleString('de-DE')}<button className="btn small" onClick={()=>void run(async()=>downloadBackup(await pack(c.docs,c.log)))}>Stand sichern</button></div>)}</details>}
     </section>
-    <section className="card"><h2>Lokale Turniere</h2>
+    <section className="card"><h2>Turniere</h2>
       <p className="muted">Sicherungen enthalten auch Auslosungen, Ergebnisse, Pausen, Bestätigungen und Teilnehmercodes. Nicht öffentlich weitergeben.</p>
-      {!local.length && <p>Keine lokalen Turniere vorhanden.</p>}
+      {!local.length && <p>Keine Turniere vorhanden.</p>}
       {local.map((t) => <div className="actions" key={t.id} style={{ marginTop: 12 }}><strong>{t.name}</strong>
         <button className="btn small" disabled={busy} onClick={() => void run(() => download(t.id))}>JSON herunterladen</button>
         <button className="btn small primary" disabled={busy || !userId} onClick={() => void run(async () => { await saveCloudBackup(t.id); setCloud(await listCloudBackups()); setMessage('Cloud-Sicherung gespeichert.'); })}>In Supabase sichern</button>
@@ -68,22 +68,22 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
         if (file) void run(async () => { if (file.size > 64 * 1024 * 1024) throw new Error('Sicherungsdatei zu groß.'); await restore(JSON.parse(await file.text())); });
       }} /></div>
     </section>
-    <section className="card"><h2>Lokale Veranstaltungen</h2><p className="muted">Eine JSON-Datei sichert alle zugeordneten Turniere, den Hallenplan, Spielstände, Auslosungen, Teilnehmercodes, Prioritäten und die aktive zentrale Leitung. Vertraulich aufbewahren.</p>
+    <section className="card"><h2>Veranstaltungen</h2><p className="muted">Eine JSON-Datei sichert alle zugeordneten Turniere, den Hallenplan, Spielstände, Auslosungen, Teilnehmercodes, Prioritäten und die aktive zentrale Leitung. Vertraulich aufbewahren.</p>
       {events.map(event=><div key={event.id} className="actions"><strong>{event.name} · {event.members.length} Turniere</strong><button className="btn small" disabled={busy} onClick={()=>void run(async()=>{await download(event.id)})}>Veranstaltung sichern</button></div>)}
-      {!events.length&&<p>Keine lokalen Veranstaltungen vorhanden.</p>}
+      {!events.length&&<p>Keine Veranstaltungen vorhanden.</p>}
       <label className="field">Veranstaltungssicherung wiederherstellen<input type="file" accept=".json,application/json" disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void run(async()=>{if(file.size>64*1024*1024)throw new Error('Veranstaltungssicherung zu groß (maximal 64 MB).');await restore(JSON.parse(await file.text()))});}}/></label>
       <p className="muted">Vorhandene IDs werden nicht überschrieben. Wiederherstellung nur in einem Browser ohne diese Turniere und Veranstaltung.</p>
     </section>
     <section className="card"><h2>Cloud-Sicherungen</h2>
       {loading ? <p>Lade Konto …</p> : !userId ? <p>Für private Cloud-Sicherungen bitte <Link to="/login">anmelden</Link>.</p> : <>
-        <p className="muted">Bis zu 100 jüngste Sicherungen deines Kontos. Lokale Turniere werden beim Wiederherstellen niemals überschrieben.</p>
+        <p className="muted">Bis zu 100 jüngste Sicherungen deines Kontos. Bestehende Turniere werden beim Wiederherstellen niemals überschrieben.</p>
         <button className="btn small" disabled={busy} onClick={() => void run(async () => setCloud(await listCloudBackups()))}>Aktualisieren</button>
         {!cloud.length && <p>Keine Cloud-Sicherungen gefunden.</p>}
         {cloud.map((item) => <div key={item.id} style={{ marginTop: 12 }}>
           <strong>{item.tournament_name}</strong><p className="muted">{new Date(item.created_at).toLocaleString('de-DE')}</p>
           <div className="actions">
             <button className="btn small primary" disabled={busy} onClick={() => void run(async () => restore(await loadCloudBackup(item.id)))}>Wiederherstellen</button>
-            {local.some(t => t.id === item.tournament_id) && <span className="muted">Bereits lokal vorhanden</span>}
+            {local.some(t => t.id === item.tournament_id) && <span className="muted">Bereits vorhanden</span>}
             {removeId === item.id ? <><button className="btn small danger" disabled={busy} onClick={() => void run(async () => { await deleteCloudBackup(item.id); setRemoveId(null); setCloud(await listCloudBackups()); setMessage('Cloud-Sicherung gelöscht.'); })}>Endgültig löschen</button><button className="btn small" disabled={busy} onClick={() => setRemoveId(null)}>Abbrechen</button></>
               : <button className="btn small" disabled={busy} onClick={() => setRemoveId(item.id)}>Sicherung löschen</button>}
           </div>

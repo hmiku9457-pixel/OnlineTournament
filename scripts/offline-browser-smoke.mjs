@@ -44,7 +44,7 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
   args: ['--disable-gpu'],
 });
-const context = await browser.newContext();
+const context = await browser.newContext({ viewport: { width: 1440, height: 1080 } });
 let lose = false,
   commits = 0,
   latest,
@@ -57,10 +57,11 @@ page.on('dialog', (d) => d.accept());
 page.setDefaultTimeout(12000);
 try {
   async function connect(client) {
-    await client.addInitScript(
-      ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
-      { key, session },
-    );
+    if (client !== context)
+      await client.addInitScript(
+        ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
+        { key, session },
+      );
     await client.route('**/*', async (route) => {
       const req = route.request();
       if (req.url().startsWith(base)) return route.continue();
@@ -73,6 +74,8 @@ try {
       };
       const send = (data) => route.fulfill({ headers, body: JSON.stringify(data) });
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (req.url().includes('/auth/v1/token?')) return send(session);
+      if (req.url().includes('/auth/v1/logout')) return route.fulfill({ status: 204, headers });
       if (req.url().endsWith('/user')) return send(user);
       if (!req.url().includes('/rpc/event_workspace_v2')) return send([]);
       if (client === context && unavailable)
@@ -124,12 +127,28 @@ try {
     );
   const create = async (name) => {
     await page.getByRole('button', { name: '+ Veranstaltung erstellen' }).click();
+    assert.equal(await page.getByLabel('Speicherart').count(), 0);
     await page.getByLabel('Veranstaltungsname').fill(name);
     await page.locator('.event-editor-save').click();
     await page.getByRole('heading', { name, exact: true }).first().waitFor();
   };
-  await page.goto(base + '?workspace=cloud#/events');
-  await wait('Online');
+  await page.goto(base + '#/events');
+  await create('Gasttag');
+  assert.equal(commits, 0);
+  assert.equal(await page.locator('.workspace-bar').count(), 0);
+  assert.equal(await page.getByRole('link', { name: 'Online-Turniere', exact: true }).count(), 0);
+  const login = async () => {
+    await page.goto(base + '#/login');
+    await page.locator('#email').fill(user.email);
+    await page.locator('#password').fill('synthetic-test-password');
+    await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+    await wait('Online');
+    await page.getByRole('heading', { name: 'Mein Konto' }).waitFor();
+  };
+  await login();
+  await page.goto(base + '#/events');
+  await page.locator('.device-entry').getByText('Gasttag', { exact: true }).waitFor();
+  assert.equal(commits, 0, 'login never uploads guest data without consent');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   const duplicate = await context.newPage();
@@ -144,7 +163,7 @@ try {
   await page.reload();
   await wait('Offlinebetrieb');
   await page.getByRole('heading', { name: 'Hallentag', exact: true }).first().waitFor();
-  await page.goto(base + '?workspace=cloud#/events');
+  await page.goto(base + '#/events');
   await create('Sonntag');
   await page.locator('.workspace-bar').getByText('2 ausstehend').waitFor();
   lose = true;
@@ -206,7 +225,7 @@ try {
   );
   assert.equal(commits, 2);
   await second.getByRole('button', { name: 'Freigeben und zurück' }).click();
-  await second.waitForURL('**/#/online');
+  await second.waitForURL('**/#/');
   await peer.close();
   unavailable = false;
   await page.getByRole('button', { name: 'Abgleichen', exact: true }).click();
@@ -225,10 +244,99 @@ try {
   await wait('Online');
   await page.getByRole('heading', { name: 'Sonntag Server', exact: true }).first().waitFor();
   assert.equal(commits, 2);
+  await page.goto(base + '#/events');
+  const device = page.locator('.device-entry');
+  await device.getByRole('button', { name: 'Ins Konto übernehmen' }).click();
+  await page.getByRole('heading', { name: 'Gasttag', exact: true }).first().waitFor();
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.workspace-bar strong')?.textContent === 'Online' &&
+      !document.querySelector('.workspace-bar').innerText.includes('ausstehend'),
+  );
+  assert.equal(commits, 3);
+  await page.goto(base + '#/events');
+  await page.getByRole('link', { name: 'Gasttag öffnen' }).waitFor();
+  assert.equal(await device.count(), 0);
+  await page.goto(base + '#/login');
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await page.locator('#email').waitFor();
+  await page.goto(base + '#/events');
+  await page.getByRole('link', { name: 'Gasttag öffnen' }).waitFor();
+  assert.equal(
+    await page.locator('.event-overview-card').count(),
+    1,
+    'logout hides private events',
+  );
+  await login();
+  await page.goto(base + '#/events');
+  await page.getByRole('link', { name: 'Sonntag Server öffnen' }).waitFor();
+  await page.getByRole('link', { name: 'Gasttag öffnen' }).waitFor();
+  assert.equal(await page.locator('.event-overview-card').count(), 3);
+  assert.equal(await device.count(), 0);
+  assert.equal(commits, 3, 'no duplicate adoption on re-login');
+  await page.goto(base + '#/online');
+  await page.waitForURL('**/#/');
+  await page.getByRole('heading', { name: 'Turniere', exact: true }).waitFor();
+  // Real release wizard + disposable authenticated SQL. No storage selector or
+  // workspace query parameter, including after reload and old bookmarks.
+  await page.goto(base + '#/events');
+  await page.getByRole('link', { name: 'Sonntag Server öffnen' }).click();
+  await page.getByRole('button', { name: '+ Turnier erstellen' }).click();
+  const next = () => page.locator('.wizard-continue-button').click();
+  await page.locator('#name').fill('Kontoliga');
+  await page.locator('#tournament-date').click();
+  await page.locator('.calendar-picker-dialog input[aria-label="Jahr"]').fill('2030');
+  await page.locator('.calendar-picker-dialog select[aria-label="Monat"]').selectOption('10');
+  await page.locator('.calendar-picker-day').filter({ hasText: /^21$/ }).click();
+  await page.locator('#sport').selectOption('table_tennis');
+  assert.equal(await page.locator('#discipline').inputValue(), 'SINGLES');
+  await page
+    .getByRole('group', { name: 'Gewünschte Mindestspiele pro Teilnehmer (Pflichtfeld)' })
+    .getByRole('button', { name: '4', exact: true })
+    .click();
+  await next();
+  await page.waitForSelector('.participant-step');
+
+  for (const [first, last] of [
+    ['Ada', 'Lovelace'],
+    ['Grace', 'Hopper'],
+    ['Alan', 'Turing'],
+    ['Linus', 'Torvalds'],
+  ]) {
+    await page.locator('#participant-first').fill(first);
+    await page.locator('#participant-last').fill(last);
+    await page.getByRole('button', { name: 'Spieler hinzufügen' }).click();
+  }
+  assert.equal(await page.locator('.participant-roster-row').count(), 4);
+  await next();
+  await page.locator('.format-step').waitFor();
+  await next();
+  await page.getByRole('button', { name: '+ Jeder gegen jeden' }).click();
+  await next();
+  await page.locator('.wizard-create-button').waitFor();
+  assert.equal(await page.getByRole('group', { name: 'Speicherort' }).count(), 0);
+  await page.locator('.wizard-create-button').click();
+  await page.waitForURL(/#\/events\/schedule/);
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.workspace-bar strong')?.textContent === 'Online' &&
+      !document.querySelector('.workspace-bar').innerText.includes('ausstehend'),
+  );
+  assert.equal(commits, 4);
+  assert.equal(latest.heads[eventId].document.book.members.length, 1);
+  await page.goto(base + '#/');
+  await page.reload();
+  await wait('Online');
+  const card = page.locator('.dashboard-tournament-card').filter({ hasText: 'Kontoliga' });
+  await card.getByText('Synchronisiert', { exact: true }).waitFor();
+  await card.getByRole('link', { name: 'Turnierleitung öffnen' }).click();
+  await page.waitForURL(/#\/tournaments\/[^/]+\/control/);
+  assert.equal(new URL(page.url()).search, '');
+  await wait('Online');
   assert.deepEqual(errors, []);
   assert.ifError(failed);
   console.log(
-    'Release browser + SQL: writer exclusion, cached restart, two offline events, lost reply, 503, lease takeover, two-browser conflict and recovery passed.',
+    'Release browser + SQL: automatic account selection, guest adoption, logout isolation, wizard, writer exclusion, cached restart, two offline events, lost reply, 503, lease takeover, two-browser conflict and recovery passed.',
   );
 } catch (e) {
   console.log(page.url(), (await page.locator('body').innerText()).slice(0, 1000), errors);

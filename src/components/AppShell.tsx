@@ -191,10 +191,9 @@ export function AppShell() {
           <section className="sidebar-tournament-section" aria-labelledby="sidebar-tournaments-heading">
             <h2 id="sidebar-tournaments-heading" className="sidebar-tournament-heading">Turniere &amp; Veranstaltungen</h2>
             <nav className="nav sidebar-navigation" aria-label="Turniernavigation">
-              <NavLink to="/" end><SidebarIcon name="grid"/><span>{cloud?'Turniere im Arbeitsbereich':'Lokale Turniere'}</span></NavLink>
+              <NavLink to="/" end><SidebarIcon name="grid"/><span>Alle Turniere</span></NavLink>
               <NavLink to="/events" title="Veranstaltungen und Tagesübersicht"><SidebarIcon name="calendar"/><span>Veranstaltungen</span></NavLink>
               <NavLink to="/tournaments/new"><SidebarIcon name="plus"/><span>Turnier erstellen</span></NavLink>
-              <NavLink to="/online" className="sidebar-mobile-login"><SidebarIcon name="cloud"/><span>Online-Turniere</span></NavLink>
               <NavLink to="/backups" className="sidebar-mobile-login"><SidebarIcon name="backup"/><span>Sicherungen</span></NavLink>
               <NavLink to="/login" className="sidebar-mobile-login"><SidebarIcon name="user"/><span>Konto</span></NavLink>
             </nav>
@@ -224,14 +223,13 @@ export function AppShell() {
           <section className="sidebar-management" aria-label="Verwaltung">
             <p className="sidebar-section-label">VERWALTUNG</p>
             <nav className="nav sidebar-navigation" aria-label="Verwaltungsnavigation">
-              <NavLink to="/online" title="Online-Turniere – experimenteller Testbetrieb"><SidebarIcon name="cloud"/><span>Online-Turniere</span></NavLink>
               <NavLink to="/backups"><SidebarIcon name="backup"/><span>Turniersicherungen</span></NavLink>
               <NavLink to="/login"><SidebarIcon name="user"/><span>Benutzerkonto</span></NavLink>
             </nav>
           </section>
           <div className="sidebar-footer">
             <div className="sidebar-environment"><span className="sidebar-environment-dot" aria-hidden="true"/>
-              <span>Lokal &amp; Online-Testbetrieb</span></div>
+              <span>{cloud?'Mit Konto':'Auf diesem Gerät'}</span></div>
           </div>
         </div>
       </aside>

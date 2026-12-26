@@ -1,8 +1,9 @@
 import {useLocation} from 'react-router-dom'
 import {OnlineMatchCallPanel} from './OnlineMatchCallPanel'
 import {OnlineResultInbox} from './OnlineResultInbox'
-import {useEffect,useState} from 'react'
-import {status,routeChanged,goOffline,synchronize,leaveWorkspace,chooseServer,cloud} from '@/services/syncEngine'
+import {useEffect,useRef,useState} from 'react'
+import {WorkspaceView,workspaceView} from './workspaceView'
+import {routeChanged,goOffline,synchronize,leaveWorkspace,chooseServer,cloud} from '@/services/syncEngine'
 import {captureEventBackup,downloadBackup} from '@/services/eventBackup'
 import {books} from '@/services/workspaceState'
 import {moveMember,listEvents,type TournamentEvent} from '@/domain/eventStore'
@@ -10,14 +11,22 @@ import {getAllMockTournaments} from '@/services/mockTournamentStore'
 import {eventControlState} from '@/services/eventControlState'
 
 export function WorkspaceStatus({children}:{children:React.ReactNode}){
+ const bar=useRef<HTMLElement>(null)
+ useEffect(()=>{
+  if(!bar.current)return
+  const node=bar.current
+  const observer=new ResizeObserver(()=>document.documentElement.style.setProperty('--sync-height',node.offsetHeight+'px'))
+  observer.observe(node)
+  return ()=>{observer.disconnect();document.documentElement.style.removeProperty('--sync-height')}
+ },[])
  const route=useLocation()
  const tournament=route.pathname.match(/^\/tournaments\/([^/]+)\/control/)?.[1]
  const [reports,setReports]=useState(false),[calls,setCalls]=useState(false)
  useEffect(()=>{routeChanged()},[route.pathname,route.search])
- const [state,set]=useState(status),[message,show]=useState('')
+ const [state,set]=useState(workspaceView),[message,show]=useState('')
  const [offlineReady,ready]=useState(false)
  useEffect(()=>{
-  const refresh=()=>set(status())
+  const refresh=()=>set(workspaceView())
   const rejected=(e:Event)=>show((e as CustomEvent<string>).detail)
   window.addEventListener('workspace-status',refresh)
   window.addEventListener('workspace-rejected',rejected)
@@ -25,27 +34,31 @@ export function WorkspaceStatus({children}:{children:React.ReactNode}){
   return ()=>{window.removeEventListener('workspace-status',refresh);window.removeEventListener('workspace-rejected',rejected)}
  },[])
  const {mode,detail,pending}=state
+ if(mode==='denied')return <main className="main"><section className="card" role="alert">
+ <p>{detail}</p><button className="btn primary" onClick={()=>location.reload()}>Neu laden</button>
+ </section></main>
  const blocked=!['online','offline','local','viewer'].includes(mode)
  const run=(action:()=>Promise<unknown>)=>{show('');void action().catch(e=>show(String(e)))}
  return <>
  {message&&<div className="workspace-toast" role="alert">{message} <button className="btn small" onClick={()=>show('')}>Schließen</button></div>}
- {cloud&&mode!=='viewer'&&<section className="workspace-bar no-print" role="status">
+ {cloud&&mode!=='viewer'&&<section ref={bar} className="workspace-bar no-print" role="status">
  <strong>{{online:'Online',offline:'Offlinebetrieb',loading:'Lade Arbeitsbereich …',denied:'Zugriff gesperrt',disconnected:'Verbindung verloren',conflict:'Abgleich erforderlich',locked:'Bearbeitung gesperrt',local:'Lokal'}[mode]}</strong>
  {detail&&<span>{detail}</span>}
+ {mode==='online'&&!pending&&<span>Synchronisiert</span>}
  {pending>0&&<span>{pending} ausstehend</span>}
  {!offlineReady&&<span>Offline-Neustart noch nicht bereit</span>}
- {mode==='offline'&&<span>Nur auf diesem Gerät aktuell</span>}
+ {mode==='offline'&&<span>Nur auf diesem Gerät aktuell · Fehlende Daten werden beim Abgleich geladen</span>}
  {['disconnected','conflict'].includes(mode)&&<button className="btn small primary" onClick={()=>{if(confirm('Lokal weiterarbeiten? Andere Geräte können zwischenzeitlich Änderungen vornehmen. Bei Konflikten bleiben beide Fassungen gesichert.'))run(goOffline)}}>Offline weiterarbeiten</button>}
  {mode==='conflict'&&<button className="btn small" onClick={()=>{if(confirm('Serverstand übernehmen? Lokale Änderungen bleiben als Wiederherstellungspunkt gesichert.'))run(chooseServer)}}>Serverstand übernehmen</button>}
  {mode!=='conflict'&&<button className="btn small" onClick={()=>run(synchronize)}>Abgleichen</button>}
  <button className="btn small" onClick={()=>run(async()=>downloadBackup(await captureEventBackup()))}>Alles sichern</button>
- <button className="btn small" onClick={()=>run(leaveWorkspace)}>Freigeben und zurück</button>
+ {(tournament||route.pathname.startsWith('/events/schedule'))&&<button className="btn small" onClick={()=>run(leaveWorkspace)}>Freigeben und zurück</button>}
  </section>}
  {mode==='online'&&tournament&&<>
  <OnlineMatchCallPanel key={'calls'+tournament} id={tournament} disabled={pending>0||reports} onBusyChange={setCalls}/>
  <OnlineResultInbox key={'inbox'+tournament} id={tournament} disabled={pending>0||calls} onBusyChange={setReports} onApplied={()=>void synchronize()}/>
  </>}
- <div style={{display:'contents'}} inert={blocked||reports||calls}>{children}</div>
+ <WorkspaceView.Provider value={state}><div style={{display:'contents'}} inert={blocked||reports||calls}>{children}</div></WorkspaceView.Provider>
  </>
 }
 export function Transfer({event,refresh}:{event:TournamentEvent;refresh:(rows:TournamentEvent[])=>void}){

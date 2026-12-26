@@ -1,4 +1,5 @@
-import {cloud,cloudLink,legacyTest} from '@/services/syncEngine'
+import {draftKey} from '@/domain/draftProfile'
+import {cloud,legacyTest} from '@/services/syncEngine'
 import { useAccount } from '@/lib/useAccount';
 import { prepareOnlineCreation, commitOnlineCreation, onlineWorkspaceUrl, type OnlineCreationAttempt } from '@/services/onlineTournaments';
 import { prestartRecoveryStorageKey } from '@/services/localTournamentStorage';
@@ -463,7 +464,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const { session } = useAccount();
   const [onlineCreation, setOnlineCreation] = useState(legacyTest&&!prestart && new URLSearchParams(location.search).get('mode') === 'online');
   const onlineAttempt = useRef<OnlineCreationAttempt | null>(null);
-  const sessionDraftKey = `${CREATION_DRAFT_KEY}:${savedDraftId ?? 'new'}`;
+  const sessionDraftKey = draftKey(`${CREATION_DRAFT_KEY}:${savedDraftId ?? 'new'}`);
   const recoveryKey = !prestart ? creationRecoveryKey(savedDraftId) : '';
   const [restoredDraft] = useState(() => {
     if (prestart) {
@@ -2294,7 +2295,6 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   async function submitTournament(overwriteExistingId?: string) {
     if (step !== 5 || !canCreate || scheduleIssues.length > 0 || submittingTournament || createdTournamentWithDraftNotice) return;
     if (onlineCreation && !session?.user.id) { setCreationError('Bitte für ein Online-Turnier zuerst anmelden.'); return; }
-    if (onlineCreation && !legacyTest) { saveCreationDraft(draftSnapshot, window.sessionStorage, sessionDraftKey); window.location.assign(cloudLink(location.pathname+location.search)); return; }
     const collision = onlineCreation ? null : findTournamentNameConflict(name);
     if (creationEventId && collision) {setCreationError('Bitte für ein neues Veranstaltungsturnier einen eindeutigen Namen verwenden.');return;}
     if (collision && !overwriteExistingId) {
@@ -2328,7 +2328,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     const eventOwner = session?.user.id&&!session.user.is_anonymous?session.user.id:null;
     const eventCatalog = creationEventId ? [...await listEvents(eventOwner),...(eventOnlineMode&&eventOwner?await listOnlineEventDefinitions(eventOwner):[])] : [];
     const targetEvent = eventCatalog.find(e=>e.id===creationEventId&&(e.cloud||!eventCatalog.some(x=>x.id===e.id&&x.cloud)));
-    if(creationEventId&&(!targetEvent||targetEvent.source!==(onlineCreation?'online':'local')))throw new Error('Veranstaltung nicht verfügbar oder Speicherart stimmt nicht überein.');
+    if(creationEventId&&(!targetEvent||targetEvent.source!==(onlineCreation?'online':'local')))throw new Error('Die Veranstaltung ist nicht verfügbar.');
     const creationInput = {
       name,
       sport,
@@ -3967,7 +3967,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               </div>
             </div>
             <div className="creation-storage-selector">
-              {cloud?<span>Online-Arbeitsbereich · lokal gesichert</span>:<>
+              {!legacyTest?<span className="creation-storage-hint">{cloud?'Automatischer Abgleich mit deinem Konto':'Auf diesem Gerät gespeichert'}</span>:<>
               <div className="creation-storage-row">
                 <span className="creation-storage-label">Speicherort</span>
                 <div className="creation-storage-options" role="group" aria-label="Speicherort" aria-describedby="creation-storage-hint">

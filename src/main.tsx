@@ -25,16 +25,17 @@ const onlineId = new URLSearchParams(window.location.search).get('online');
 const root = createRoot(document.getElementById('root')!);
 // A hash-only link change does not reload a document. Public capabilities
 // must never retain the previous token or rendered private workspace.
+const viewer = location.hash.startsWith('#/live/');
 let previousWatch = /^#\/(watch|my-games)\//.test(window.location.hash) ? window.location.hash : null;
 window.addEventListener('hashchange',()=>{
   const nextWatch=/^#\/(watch|my-games)\//.test(window.location.hash)?window.location.hash:null;
-  if(nextWatch!==previousWatch&&(nextWatch!==null||previousWatch!==null)){
+  if(viewer!==location.hash.startsWith('#/live/')||(nextWatch!==previousWatch&&(nextWatch!==null||previousWatch!==null))){
     previousWatch=nextWatch;
     root.render(<main className="main"><p role="status">Ansicht wird geladen …</p></main>);
     window.location.reload();
   }
 });
-const router = createHashRouter([{ path: '*', element: onlineId && legacyTest ? <OnlineWorkspaceApp id={onlineId} /> : <WorkspaceStatus><App /></WorkspaceStatus> }]);
+const createRouter = () => createHashRouter([{ path: '*', element: onlineId && legacyTest ? <OnlineWorkspaceApp id={onlineId} /> : <WorkspaceStatus><App /></WorkspaceStatus> }]);
 async function boot() {
   const player=window.location.hash.match(/^#\/my-games\/([^/?#]+)$/);
   if(player){root.render(<StrictMode><OnlinePlayerPage token={player[1]}/></StrictMode>);return;}
@@ -58,10 +59,10 @@ async function boot() {
   } else {
     try { await startWorkspace(); }
     catch (error) {
-     if(cloud){root.render(<main className="main"><section className="card" role="alert">{error instanceof Error?error.message:'Online-Daten nicht verfügbar.'} <a className="btn" href={location.pathname+'#/online'}>Zurück</a></section></main>);return}
+     if(cloud){root.render(<main className="main"><section className="card" role="alert">{error instanceof Error?error.message:'Online-Daten nicht verfügbar.'} <button className="btn" onClick={()=>location.reload()}>Erneut versuchen</button></section></main>);return}
      markLocalTournamentStorageUnavailable(error);
     }
   }
-  root.render(<StrictMode><RouterProvider router={router} /></StrictMode>);
+  root.render(<StrictMode><RouterProvider router={createRouter()} /></StrictMode>);
 }
 void boot();
