@@ -133,6 +133,7 @@ try {
     await page.getByRole('heading', { name, exact: true }).first().waitFor();
   };
   await page.goto(base + '#/events');
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await create('Gasttag');
   assert.equal(commits, 0);
   assert.equal(await page.locator('.workspace-bar').count(), 0);
@@ -151,6 +152,7 @@ try {
   assert.equal(commits, 0, 'login never uploads guest data without consent');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.getByText('Offline-Neustart noch nicht bereit').waitFor({state:'hidden'});
   const duplicate = await context.newPage();
   await duplicate.goto(page.url());
   await duplicate.getByText(/bereits in einem anderen Tab/).waitFor({ timeout: 8000 });

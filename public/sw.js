@@ -11,6 +11,11 @@ self.addEventListener('activate', event => {
     .filter(key => key.startsWith('online-tournament-shell-') && key !== CACHE_NAME)
     .map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
+// A sign-in navigation can finish between activation and the initial claim.
+// Reattach only the already active worker. Never force a waiting update live.
+self.addEventListener('message', event => {
+  if (event.data === 'claim-tournament-page') event.waitUntil(self.clients.claim());
+});
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET' || !request.url.startsWith(scope) || request.headers.has('authorization')) return;

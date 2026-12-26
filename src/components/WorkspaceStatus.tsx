@@ -24,14 +24,27 @@ export function WorkspaceStatus({children}:{children:React.ReactNode}){
  const [reports,setReports]=useState(false),[calls,setCalls]=useState(false)
  useEffect(()=>{routeChanged()},[route.pathname,route.search])
  const [state,set]=useState(workspaceView),[message,show]=useState('')
- const [offlineReady,ready]=useState(false)
+ const [offlineReady,ready]=useState(()=>Boolean(navigator.serviceWorker?.controller))
  useEffect(()=>{
   const refresh=()=>set(workspaceView())
   const rejected=(e:Event)=>show((e as CustomEvent<string>).detail)
   window.addEventListener('workspace-status',refresh)
   window.addEventListener('workspace-rejected',rejected)
-  if('serviceWorker' in navigator)void navigator.serviceWorker.ready.then(()=>ready(true))
-  return ()=>{window.removeEventListener('workspace-status',refresh);window.removeEventListener('workspace-rejected',rejected)}
+  const workers=navigator.serviceWorker
+  const check=()=>ready(Boolean(workers?.controller))
+  let active=true
+  workers?.addEventListener('controllerchange',check)
+  void workers?.ready.then(registration=>{
+   if(!active)return
+   if(!workers.controller)registration.active?.postMessage('claim-tournament-page')
+   check()
+  })
+  return ()=>{
+   active=false
+   workers?.removeEventListener('controllerchange',check)
+   window.removeEventListener('workspace-status',refresh)
+   window.removeEventListener('workspace-rejected',rejected)
+  }
  },[])
  const {mode,detail,pending}=state
  if(mode==='denied')return <main className="main"><section className="card" role="alert">
