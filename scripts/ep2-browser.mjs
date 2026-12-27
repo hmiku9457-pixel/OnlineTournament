@@ -25,6 +25,7 @@ export async function rehearsal({browser,connect,sql}) {
     await dev.listen();
     const a=await open('#/events');
     await waitSync(a);
+    console.log('EP2 connected');
     const id=await a.evaluate(async()=>{
       const T=await import('/src/services/mockTournamentStore.ts');
       const {saveEventInTransaction}=await import('/src/domain/eventStore.ts');
@@ -32,7 +33,7 @@ export async function rehearsal({browser,connect,sql}) {
       const {runLocalEventBatch,flushPendingLocalTournamentWrites:flush}=await import('/src/services/localTournamentStorage.ts');
       const {synchronize}=await import('/src/services/syncEngine.ts');
       const names=['Anna Paul','Berta Peter','Cora Klaus','Dora Hahn'];
-      const {all,e}=runLocalEventBatch(()=>{
+      const e=runLocalEventBatch(()=>{
         const all=Array.from({length:6},(_,i)=>T.createMockTournament({
           name:'EP2 '+(i+1),sport:'table_tennis',discipline:i?'SINGLES':'DOUBLES',tables:2,
           minimumMatches:1,estimatedDurationMinutes:45,
@@ -43,7 +44,7 @@ export async function rehearsal({browser,connect,sql}) {
         const venue=createEventVenue(6);
         for(const t of all)venue.limits[t.id]=1;
         const e=saveEventInTransaction({name:'Sechserprobe',members:all.map(t=>t.id),source:'local',capacity:6,venue},null);
-        return {all,e};
+        return e;
       });
       await flush();
       location.hash='#/events/schedule?event='+e.id+'&view=control';
@@ -83,6 +84,7 @@ export async function rehearsal({browser,connect,sql}) {
       await flush();
     },id);
     await waitSync(a);
+    console.log('EP2 six active tables saved');
     const b=await open('#/events/schedule?event='+id+'&view=control');
     await status(b,'Bearbeitung gesperrt');
     await b.getByText(/Voraussichtlicher Ablauf/).waitFor();
@@ -97,7 +99,9 @@ export async function rehearsal({browser,connect,sql}) {
     await a.waitForURL('**/#/');
     await b.getByRole('button',{name:'Bearbeitung übernehmen',exact:true}).click();
     await waitSync(b);
+    console.log('EP2 handover confirmed');
     const runOffline=async p=>{
+      await p.evaluate(()=>import('/src/services/eventBackup.ts').then(()=>true));
       await p.context().setOffline(true);
       await p.getByRole('button',{name:'Offline weiterarbeiten',exact:true}).click();
       await p.getByRole('button',{name:'Lokal fortfahren',exact:true}).click();
@@ -123,8 +127,11 @@ export async function rehearsal({browser,connect,sql}) {
       location.hash='#'+await restoreEventBackup(file,'emergency');
     },backup);
     sql("update tournament_private.online_event_leases set expires_at=clock_timestamp()-interval '1 second' where event_id='"+id+"'");
+    await a.waitForURL(/events\/schedule/);
+    await status(a,'Offlinebetrieb');
     await a.context().setOffline(false);
     await waitSync(a);
+    console.log('EP2 offline restore synchronized');
     const completed=await a.evaluate(async id=>{
       const R=await import('/src/services/mockRuntime.ts');
       const {eventControlState}=await import('/src/services/eventControlState.ts');
@@ -146,7 +153,12 @@ export async function rehearsal({browser,connect,sql}) {
         }
       }
       const file=await validatePortable(await captureEventBackup(id));
-      const numbers=file.payload.documents[0].book.assignments.map(x=>x.number);
+      const finished=file.payload.documents[0];
+      const numbers=finished.book.assignments.map(x=>x.number);
+      if(live().active.length||!numbers.length)throw Error('Abschluss unvollständig');
+      const results=finished.tournaments.flatMap(t=>JSON.parse(t.entries['online-tournament:mock-match-results:v2']));
+      if(results.length!==numbers.length||new Set(results.map(r=>r.matchId)).size!==numbers.length||
+         results.some(r=>!r.reviewConfirmed))throw Error('Ergebnisse und Abschlusskontrolle stimmen nicht überein');
       if(new Set(numbers).size!==numbers.length)throw Error('Spielnummern');
       return live().tournaments.filter(t=>t.status==='FINISHED').length;
     },id);

@@ -19,6 +19,28 @@ begin
  exception when invalid_parameter_value then null;end;
  g:=public.event_workspace_v2('claim',body);
  body:=body||jsonb_build_object('generations',g,'hashes',jsonb_build_object(id1,result#>>array['heads',id1::text,'hash'],id2,result#>>array['heads',id2::text,'hash']));
+ -- EP2. A rejected second document rolls back the first write and receipt.
+ entry:=public.event_workspace_v2('read',body||'{"leaseInfo":true}'::jsonb);
+ if entry->>'serverTime' is null or entry->'leases'->>id1::text is null or entry-'leases'-'serverTime'<>result then
+    raise exception 'missing lease estimate or changed V2 response';
+ end if;
+ begin
+   perform public.event_workspace_v2('release',body||jsonb_build_object(
+     'ids',jsonb_build_array(id1),'handover',jsonb_build_object('id',id1,'revision',0,'hash',body->'hashes'->>id1::text)));
+   raise exception 'unconfirmed release';
+ exception when lock_not_available then null;end;
+ op:=jsonb_set(jsonb_set(op,'{changes,0,expected}','1'),'{changes,1,expected}','1');
+ op:=jsonb_set(jsonb_set(op,'{operationId}',to_jsonb(gen_random_uuid())),'{changes,1,document,control}','{}');
+ begin
+   perform public.event_workspace_v2('commit',body||jsonb_build_object('operations',jsonb_build_array(op)));
+   raise exception 'invalid control accepted';
+ exception when invalid_parameter_value then
+   if left(sqlerrm,5)<>'HALL_' then raise;end if;
+ end;
+ if public.event_workspace_v2('read',body)<>result or public.event_workspace_v2('read',
+     jsonb_build_object('operations',jsonb_build_array(op)))->'receipts'<>'{}'::jsonb then
+    raise exception 'partial event commit after hall rejection';
+ end if;
  peer:=body||jsonb_build_object('token',gen_random_uuid());
  begin perform public.event_workspace_v2('claim',peer);raise exception 'stolen';exception when lock_not_available then null;end;
  perform public.event_workspace_v2('renew',body);

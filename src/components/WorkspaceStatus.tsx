@@ -175,11 +175,13 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
         ) : (
           <>
             <p>
-              Die Bearbeitung ist auf einem anderen Gerät aktiv. Du kannst den Stand ansehen. Für
-              einen Wechsel dort die Bearbeitung freigeben und hier erneut abgleichen.
+              Du kannst den Stand ansehen. Nach der Freigabe am bisherigen Gerät oder nach Ablauf der Sperre kannst du die Bearbeitung hier übernehmen.
             </p>
             <button className="btn primary" onClick={readInstead}>
               {tournament ? 'Turnier ansehen' : 'Veranstaltung ansehen'}
+            </button>
+            <button className="btn small" onClick={takeOver}>
+              Bearbeitung übernehmen
             </button>
           </>
         ))}
@@ -199,7 +201,15 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
           >
             Alles sichern
           </button>
-          {mode==='disconnected'&&<button className="btn small" onClick={()=>run(synchronize)}>Erneut versuchen</button>}
+          {(tournament || route.pathname.startsWith('/events/schedule')) && (
+            <button className="btn small" onClick={() => run(async () => {
+              const id = tournament ?? new URLSearchParams(route.search).get('event');
+              if (!id) throw Error('Veranstaltung nicht gefunden.');
+              downloadBackup(await captureEventBackup(id));
+            })}>
+              Veranstaltung sichern
+            </button>
+          )}
           {(tournament || route.pathname.startsWith('/events/schedule')) && (
             <button
               className="btn small"
