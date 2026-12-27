@@ -4,6 +4,8 @@ OnlineTournament separates the **generic tournament core** from sport-specific r
 
 The [EP1 architecture and operating rules](ENTWICKLUNGSPAKET_1.md) define the event boundary, number allocation, lease and recovery protocol for version 0.2.3.
 
+[EP2](ENTWICKLUNGSPAKET_2.md) keeps the V2 protocol and adds an optional lease estimate to reads and a revision and hash check to explicit handovers. The server validates current physical tables and player occupancy inside the event transaction. The engine can keep separate competition-local slots. A doubles entry uses two identity keys. A registration key combines competition ID, participant ID and partner position.
+
 ## Layers
 
 1. **Web UI** – React + TypeScript, responsive for desktop, tablet and mobile.

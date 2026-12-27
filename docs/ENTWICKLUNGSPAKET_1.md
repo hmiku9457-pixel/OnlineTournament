@@ -1,5 +1,7 @@
 # Entwicklungspaket 1 – Betrieb und Architektur
 
+Für den aktuellen Hallenbetrieb gelten ergänzend die [Anweisungen zu EP2](ENTWICKLUNGSPAKET_2.md).
+
 **Version 0.2.3 vom 27.12.2026** · [Build 1162](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52084150626) · [Quellstand 3a961b3a](https://github.com/hmiku9457-pixel/OnlineTournament/commit/3a961b3af37eec15cc6c2e8d194d1b503fbbc003)
 
 Die gemeinsame Übersicht ersetzt den früheren Einstieg über Online-Turniere. Der aktuelle Betrieb verwendet veranstaltungsweite Sperren und Sicherungen im Format V2. Eine automatische Migration alter Testformate ist nicht vorgesehen.
@@ -73,7 +75,8 @@ Die Vergabe beginnt bei 00001 und endet nach 99999 mit 00000 für das 100.000. S
 
 - **Identisch wiederherstellen** übernimmt freie IDs im lokalen Profil. Vorhandene Turniere bleiben geschützt.
 - **Als unabhängige Kopie importieren** vergibt neue Identitäten. Geeignet für Testläufe oder eine getrennte Wiederherstellung.
-- **Online-Veranstaltung fortsetzen** erfordert das ursprüngliche Konto und einen Online-Arbeitsbereich ohne eigene ausstehende Änderungen. Der Abgleich prüft die mitgebrachte Änderungskette.
+- **Online-Veranstaltung fortsetzen** erfordert das ursprüngliche Konto und einen Online-Arbeitsbereich ohne konkurrierende offene Änderungen der betroffenen Veranstaltungen. Der Abgleich prüft die mitgebrachte Änderungskette.
+- **Notfallwechsel im Offlinebetrieb** ist ab Version 0.2.4 im vorbereiteten ursprünglichen Konto möglich. Die [Anleitung zu EP2](ENTWICKLUNGSPAKET_2.md) beschreibt den Ablauf.
 - Unter **Automatische Wiederherstellungspunkte** stehen bis zu fünf lokale Stände zum Export bereit. Sie entstehen unter anderem vor dem Offlinewechsel, relevanten Zuordnungs- und Phasenänderungen, bei Konflikten und vor einer Übernahme. Der getrennte [externe Datenbankexport](DISASTER_RECOVERY.md) erfordert eigene Konfiguration.
 
 ## Abnahme und Grenzen

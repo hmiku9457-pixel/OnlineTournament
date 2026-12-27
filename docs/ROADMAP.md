@@ -28,9 +28,15 @@ Eine Implementierung gilt erst nach erfolgreicher CI als automatisch geprüft. E
 Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md). Externe Sicherungen sind erst nach Konfiguration und nachgewiesener Wiederherstellung aktiv. API-weite Drosselung und vollständige unabhängige Qualifikationsberechnung sind offene Infrastruktur-/Architekturaufgaben.
 
 
+## Entwicklungspaket 2 · 27.12.2026
+
+[Version 0.2.4](ENTWICKLUNGSPAKET_2.md) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296). Die zentrale Turnierleitung und die Einzelansicht arbeiten mit verbindlichen Personenzuordnungen und physischen Hallentischen. Der Server prüft die Belegung vor dem Speichern. Geräteübergabe und Offline-Fortsetzung sind Teil der [technischen Prüfungen](DEVELOPMENT.md). Der [Kurztest auf den Einsatzgeräten](ONLINE_ACCEPTANCE_TEST.md) und die Hallenprobe bleiben offen.
+
+EP3 behandelt sportliche Regeln, unter anderem Rückzüge, Gleichstände und Platzierungen. Spielzettel, Beamerlayout und die spätere Einsatzfreigabe bleiben eigene Schritte.
+
 ## Entwicklungspaket 1 – 27.12.2026
 
-[Version 0.2.3](ENTWICKLUNGSPAKET_1.md) schließt EP 1.8 technisch ab: F15 explizite Endergebnisbestätigung bei der Zeileneingabe und F18 abgesicherte Sammelbestätigung in beiden Abschlusskontrollen. [Build 1162](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52084150626) ist veröffentlicht. Der [manuelle Nachtest](ONLINE_ACCEPTANCE_TEST.md) und die praktische Hallenprobe bleiben gesonderte Schritte. EP 2 wurde nicht begonnen.
+[Version 0.2.3](ENTWICKLUNGSPAKET_1.md) schließt EP 1.8 technisch ab: F15 explizite Endergebnisbestätigung bei der Zeileneingabe und F18 abgesicherte Sammelbestätigung in beiden Abschlusskontrollen. [Build 1162](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52084150626) ist veröffentlicht. Der manuelle Nachtest von EP 1.8 war laut Turnierleitung erfolgreich.
 
 Zurückgestellt ohne Blockierung von EP 2:
 - F16: visuelle Integration der Onlineanzeige in die Seitenleiste (späteres UI-Paket).
@@ -38,7 +44,7 @@ Zurückgestellt ohne Blockierung von EP 2:
 - F19: nachvollziehbarer Vergleich konkreter Konfliktursachen und Änderungen (zukünftige Synchronisierungsverbesserung).
 - F20: kompaktes anklickbares Warnsymbol oder zugänglicher Hinweis bei Belegung, die das Ende der Leitung verhindert (späteres UI-Paket).
 
-[Version 0.2.2](ENTWICKLUNGSPAKET_1.md) stabilisiert mit EP 1.7 die Veranstaltungsleitung und die Wiederherstellung. Build 1161 ist veröffentlicht. Die [praktische Endabnahme](ONLINE_ACCEPTANCE_TEST.md) mit zwei Geräten und Beamer steht aus. EP 2 wurde nicht begonnen.
+[Version 0.2.2](ENTWICKLUNGSPAKET_1.md) stabilisiert mit EP 1.7 die Veranstaltungsleitung und die Wiederherstellung. Build 1161 ist veröffentlicht. Die [praktische Endabnahme](ONLINE_ACCEPTANCE_TEST.md) mit zwei Geräten und Beamer steht aus.
 
 [Version 0.2.1](ENTWICKLUNGSPAKET_1.md) vereinheitlicht die Übersichten und die Erstellung. Die Sitzung steuert den automatischen Abgleich. Gerätedaten lassen sich gezielt ins Konto übernehmen. Nächste Freigabestufe ist der [Praxistest](ONLINE_ACCEPTANCE_TEST.md).
 

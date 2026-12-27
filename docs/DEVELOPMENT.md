@@ -23,7 +23,7 @@ node_modules/.bin/playwright install --with-deps chromium
 npm run test:all
 ```
 
-Die Ports 4173 bis 4175 müssen frei sein. Für gezielte Prüfungen stehen `npm run test:storage` und `npm run test:db` bereit. Nach einem SQL-Testlauf eine frische Testinstanz verwenden. Die historischen RPC-Tests laufen vor der Ablösung des alten Schreibpfads. Die aktuellen Prüfungen spielen anschließend das echte IndexedDB-Journal über die neue Schnittstelle ein.
+Die Ports 4173 bis 4176 müssen frei sein. Für gezielte Prüfungen stehen `npm run test:storage` und `npm run test:db` bereit. Nach einem SQL-Testlauf eine frische Testinstanz verwenden. Die historischen RPC-Tests laufen vor der Ablösung des alten Schreibpfads. Die aktuellen Prüfungen spielen anschließend das echte IndexedDB-Journal über die neue Schnittstelle ein.
 
 ## GitHub Actions
 
@@ -36,7 +36,11 @@ Schemaänderungen vorab isoliert testen, den betroffenen Datenbestand sichern un
 
 Dependabot prüft npm und GitHub Actions am ersten Tag jedes Monats um 08:00 Uhr in Europe/Berlin. Die ESLint-Pakete bilden eine gemeinsame Update-Gruppe. Vite, das React-Plugin und Vitest bilden die zweite Gruppe. Alle Updates durchlaufen die reguläre Prüfung.
 
-## Prüfstand für 0.2.3
+## Prüfstand für 0.2.4
+
+Die Migration `20261227140652_ep2_event_control.sql` erweitert den V2-Vertrag. `supabase/tests/ep2_hall.sql` prüft die Hallenbelegung mit künstlichen Einzel- und Doppelmeldungen. `supabase/tests/event_workspaces.sql` prüft unter anderem die Zurückweisung einer falschen Übergaberevision und den vollständigen Rollback bei einer ungültigen Teiländerung.
+
+`scripts/ep2-browser.mjs` läuft aus `test:offline` mit eigener Vite-Instanz auf Port 4176. Zwei Chromium-Profile verwenden ein synthetisches Konto. Der Test leitet die RPC-Aufrufe zur isolierten PostgreSQL-Datenbank um. Sechs Wettbewerbe, mehrere Spielsysteme, Satzstände, Übergabe, Notfallimport und Wiederaufnahme werden gemeinsam geprüft. Bei der letzten Freigabe verwirft der Test gezielt die Antwort nach dem Datenbankzugriff. Die getrennte Prüfung des Produktionsbuilds und der Offline-Neustart bleiben erhalten. Siehe [Prüfprotokoll](ENTWICKLUNGSPAKET_2.md).
 
 Der Build verwendet Vite 8, Vitest 5 und ESLint 10. Das Lockfile legt die Installation fest. Bestehende Ausnahmen für `react-hooks/set-state-in-effect` sind dateiweise in `eslint-suppressions.json` erfasst. Beim Abbau der Ausnahmen den Eintrag mitprüfen. Die Regel bleibt für neuen Code aktiv.
 

@@ -1,8 +1,29 @@
-# Manuelle Abnahme für Version 0.2.3
+# Kurztest für EP2 · Version 0.2.4
 
-[Turnierseite öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1162](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52084150626) · [Betriebsanleitung](ENTWICKLUNGSPAKET_1.md)
+[Turnierseite öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296) · [Betriebsanleitung und Prüfprotokoll](ENTWICKLUNGSPAKET_2.md)
 
-**Abnahmestand offen** · Die automatisierten Prüfungen sind erfolgreich. Die praktische Hallenprobe steht aus. Vorab alle offenen Änderungen sichern und die Turnier-Tabs schließen. Mit Netz neu öffnen und links unten `v0.2.3 · Build 1162 · 3a961b3a` prüfen. Nur ein separates Testkonto, fiktive Teilnehmer und eigens angelegte Proben verwenden. Niemals für einen Test Browserdaten löschen.
+**Manuelle Abnahme offen.** Den erfolgreichen Nachtest von EP1.8 nur bei Abweichungen wiederholen. Die automatische Prüfung läuft mit synthetischen Daten. Der Einsatz in der Halle braucht eine separate Probe.
+
+## Vorbereitung
+
+Änderungen sichern. Alle Turnier-Tabs schließen und online neu öffnen. Links unten auf beiden Geräten `v0.2.4 · Build 1163 · 90534306` kontrollieren. Dasselbe Testkonto in zwei getrennten Browserprofilen A und B verwenden. Vorher auf beiden einen Offline-Neustart testen. Das Zuschauerfenster im Profil der aktiven Leitung öffnen. Eine separate Veranstaltung mit fiktiven Daten anlegen. Niemals für diese Probe die Browserdaten löschen.
+
+Für den kurzen Durchgang reichen ein Einzel und ein Doppel mit einem gemeinsamen Spieler, BO3 und fünf Hallentischen. Für die Vollprobe zusätzlich vier Wettbewerbe und einen sechsten Tisch anlegen. Am Ende jeder Zeile Iststand, Gerät und gegebenenfalls betroffene Spielnummer notieren.
+
+| Schritt | Auf dem Leitungsrechner ausführen | Erwartung | Status |
+|---|---|---|---|
+| 1 · Teilnehmer | Gleichnamige Einzel- und Doppelmeldung zunächst als unterschiedlich bestätigen. Vor Turnierstart über den Stamm zusammenführen. Leitung neu öffnen und ein Spiel der Person zuweisen. Zweites Spiel der Person über die andere Leitungsansicht anfordern. | Zweite Belegung blockiert. Eine falsche Zuordnung lässt sich für genau eine Doppelposition lösen. Bei zwei kollidierenden Spielen werden beide Tische genannt. | Offen |
+| 2 · Tisch | Mit zwei internen Plätzen auf Hallentisch 4 beginnen, Satz speichern, nach 5 verlegen. Einzelansicht, Tischfilter und Beamer prüfen. | Überall Tisch 5, unveränderte Spielnummer, Satz und Startzeit. Nach der Endbestätigung ist der Tisch frei. | Offen |
+| 3 · Wechsel mit Netz | B wartet auf der Sperrmeldung. A bestätigt ein Ergebnis und wählt sofort **Bearbeitung freigeben**. Auf B **Bearbeitung übernehmen** wählen. | A wechselt erst nach Bestätigung zur Übersicht. B erhält das Ergebnis genau einmal. Auch ein zweiter Klick löst keine weitere Übergabe aus. | Offen |
+| 4 · Wechsel ohne Netz | A und B vom Netz trennen. B wählt **Offline weiterarbeiten**, erfasst einen weiteren Satz, sichert die Veranstaltung extern und stellt die Arbeit ein. Auf A im Offlinebetrieb unter **Turniersicherungen** den **Notfallwechsel im Offlinebetrieb** auswählen. Datei laden und neu starten. | Satz, Tische, Spielnummern und Prüfhaken stimmen. Nach Netzrückkehr nur A verwenden. Falls B noch gesperrt hat, Ablauf abwarten und ausdrücklich übernehmen. Keine doppelte Buchung. | Offen |
+
+## Zusätzliche Geräteprobe
+
+- Bei unveränderter Verbindung auf A die Sperre verlängern lassen. Auf B eine Aktualisierung des Countdowns abwarten. A ausschalten und den Ablauf beobachten. B darf auch nach null erst durch ausdrückliche Übernahme schreiben.
+- Mit sechs laufenden Spielen und dokumentierten Satzständen den Notfallwechsel wiederholen. Die vorherige Sicherung behalten. Eine beschädigte Kopie und einen Import im fremden Testkonto getrennt prüfen. Keine Originaldatei verändern.
+- Alle Wettbewerbe abschließen. Externen Export, eindeutige Spielnummern, Freigaben und freie Tische prüfen. Beim Beamerwechsel den Bildschirm aus dem aktiven Profil neu öffnen.
+
+## Frühere Prüfungen
 
 ## Nachtest EP 1.8 (F15 / F18)
 
@@ -17,7 +38,7 @@ Der manuelle Nachtest bezieht sich auf eigens angelegte Testturniere. Die bisher
 | F18-2 | Sammelbestätigung im Einzelturnier abschließen, nächste Runde in der Veranstaltungsleitung ebenfalls prüfen und dort sammeln. | Jeder offene Haken wird gespeichert, nächste Runde entsteht einmal; bei letzter Phase korrekter Turnierabschluss. |
 | F18-3 | Offlinebetrieb bestätigen, Eingabe- und Sammelbestätigung wiederholen; neu verbinden. | Lokal verbindlich erst nach den Bestätigungen, danach unveränderter Abgleich. Bei Stichentscheid keine Umgehung. |
 
-Nicht Bestandteil von EP 1.8: F16 (Design Onlineanzeige), F17 (Platzbedarf Schnelleingabe), F19 (detaillierte Konfliktunterschiede), F20 (Hinweis zu belegten Tischen). Diese Punkte bleiben im Backlog. EP 2 wurde nicht begonnen.
+Nicht Bestandteil von EP 1.8: F16 (Design Onlineanzeige), F17 (Platzbedarf Schnelleingabe), F19 (detaillierte Konfliktunterschiede), F20 (Hinweis zu belegten Tischen). Diese Punkte bleiben im Backlog.
 
 ## Endabnahme EP 1.7
 
@@ -46,7 +67,7 @@ Für einen ersten Rundgang die Punkte **02 → 04 → 05 → 06 → 07** durchsp
 
 ## A – Kurztest in 5 bis 10 Minuten
 
-Ein Rechner, ein normales Browserprofil und ein Konto genügen. Alte Turnier-Tabs nach dem Speichern schließen, die Seite bei bestehender Internetverbindung neu öffnen und die Versionsanzeige links unten prüfen. Erwartet wird `v0.2.3 · Build 1162 · 3a961b3a`. Bei einem anderen Stand die angezeigte Version festhalten.
+Ein Rechner, ein normales Browserprofil und ein Konto genügen. Alte Turnier-Tabs nach dem Speichern schließen, die Seite bei bestehender Internetverbindung neu öffnen und die Versionsanzeige links unten prüfen. Für den aktuellen Stand gilt die Versionsangabe am Seitenanfang. Bei einem anderen Stand die angezeigte Version festhalten.
 
 | ID | Aktion | Erwartung |
 |---|---|---|

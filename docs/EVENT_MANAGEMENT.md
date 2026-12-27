@@ -1,6 +1,8 @@
 # Veranstaltungsplanung und zentrale Turnierleitung
 
-## Betrieb ab 0.2.3
+## Betrieb ab 0.2.4
+
+Die [Anleitung zur Veranstaltungsleitung](ENTWICKLUNGSPAKET_2.md) beschreibt den gemeinsamen Teilnehmerstamm, die tatsächlichen Hallentische und die Übernahme auf dem Ersatzgerät. Nach dem Start bleiben Identitätskorrekturen möglich. Sie verändern keine sportlichen Ergebnisse. Für einen Gerätewechsel bei laufenden Spielen **Bearbeitung freigeben** wählen.
 
 Unter **Veranstaltungen** lassen sich leere Spieltage anlegen, Turniere hinzufügen und die zentrale Leitung öffnen. Nach der Anmeldung erfolgt der Abgleich automatisch. Ein Einzelturnier besitzt eine implizite Veranstaltung. Für die Zuordnung gelten die [Regeln zum Nummernkreis](ENTWICKLUNGSPAKET_1.md). Während der Leitung lassen sich Wettbewerbe hinzufügen und freie Tische ergänzen. Ein Wechsel darf keine bestehende Belegung oder verbindliche Spielnummer verletzen. Quelle und Ziel werden auch nach einer Offline-Verschiebung zusammen abgeglichen.
 

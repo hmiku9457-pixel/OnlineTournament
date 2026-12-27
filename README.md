@@ -20,11 +20,14 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-Version **0.2.3** is deployed on [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/). [Build 1162](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52084150626) includes EP 1.8, with explicit quick-score confirmation and confirmed bulk result review. Organizers can view a locked event, expand a running event and check results individually. Conflicting offline changes stay local while independent events sync. New events sync automatically when signed in. Guest data stays on the device until the organizer explicitly copies an event into their account. The live tournament pilot remains a separate acceptance step.
+Version **0.2.4** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296)
 
+EP2 coordinates physical tables and individual players across singles and doubles. One organizer controls the event at a time. A planned handover verifies pending results before releasing the event. An external V2 backup can continue the event offline on a prepared replacement device using the same account. The on-site rehearsal is still pending.
+
+- [Gerätewechsel, Hallenbetrieb und Prüfnachweise](docs/ENTWICKLUNGSPAKET_2.md)
+- [Manueller Kurztest](docs/ONLINE_ACCEPTANCE_TEST.md)
 - [Betrieb, Nummernkreise und Offline-Abgleich](docs/ENTWICKLUNGSPAKET_1.md)
 - [Development and release checks](docs/DEVELOPMENT.md)
-- [Manuelle Abnahme](docs/ONLINE_ACCEPTANCE_TEST.md)
 
 ## Stack
 
