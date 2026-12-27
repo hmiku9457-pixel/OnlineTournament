@@ -39,6 +39,17 @@ function WorkspaceBlock({ children }: { children: React.ReactNode }) {
     </dialog>
   );
 }
+function LeaseCountdown({end}:{end?:number}){
+  const [now,tick]=useState(()=>performance.now());
+  useEffect(()=>{
+    const timer=window.setInterval(()=>tick(performance.now()),1000);
+    return ()=>window.clearInterval(timer);
+  },[]);
+  const sec=end?Math.max(0,Math.ceil((end-now)/1000)):0;
+  if(!sec)return <span>Sperrstatus bei Übernahme erneut prüfen.</span>;
+  return <span>Voraussichtlicher Ablauf in {String(Math.floor(sec/60)).padStart(2,'0')}:{String(sec%60).padStart(2,'0')}</span>;
+}
+
 export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
   const route = useLocation();
   const tournament = route.pathname.match(/^\/tournaments\/([^/]+)\/control/)?.[1];
@@ -83,7 +94,7 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
         </section>
       </main>
     );
-  const blocked = !state.reading && !['online', 'offline', 'local', 'viewer'].includes(mode);
+  const blocked = state.handing || !state.reading && !['online', 'offline', 'local', 'viewer'].includes(mode);
   const run = (action: () => Promise<unknown>) => {
     show('');
     void action().catch((e) => show(String(e)));
@@ -127,6 +138,10 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
             }[mode]}
       </strong>
       {detail && <span>{detail}</span>}
+      {state.handing&&<strong>Übergabe läuft …</strong>}
+      {mode==='locked'&&<LeaseCountdown end={state.leaseEnd}/>}
+      {mode==='disconnected'&&<span>Sperrstatus unbestätigt</span>}
+      {state.lastConfirmed&&(mode!=='online'||pending>0)&&<span>Serverstand vom {new Date(state.lastConfirmed).toLocaleString('de-DE')}</span>}
       {mode === 'online' && !pending && !state.conflicts.length && <span>Synchronisiert</span>}
       {pending > 0 && <span>{pending} ausstehend</span>}
       {!offlineReady && <span>Offline-Neustart noch nicht bereit</span>}
@@ -173,7 +188,7 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
           Bearbeitung erneut prüfen
         </button>
       )}
-      {mode !== 'loading' && (
+      {!state.handing && mode !== 'loading' && (
         <>
           <button className="btn small" onClick={() => run(synchronize)}>
             Abgleichen
@@ -184,11 +199,19 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
           >
             Alles sichern
           </button>
+          {mode==='disconnected'&&<button className="btn small" onClick={()=>run(synchronize)}>Erneut versuchen</button>}
           {(tournament || route.pathname.startsWith('/events/schedule')) && (
             <button
               className="btn small"
               title="Zur Übersicht wechseln"
-              onClick={() => run(leaveWorkspace)}
+              disabled={state.handing || calls || reports}
+              onClick={() => {
+                if(document.querySelector('.quick-score-preview')){
+                  show('Das vorläufige Ergebnis zuerst bestätigen oder schließen.');
+                  return;
+                }
+                run(leaveWorkspace);
+              }}
             >
               {mode === 'online' ? 'Bearbeitung freigeben' : 'Zur Übersicht'}
             </button>

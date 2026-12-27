@@ -17,7 +17,7 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
   const navigate = useNavigate();
   const [local, setLocal] = useState(getAllMockTournaments);
   const [events,setEvents]=useState<TournamentEvent[]>([]);
-  const [mode,setMode]=useState<'identity'|'copy'|'resume'>(inWorkspace?'resume':'identity');
+  const [mode,setMode]=useState<'identity'|'copy'|'resume'|'emergency'>(inWorkspace?'resume':'identity');
   const [cloud, setCloud] = useState<CloudBackupSummary[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -48,13 +48,14 @@ function BackupWorkspace({userId,loading}:{userId:string|undefined;loading:boole
     setMessage('JSON-Sicherung erstellt. Bitte vertraulich aufbewahren.');
   }
   async function restore(input:unknown) {
+    if(mode==='emergency'&&!await ask('Nur im vorbereiteten Konto fortfahren. Am bisherigen Gerät darf niemand mehr schreiben. Bis zum Abgleich bleibt die Veranstaltung auf diesem Gerät.','Nur hier weiterarbeiten','Notfallwechsel ohne Netz?'))return
     if(mode==='resume'&&!await ask('Online-Fassung mit dem gesicherten Stand abgleichen? Der aktuelle Stand wird zuvor lokal gesichert.'))return
     navigate(await restoreEventBackup(input,mode))
   }
   return <div className="tournament-dashboard">
     <header className="dashboard-page-hero"><div><h1>Turniersicherungen</h1><p className="muted">Vollständige Veranstaltungen einschließlich ausstehender Änderungen sichern oder auf einem anderen Rechner fortsetzen.</p></div><Link className="btn" to="/">Zur Übersicht</Link></header>
     {message && <p className="callout" role="status">{message}</p>}
-    <section className="card"><label className="field">Beim Import<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>{inWorkspace?<option value="resume">Online-Veranstaltung fortsetzen</option>:<option value="identity">Identisch wiederherstellen</option>}<option value="copy">Als unabhängige Kopie importieren</option></select></label>
+    <section className="card"><label className="field">Beim Import<select value={mode} onChange={e=>setMode(e.target.value as typeof mode)}>{inWorkspace?<><option value="resume">Online-Veranstaltung fortsetzen</option><option value="emergency">Notfallwechsel im Offlinebetrieb</option></>:<option value="identity">Identisch wiederherstellen</option>}<option value="copy">Als unabhängige Kopie importieren</option></select></label>
     {checkpoints().length>0&&<details><summary>Automatische Wiederherstellungspunkte</summary>{checkpoints().map((c,i)=><div className="actions" key={i}>{c.reason} · {new Date(c.at).toLocaleString('de-DE')}<button className="btn small" onClick={()=>void run(async()=>downloadBackup(await pack(c.docs,c.log)))}>Stand sichern</button></div>)}</details>}
     </section>
     <section className="card"><h2>Turniere</h2>

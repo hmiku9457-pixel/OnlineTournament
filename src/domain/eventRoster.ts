@@ -70,7 +70,7 @@ export function resolvedLinks(roster:EventRosterPerson[],tournaments:DemoTournam
  }
  for(const [key,link] of Object.entries(result)){
    const excluded=(old[key]?.distinctIdentities??[]).map(id=>mapping.get(id)).filter((id):id is string=>!!id&&id!==link.identity);
-   if(excluded.length)link.distinctIdentities=[...new Set(excluded)];
+   if(excluded.length||old[key]?.distinctIdentities)link.distinctIdentities=[...new Set(excluded)];
  }
  return result;
 }

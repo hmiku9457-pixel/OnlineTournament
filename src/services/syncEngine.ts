@@ -62,10 +62,28 @@ let publishing = 0;
 let conflicts: string[][] = [];
 const continued = new Set<string>();
 let reading: string | undefined;
+let waiting: string | undefined;
+let handing = false;
+let leaseEnd: number | undefined;
+const idle = new Set<() => void>();
+function signalIdle() {
+  busy=false;
+  for(const resolve of idle)resolve();
+  idle.clear();
+}
+function waitForIdle() {
+  return busy ? new Promise<void>(resolve=>idle.add(resolve)) : Promise.resolve();
+}
+function trackLease(server:Server) {
+  const id=routeEvent();
+  const end=id && server.leases?.[id];
+  leaseEnd=end && server.serverTime ? performance.now()+Math.max(0,Date.parse(end)-Date.parse(server.serverTime)) : undefined;
+}
 export function viewOnly() {
   return mode === 'locked' || mode === 'viewer' || (!!reading && reading === routeEvent());
 }
 export function readInstead() {
+  if(handing)return;
   if (mode === 'locked') {
     reading = routeEvent();
     update('locked', 'Lesemodus · Bearbeitung auf anderem Gerät aktiv.');
@@ -73,6 +91,9 @@ export function readInstead() {
   }
 }
 export function takeOver() {
+  if(handing)return;
+  waiting=undefined;
+  leaseEnd=undefined;
   reading = undefined;
   update('loading');
   schedule(0);
@@ -95,6 +116,8 @@ export function unresolved() {
 
 export function routeChanged() {
   if (reading && reading !== routeEvent()) reading = undefined;
+  if (waiting && waiting !== routeEvent()) { waiting=undefined;leaseEnd=undefined; }
+  if(handing)return;
   if (
     owner &&
     (['online', 'locked', 'conflict'].includes(mode) || (mode === 'offline' && continued.size)) &&
@@ -127,6 +150,8 @@ export function status() {
     detail,
     owner,
     reading: !!reading,
+    handing, leaseEnd,
+    lastConfirmed:owner && mode!=='denied' ? journal(owner).base[routeEvent()??'']?.updated : undefined,
     conflicts: owner ? unresolved() : [],
     pending: owner && mode !== 'denied' ? journal(owner).pending.length : 0,
   };
@@ -138,6 +163,7 @@ function update(m: Mode, message = '') {
 }
 function allowed() {
   if (administrative) return;
+  if(handing)throw Error('Geräteübergabe läuft.');
   if (mode === 'online' && Object.keys(generations).length && performance.now() >= expires) {
     update('disconnected', 'Sperre wird erneut geprüft.');
     schedule(0);
@@ -154,6 +180,8 @@ class Failure extends Error {
   }
 }
 interface Server {
+  serverTime?: string;
+  leases?: Record<string,string>;
   schema: 2;
   owner: string;
   heads: Record<string, Head>;
@@ -167,10 +195,12 @@ async function rpc<T>(action: string, extra: object = {}): Promise<T> {
   const { data, error, status } = await supabase
     .rpc('event_workspace_v2', {
       p_action: action,
-      p_body: { token, session, device, generations, ...extra },
+      p_body: { token, session, device, generations, ...(action==='read'?{leaseInfo:true}:{}), ...extra },
     })
     .abortSignal(AbortSignal.timeout(12000));
   if (error) {
+    if (error.message.startsWith('HALL_'))
+      throw new Failure('conflict','Belegung abgelehnt. '+error.message.slice(5));
     if (error.code === '55P03')
       throw new Failure('locked', 'Veranstaltung bereits in Bearbeitung oder Sperre abgelaufen.');
     if (error.code === '42501' || status === 401 || status === 403)
@@ -183,7 +213,7 @@ async function rpc<T>(action: string, extra: object = {}): Promise<T> {
 }
 function schedule(delay: number) {
   window.clearTimeout(nextTimer);
-  if (!holdConflict && owner && !['denied', 'viewer'].includes(mode))
+  if (!handing && !holdConflict && owner && !['denied', 'viewer'].includes(mode))
     nextTimer = window.setTimeout(() => void synchronize(), delay);
 }
 export function automaticWrite(action: () => void) {
@@ -304,6 +334,10 @@ function fromServer(s: Server) {
   return log;
 }
 export async function synchronize() {
+  if(handing)return;
+  await syncPass();
+}
+async function syncPass() {
   if (!owner || mode === 'denied' || mode === 'viewer') return;
   if (busy) {
     rescan = true;
@@ -319,6 +353,7 @@ export async function synchronize() {
     server = await rpc<Server>('read', { operations: original.pending });
     if (server.owner !== owner || server.schema !== 2)
       throw new Failure('denied', 'Konto oder Serverversion stimmt nicht überein.');
+    trackLease(server);
     const target = routeEvent(),
       blocked: string[][] = [],
       queued: Operation[] = [];
@@ -351,19 +386,19 @@ export async function synchronize() {
     if (reading && reading !== target) reading = undefined;
     if (
       target &&
-      !reading &&
+      !reading && !waiting &&
       !blocked.flat().includes(target) &&
       !pendingGroups.some((g) => g.ids.includes(target))
     )
       await reserve([target]);
     for (const g of pendingGroups) {
-      if (reading && g.ids.includes(reading)) {
+      if ((reading && g.ids.includes(reading)) || (waiting && g.ids.includes(waiting))) {
         held.push(...g.ids);
         continue;
       }
       if (await reserve(g.ids)) queued.push(...g.ops);
     }
-    if (!wanted.size) await claim([]);
+    if (!wanted.size && !handing) await claim([]);
     if (queued.length) {
       await flush();
       const current = journal(owner);
@@ -424,10 +459,12 @@ export async function synchronize() {
     conflicts = blocked;
     for (const id of continued) if (!blocked.flat().includes(id)) continued.delete(id);
     if (changed) notify();
+    if(waiting&&waiting!==routeEvent())waiting=undefined;
     const current = routeEvent();
     lastEvent = current;
-    if ((current && held.includes(current)) || reading) {
-      await claim([]);
+    if ((current && held.includes(current)) || reading || (waiting && waiting===current)) {
+      waiting=current;
+      if(!handing)await claim([]);
       update(
         'locked',
         reading
@@ -437,7 +474,7 @@ export async function synchronize() {
       return;
     }
     if (current && blocked.flat().includes(current)) {
-      await claim([]);
+      if(!handing)await claim([]);
       update(
         continued.has(current) ? 'offline' : 'conflict',
         continued.has(current) ? 'Lokale Fassung' : 'Lokale Änderungen weichen vom Serverstand ab.',
@@ -474,7 +511,7 @@ export async function synchronize() {
         )
         .catch(() => {});
     }
-    if (failure.state === 'locked') generations = {};
+    if (failure.state === 'locked') { generations = {};waiting=routeEvent(); }
     if (failure.state === 'conflict') holdConflict = true;
     if ((mode as Mode) !== 'denied')
       update(
@@ -482,14 +519,14 @@ export async function synchronize() {
         failure.message,
       );
   } finally {
-    busy = false;
+    signalIdle();
     schedule(rescan ? 0 : mode === 'online' ? 15000 : 5000);
     rescan = false;
   }
 }
 export async function chooseServer(id = routeEvent()) {
   if (!owner) throw Error('Kein Konflikt.');
-  if (busy) throw Error('Abgleich läuft. Bitte erneut versuchen.');
+  if (busy || handing) throw Error('Abgleich läuft. Bitte erneut versuchen.');
   const ids = conflicts.find((group) => id && group.includes(id));
   if (!ids) throw Error('Keine eindeutig zugeordnete Konfliktgruppe. Bitte erneut abgleichen.');
   busy = true;
@@ -517,10 +554,11 @@ export async function chooseServer(id = routeEvent()) {
     });
     location.reload();
   } finally {
-    busy = false;
+    signalIdle();
   }
 }
 export async function goOffline(id = routeEvent()) {
+  if(handing)return;
   const group = conflicts.find((g) => id && g.includes(id));
   if (group) {
     group.forEach((k) => continued.add(k));
@@ -548,20 +586,74 @@ export async function prepareSignOut() {
   if (!owner) return;
   if (journal(owner).pending.length)
     throw Error('Vor dem Abmelden bitte alle Änderungen abgleichen.');
-  if (busy) throw Error('Abgleich läuft noch. Bitte kurz warten.');
+  if (busy || handing) throw Error('Abgleich läuft noch. Bitte kurz warten.');
   if (mode === 'online' && Object.keys(generations).length) await claim([]);
 }
-export async function leaveWorkspace() {
-  await flush();
-  if (mode === 'online' && Object.keys(generations).length)
-    await rpc('release', { ids: Object.keys(generations) });
-  generations = {};
-  lastEvent = undefined;
-  reading = undefined;
-  if (['locked', 'conflict', 'offline'].includes(mode)) {
-    schedule(0);
+function requireConfirmed(id:string, scope:string[]) {
+  const j=journal(owner);
+  if(mode!=='online'||routeEvent()!==id||!generations[id]||performance.now()>=expires||
+     scoped(j,scope).pending.length||conflicts.some(g=>g.some(x=>scope.includes(x))))
+    throw Error('Übergabe unterbrochen. Bitte Änderungen abgleichen oder extern sichern.');
+  const local=documents(workspaceSnapshot());
+  for(const key of scope){
+    const head=j.base[key];
+    if(!head||head.revision!==j.revision[key]||
+      canonical(head.document)!==canonical(local.find(d=>d.book.id===key)??null))
+      throw Error('Serverbestätigung fehlt. Bitte erneut abgleichen.');
   }
-  location.hash = '#/';
+  return j.base[id];
+}
+
+export async function leaveWorkspace() {
+  if(handing)return;
+  const id=routeEvent();
+  if(!id||!owner||mode!=='online'){
+    await flush();
+    reading=undefined;
+    waiting=undefined;
+    lastEvent=undefined;
+    location.hash='#/';
+    schedule(0);
+    return;
+  }
+  handing=true;
+  publishing++;
+  window.clearTimeout(nextTimer);
+  window.dispatchEvent(new Event('workspace-status'));
+  let released=false;
+  try {
+    await waitForIdle();
+    await flush();
+    if(mode!=='online'||routeEvent()!==id)throw Error('Stand geändert. Bitte erneut prüfen.');
+    const log=journal(owner);
+    const scope=components(log).find(g=>g.includes(id))??[id];
+    await automaticWrite(()=>checkpoint('Vor Geräteübergabe',documents(workspaceSnapshot()),log));
+    await syncPass();
+    await flush();
+    const head=requireConfirmed(id,scope);
+    try {
+      const result=await rpc<{released?:string[]}>('release',{
+        ids:[id],handover:{id,revision:head.revision,hash:head.hash}
+      });
+      if(!result.released?.includes(id))throw Error('Übergabe wurde nicht bestätigt.');
+    }catch(error){
+      // A lost response can mean a successful release. Do not reacquire on a timer.
+      delete generations[id];
+      waiting=id;
+      if((mode as Mode)!=='denied')update('locked','Freigabe unklar. Sperrstatus erneut prüfen.');
+      throw error;
+    }
+    released=true;
+    delete generations[id];
+    lastEvent=undefined;
+    waiting=undefined;
+    reading=undefined;
+    location.hash='#/';
+  } finally {
+    handing=false;
+    window.dispatchEvent(new Event('workspace-status'));
+    schedule(released?0:5000);
+  }
 }
 export async function startWorkspace() {
   const viewer = location.hash.startsWith('#/live/');
@@ -662,10 +754,11 @@ export async function startWorkspace() {
 export function exportLog() {
   return journal(owner);
 }
-export function recoverCloud(docs: Document[], log: Journal, validate: () => void) {
-  if (busy) throw Error('Abgleich läuft. Bitte nach Abschluss erneut versuchen.');
-  if (!owner || owner !== log.owner || mode !== 'online')
-    throw Error('Bitte mit dem ursprünglichen Konto im Online-Arbeitsbereich anmelden.');
+export function recoverCloud(docs: Document[], log: Journal, validate: () => void, emergency=false) {
+  if (busy || handing) throw Error('Abgleich läuft. Bitte nach Abschluss erneut versuchen.');
+  if (!owner || owner !== log.owner || (emergency ? mode !== 'offline' : mode !== 'online'))
+    throw Error(emergency?'Zuerst im vorbereiteten Konto „Offline weiterarbeiten“ wählen.':'Bitte mit dem ursprünglichen Konto im Online-Arbeitsbereich anmelden.');
+  if(emergency)log.offlineSince??=new Date().toISOString();
   return automaticWrite(() => {
     checkpoint('Vor Import', documents(workspaceSnapshot()), journal(owner));
     setDocs(docs, log);

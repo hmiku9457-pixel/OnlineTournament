@@ -131,7 +131,7 @@ function validateLive(d:Document){
 }
 // Stored in the same IndexedDB transaction as the adopted records, never exported.
 export function deviceLink(id:string){return 'online-tournament:device-import:'+id}
-export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'resume'|'device'='identity'){
+export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'resume'|'emergency'|'device'='identity'){
  const {payload}=await validatePortable(input)
  await flush()
  const old=documents(workspaceSnapshot()),log=exportLog()
@@ -144,14 +144,20 @@ export async function restoreEventBackup(input:unknown,mode:'identity'|'copy'|'r
     prepareNumbers()
     if(canonical(booksSorted())!==expected)throw Error('Nummernkreis und verbindliche Paarungen stimmen nicht überein.')
  }
- if(mode==='resume'){
+ if(mode==='resume'||mode==='emergency'){
    const src=payload.sync
-   if(!cloud||!src.owner||log.owner!==src.owner||log.pending.length)throw Error('Im ursprünglichen Online-Konto öffnen und ausstehende Änderungen zuerst sichern oder synchronisieren.')
+   if(!cloud||!src.owner||log.owner!==src.owner)throw Error('Im ursprünglichen Online-Konto öffnen und ausstehende Änderungen zuerst sichern oder synchronisieren.')
    const scope=closure(payload.rootEventIds,src.pending)
+   if(log.pending.some(op=>op.changes.some(c=>scope.includes(c.id))))throw Error('Lokale Änderungen zuerst sichern oder synchronisieren.');
+   for(const id of scope){
+     const current=log.base[id],base=src.base[id];
+     if(mode==='emergency'&&current&&(!base||current.revision>base.revision||current.revision===base.revision&&current.hash!==base.hash))
+       throw Error('Abweichender lokaler Stand. Vor dem Wechsel online abgleichen.');
+   }
    const keep=old.filter(d=>!scope.includes(d.book.id))
    const merged=replaceScope(log,scope,src)
-   await recoverCloud([...keep,...incoming],merged,verify)
-   await synchronize()
+   await recoverCloud([...keep,...incoming],merged,verify,mode==='emergency')
+   if(mode==='resume')await synchronize()
  }else{
    if(mode==='device'&&(!cloud||payload.sync.owner!==null||incoming.length!==1))throw Error('Ungültige Geräteübernahme.')
    if(cloud&&mode==='identity')throw Error('Für eine identische Wiederherstellung ohne Konto bitte zuerst abmelden.')
