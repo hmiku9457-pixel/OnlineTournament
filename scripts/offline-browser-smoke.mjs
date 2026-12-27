@@ -56,7 +56,8 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('dialog', (d) => d.accept());
 page.setDefaultTimeout(12000);
 try {
-  async function connect(client) {
+  async function connect(client,serverBase=base,serverUrl=url) {
+    const key='sb-'+new URL(serverUrl).hostname.split('.')[0]+'-auth-token';
     if (client !== context)
       await client.addInitScript(
         ({ key, session }) => localStorage.setItem(key, JSON.stringify(session)),
@@ -64,8 +65,8 @@ try {
       );
     await client.route('**/*', async (route) => {
       const req = route.request();
-      if (req.url().startsWith(base)) return route.continue();
-      if (!req.url().startsWith(url + '/')) return route.abort();
+      if (req.url().startsWith(serverBase)) return route.continue();
+      if (!req.url().startsWith(serverUrl + '/')) return route.abort();
       const headers = {
         'access-control-allow-origin': '*',
         'access-control-allow-headers': '*',
@@ -107,6 +108,7 @@ try {
             headers,
             body: JSON.stringify({ code: '55P03', message: 'LEASE_HELD' }),
           });
+        console.error('SQL error',p_action,String(e.stderr).slice(0,350));
         failed = e;
         return route.abort();
       }
@@ -396,6 +398,8 @@ try {
   await page.waitForURL(/#\/tournaments\/[^/]+\/control/);
   assert.equal(new URL(page.url()).search, '');
   await wait('Online');
+  const {rehearsal}=await import('./ep2-browser.mjs');
+  await rehearsal({browser,connect,sql});
   assert.deepEqual(errors, []);
   assert.ifError(failed);
   console.log(

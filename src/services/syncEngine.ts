@@ -2,6 +2,7 @@ import { supabase, url as supabaseUrl } from '@/lib/supabase';
 import {
   backupTournamentName,
   configureWorkspace,
+  isPreparingWorkspace,
   initializeLocalTournamentStorage,
   localTournamentStorage as store,
   workspaceSnapshot,
@@ -163,7 +164,7 @@ function update(m: Mode, message = '') {
 }
 function allowed() {
   if (administrative) return;
-  if(handing)throw Error('Geräteübergabe läuft.');
+  if(handing && !isPreparingWorkspace())throw Error('Geräteübergabe läuft.');
   if (mode === 'online' && Object.keys(generations).length && performance.now() >= expires) {
     update('disconnected', 'Sperre wird erneut geprüft.');
     schedule(0);
