@@ -36,12 +36,12 @@ Schemaänderungen vorab isoliert testen, den betroffenen Datenbestand sichern un
 
 Dependabot prüft npm und GitHub Actions am ersten Tag jedes Monats um 08:00 Uhr in Europe/Berlin. Die ESLint-Pakete bilden eine gemeinsame Update-Gruppe. Vite, das React-Plugin und Vitest bilden die zweite Gruppe. Alle Updates durchlaufen die reguläre Prüfung.
 
-## Prüfstand für 0.2.2
+## Prüfstand für 0.2.3
 
 Der Build verwendet Vite 8, Vitest 5 und ESLint 10. Das Lockfile legt die Installation fest. Bestehende Ausnahmen für `react-hooks/set-state-in-effect` sind dateiweise in `eslint-suppressions.json` erfasst. Beim Abbau der Ausnahmen den Eintrag mitprüfen. Die Regel bleibt für neuen Code aktiv.
 
 Zusätzlich zum PostgreSQL-Test startet `scripts/test-supabase-ci.sh` auf dem Actions-Runner eine separate Supabase-Instanz mit den Repository-Migrationen, lokaler Anmeldung und PostgREST. Die CLI ist über Version und SHA-256 festgelegt. Zwei synthetische Konten testen Leserechte, Wiederholungen, atomare Ablehnung, Sperrkonflikte, veraltete Freigaben und die Übergabe. Nach Abschluss wird die Instanz verworfen. Ein lokaler Lauf über `test:all` enthält den PostgreSQL-Test, die zusätzliche Supabase-Instanz startet im GitHub-Lauf.
 
-`scripts/ep17-browser.mjs` prüft zwei Beamerfenster, Eingabefokus, Satzvalidierung, direkte Korrektur und die gemeinsame Freigabe. `scripts/offline-browser-smoke.mjs` verbindet den Produktionsbuild über simulierte Sitzungen mit der echten SQL-Funktion in der Testdatenbank. Die Prüfung umfasst den Ausfall über einem offenen Dialog und den gleichzeitigen Abgleich zweier unterschiedlich betroffener Veranstaltungen.
+`scripts/ep17-browser.mjs` prüft zwei Beamerfenster, Eingabefokus, Satzvalidierung, direkte Korrektur, zweistufige Schnelleingabe, gespeicherte Einzelhaken, Sammelbestätigung in beiden Leitungsansichten, Ablehnung eines zwischenzeitlich geänderten Ergebnisstands, Abbruch, Offlinebetrieb und die erneute Anzeige nach Turnierabschluss. Die Sammelbestätigung validiert den gesamten Prüfstand vor jeder Mutation und bündelt Prüfhaken, Audit und Fortschritt über eine synchrone Speichertransaktion. `scripts/offline-browser-smoke.mjs` verbindet den Produktionsbuild über simulierte Sitzungen mit der echten SQL-Funktion in der Testdatenbank. Die Prüfung umfasst den Ausfall über einem offenen Dialog und den gleichzeitigen Abgleich zweier unterschiedlich betroffener Veranstaltungen.
 
 Der Browserlauf mit `VITE_LEGACY_SMOKE=1` prüft historische Funktionen in einem isolierten Entwicklungsserver. Im Produktionsbuild bestimmt die Sitzung den Arbeitsbereich. Die regulären Browserläufe prüfen die gemeinsame Oberfläche. Für die manuelle Abnahme gilt der [Testplan](ONLINE_ACCEPTANCE_TEST.md).

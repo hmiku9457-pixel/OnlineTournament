@@ -1,8 +1,10 @@
 # Veranstaltungsplanung und zentrale Turnierleitung
 
-## Betrieb ab 0.2.2
+## Betrieb ab 0.2.3
 
 Unter **Veranstaltungen** lassen sich leere Spieltage anlegen, Turniere hinzufügen und die zentrale Leitung öffnen. Nach der Anmeldung erfolgt der Abgleich automatisch. Ein Einzelturnier besitzt eine implizite Veranstaltung. Für die Zuordnung gelten die [Regeln zum Nummernkreis](ENTWICKLUNGSPAKET_1.md). Während der Leitung lassen sich Wettbewerbe hinzufügen und freie Tische ergänzen. Ein Wechsel darf keine bestehende Belegung oder verbindliche Spielnummer verletzen. Quelle und Ziel werden auch nach einer Offline-Verschiebung zusammen abgeglichen.
+
+Die einzeilige Ergebniseingabe ist erst nach der ausdrücklichen Endergebnisbestätigung verbindlich. In der gemeinsamen und der einzelnen Abschlusskontrolle ist eine Sammelbestätigung mit zusätzlichem Bestätigungsdialog möglich. Die Prüfung umfasst genau die angezeigten Begegnungen; Änderungen am Ergebnisstand machen den Dialog ungültig.
 
 ## Historische Entwicklungsschritte
 

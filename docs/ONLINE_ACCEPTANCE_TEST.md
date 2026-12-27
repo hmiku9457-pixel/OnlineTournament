@@ -1,8 +1,23 @@
-# Manuelle Abnahme für Version 0.2.2
+# Manuelle Abnahme für Version 0.2.3
 
-[Turnierseite öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1161](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52028189564) · [Betriebsanleitung](ENTWICKLUNGSPAKET_1.md)
+[Turnierseite öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1162](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52084150626) · [Betriebsanleitung](ENTWICKLUNGSPAKET_1.md)
 
-**Abnahmestand offen** · Die automatisierten Prüfungen sind erfolgreich. Die praktische Hallenprobe steht aus. Vorab alle offenen Änderungen sichern und die Turnier-Tabs schließen. Mit Netz neu öffnen und links unten `v0.2.2 · Build 1161 · 45344ab2` prüfen. Nur ein separates Testkonto, fiktive Teilnehmer und eigens angelegte Proben verwenden. Niemals für einen Test Browserdaten löschen.
+**Abnahmestand offen** · Die automatisierten Prüfungen sind erfolgreich. Die praktische Hallenprobe steht aus. Vorab alle offenen Änderungen sichern und die Turnier-Tabs schließen. Mit Netz neu öffnen und links unten `v0.2.3 · Build 1162 · 3a961b3a` prüfen. Nur ein separates Testkonto, fiktive Teilnehmer und eigens angelegte Proben verwenden. Niemals für einen Test Browserdaten löschen.
+
+## Nachtest EP 1.8 (F15 / F18)
+
+Der manuelle Nachtest bezieht sich auf eigens angelegte Testturniere. Die bisherige technische Endabnahme bleibt als Regressionstest erhalten. Für EP 1.8 genügt zunächst ein BO3-Schweizer-Testturnier mit vier Personen in einer Veranstaltung und ein Einzelturnier.
+
+| ID | Aktion | Erwartet |
+|---|---|---|
+| F15-1 | In der Veranstaltung ein Spiel öffnen, unvollständige Zeile eingeben, dann `7 -5 10` und Enter. | Ungültige Zeile abgelehnt. Vorschau 2:1 mit 11:7, 5:11, 12:10. Tisch belegt, noch kein Endergebnis. |
+| F15-2 | Vorschau korrigieren, neue gültige Zeile eingeben, bestätigen. Dasselbe im Einzelturnier testen; alternativ durch Schließen abbrechen. | Nur die explizite Endergebnisbestätigung speichert. Danach Tisch frei, bei Abbruch unveränderter Stand. |
+| F15-3 | Ein bereits abgeschlossenes Spiel in der Abschlusskontrolle korrigieren; zunächst Vorschau abbrechen, dann bestätigen. | Bisheriges Ergebnis bis zur Bestätigung erhalten. Nummer bleibt gleich, Prüfhaken wird bei der Änderung zurückgesetzt. |
+| F18-1 | Eine Begegnung einzeln bestätigen, **Alle Ergebnisse bestätigen** wählen, abbrechen und neu öffnen. | Dialog nennt Anzahl und Folge; keine Änderung nach Abbrechen, vorheriger einzelner Haken bleibt erhalten. |
+| F18-2 | Sammelbestätigung im Einzelturnier abschließen, nächste Runde in der Veranstaltungsleitung ebenfalls prüfen und dort sammeln. | Jeder offene Haken wird gespeichert, nächste Runde entsteht einmal; bei letzter Phase korrekter Turnierabschluss. |
+| F18-3 | Offlinebetrieb bestätigen, Eingabe- und Sammelbestätigung wiederholen; neu verbinden. | Lokal verbindlich erst nach den Bestätigungen, danach unveränderter Abgleich. Bei Stichentscheid keine Umgehung. |
+
+Nicht Bestandteil von EP 1.8: F16 (Design Onlineanzeige), F17 (Platzbedarf Schnelleingabe), F19 (detaillierte Konfliktunterschiede), F20 (Hinweis zu belegten Tischen). Diese Punkte bleiben im Backlog. EP 2 wurde nicht begonnen.
 
 ## Endabnahme EP 1.7
 
@@ -16,7 +31,7 @@ Für einen ersten Rundgang die Punkte **02 → 04 → 05 → 06 → 07** durchsp
 | 02 | 1.7.2 | Während zweier laufender Spiele **+ Freier Tisch** wählen. Über **Veranstaltung bearbeiten** ein ungestartetes Turnier hinzufügen. Zusätzlich **+ Turnier erstellen** prüfen. | Die Leitung bleibt aktiv. Belegung, Nummern und Ergebnisse der laufenden Spiele bleiben gleich. | Offen |
 | 03 | 1.7.2 | Bei freien Tischen zwei Namenspaare einmal als gleich und einmal als verschieden bestätigen. Leitung beenden, neu laden und aktivieren. | Für unveränderte Personen kommt keine erneute Frage. Dieselbe Person spielt nicht zugleich an zwei Tischen. | Offen |
 | 04 | 1.7.4 | Im Hallenplan die Warteschlange filtern, ein Spiel einem freien Tisch zuweisen, den belegten Tisch öffnen und ein Ergebnis erfassen. | Paarung, Wettbewerb und Spielnummer stimmen. Der Tisch wird frei. Eine Doppelbelegung ist ausgeschlossen. | Offen |
-| 05 | 1.7.3 | Ergebnisdialog öffnen, direkt `7 -5` und Enter eingeben. Danach `7 -5 10` und Enter. | Eingabe hat Fokus. Die unvollständige Zeile wird abgelehnt. Die zweite ergibt 2 zu 1 mit 12 zu 10 im dritten Satz. | Offen |
+| 05 | 1.7.3 | Ergebnisdialog öffnen, direkt `7 -5` und Enter eingeben. Danach `7 -5 10` und Enter; die Vorschau anschließend ausdrücklich bestätigen. | Eingabe hat Fokus. Die unvollständige Zeile wird abgelehnt. Die zweite zeigt 2 zu 1 mit 12 zu 10 im dritten Satz. Erst die Endergebnisbestätigung speichert und gibt den Tisch frei. | Offen |
 | 06 | 1.7.3 | Nach Runde 1 zentral die Abschlusskontrolle öffnen, ein Ergebnis korrigieren, zurückkehren und ins Einzelturnier wechseln. | Spielnummer bleibt gleich. Beide Ansichten zeigen dieselben korrigierten Sätze und offenen Prüfhaken. | Offen |
 | 07 | 1.7.3 | Nur eine Begegnung bestätigen, schließen und neu öffnen. Die bestätigte Partie über die Spieleliste korrigieren. Erst dann alle offenen Begegnungen prüfen. | Die Änderung hebt die Einzelbestätigung auf. Keine nächste Runde vor dem letzten Haken. Danach entsteht genau eine neue Runde. | Offen |
 | 08 | 1.7.5 | Separates bereits nummeriertes Turnier „Gastpokal“ der aktiven Veranstaltung hinzufügen. Ein aktives Mitglied zu entfernen versuchen. | Die Meldung nennt das betroffene Turnier. Zuordnungen und Nummern bleiben unverändert. | Offen |
@@ -31,14 +46,14 @@ Für einen ersten Rundgang die Punkte **02 → 04 → 05 → 06 → 07** durchsp
 
 ## A – Kurztest in 5 bis 10 Minuten
 
-Ein Rechner, ein normales Browserprofil und ein Konto genügen. Alte Turnier-Tabs nach dem Speichern schließen, die Seite bei bestehender Internetverbindung neu öffnen und die Versionsanzeige links unten prüfen. Erwartet wird `v0.2.2 · Build 1161 · 45344ab2`. Bei einem anderen Stand die angezeigte Version festhalten.
+Ein Rechner, ein normales Browserprofil und ein Konto genügen. Alte Turnier-Tabs nach dem Speichern schließen, die Seite bei bestehender Internetverbindung neu öffnen und die Versionsanzeige links unten prüfen. Erwartet wird `v0.2.3 · Build 1162 · 3a961b3a`. Bei einem anderen Stand die angezeigte Version festhalten.
 
 | ID | Aktion | Erwartung |
 |---|---|---|
 | A01 | Bestehende Anmeldung verwenden oder einmal anmelden. **Alle Turniere** und **Veranstaltungen** aufrufen. | Die Sitzung ist aktiv. Es gibt einen gemeinsamen Einstieg ohne zusätzliche Online-Liste. |
 | A02 | Unter **Veranstaltungen** auf **+ Veranstaltung erstellen** klicken und „Probe Halle A“ mit zwei Tischen speichern. | Die Veranstaltung darf leer bleiben. Die Anwendung gleicht sie automatisch mit dem Konto ab. |
 | A03 | In Halle A über **+ Turnier erstellen** den Wettbewerb „Freizeit“ einrichten. Tischtennis, Einzel, Jeder gegen jeden, ein Gewinnsatz (BO1), zwei Tische, Ada, Ben, Cem und Dana. | Keine Auswahl des Speicherorts. Der Wettbewerb erscheint einmal unter **Alle Turniere** und gehört zu Halle A. |
-| A04 | Turnier starten, erste Phase freigeben, ein Spiel am ersten Tisch starten und 11 zu 7 eintragen. Paarung und Spielnummer notieren. | Ergebnis und Tabelle passen. Der Tisch ist wieder verfügbar. Der Status wechselt zu **Online** und **Synchronisiert**. |
+| A04 | Turnier starten, erste Phase freigeben, ein Spiel am ersten Tisch starten und 11 zu 7 eintragen und bei Schnelleingabe anschließend ausdrücklich bestätigen. Paarung und Spielnummer notieren. | Ergebnis und Tabelle passen. Der Tisch ist wieder verfügbar. Der Status wechselt zu **Online** und **Synchronisiert**. |
 | A05 | **Bearbeitung freigeben** wählen, Seite neu laden und „Freizeit“ über **Alle Turniere** öffnen. | Veranstaltung, Teilnehmer, Nummer, Ergebnis und Tabellenstand sind erhalten. Kein weiterer Import und keine doppelte Anlage. |
 
 Bei einer Abweichung die Schritt-ID, die angezeigte Meldung und die letzte erfolgreiche Aktion festhalten. Bei Erfolg als Nächstes C01 und C02 mit einem zweiten Gerät durchführen. Die zweite Veranstaltung für C01 lässt sich vorher leer anlegen.

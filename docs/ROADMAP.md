@@ -30,6 +30,14 @@ Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md)
 
 ## Entwicklungspaket 1 – 27.12.2026
 
+[Version 0.2.3](ENTWICKLUNGSPAKET_1.md) schließt EP 1.8 technisch ab: F15 explizite Endergebnisbestätigung bei der Zeileneingabe und F18 abgesicherte Sammelbestätigung in beiden Abschlusskontrollen. [Build 1162](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52084150626) ist veröffentlicht. Der [manuelle Nachtest](ONLINE_ACCEPTANCE_TEST.md) und die praktische Hallenprobe bleiben gesonderte Schritte. EP 2 wurde nicht begonnen.
+
+Zurückgestellt ohne Blockierung von EP 2:
+- F16: visuelle Integration der Onlineanzeige in die Seitenleiste (späteres UI-Paket).
+- F17: kompakte einzeilige Ergebniseingabe im Einzelturnier (späteres UI-Paket).
+- F19: nachvollziehbarer Vergleich konkreter Konfliktursachen und Änderungen (zukünftige Synchronisierungsverbesserung).
+- F20: kompaktes anklickbares Warnsymbol oder zugänglicher Hinweis bei Belegung, die das Ende der Leitung verhindert (späteres UI-Paket).
+
 [Version 0.2.2](ENTWICKLUNGSPAKET_1.md) stabilisiert mit EP 1.7 die Veranstaltungsleitung und die Wiederherstellung. Build 1161 ist veröffentlicht. Die [praktische Endabnahme](ONLINE_ACCEPTANCE_TEST.md) mit zwei Geräten und Beamer steht aus. EP 2 wurde nicht begonnen.
 
 [Version 0.2.1](ENTWICKLUNGSPAKET_1.md) vereinheitlicht die Übersichten und die Erstellung. Die Sitzung steuert den automatischen Abgleich. Gerätedaten lassen sich gezielt ins Konto übernehmen. Nächste Freigabestufe ist der [Praxistest](ONLINE_ACCEPTANCE_TEST.md).

@@ -2,7 +2,7 @@
 
 OnlineTournament separates the **generic tournament core** from sport-specific rules.
 
-The [EP1 architecture and operating rules](ENTWICKLUNGSPAKET_1.md) define the event boundary, number allocation, lease and recovery protocol for version 0.2.2.
+The [EP1 architecture and operating rules](ENTWICKLUNGSPAKET_1.md) define the event boundary, number allocation, lease and recovery protocol for version 0.2.3.
 
 ## Layers
 
