@@ -28,7 +28,9 @@ Eine Implementierung gilt erst nach erfolgreicher CI als automatisch geprüft. E
 Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md). Externe Sicherungen sind erst nach Konfiguration und nachgewiesener Wiederherstellung aktiv. API-weite Drosselung und vollständige unabhängige Qualifikationsberechnung sind offene Infrastruktur-/Architekturaufgaben.
 
 
-## Entwicklungspaket 1 – 26.12.2026
+## Entwicklungspaket 1 – 27.12.2026
+
+[Version 0.2.2](ENTWICKLUNGSPAKET_1.md) stabilisiert mit EP 1.7 die Veranstaltungsleitung und die Wiederherstellung. Build 1161 ist veröffentlicht. Die [praktische Endabnahme](ONLINE_ACCEPTANCE_TEST.md) mit zwei Geräten und Beamer steht aus. EP 2 wurde nicht begonnen.
 
 [Version 0.2.1](ENTWICKLUNGSPAKET_1.md) vereinheitlicht die Übersichten und die Erstellung. Die Sitzung steuert den automatischen Abgleich. Gerätedaten lassen sich gezielt ins Konto übernehmen. Nächste Freigabestufe ist der [Praxistest](ONLINE_ACCEPTANCE_TEST.md).
 

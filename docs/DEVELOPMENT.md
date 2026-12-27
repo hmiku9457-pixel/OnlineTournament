@@ -29,15 +29,19 @@ Die Ports 4173 bis 4175 müssen frei sein. Für gezielte Prüfungen stehen `npm 
 
 1. Entwicklungsbranches und Pull Requests rufen `validate.yml` über `ci.yml` auf. Auf `main` verwendet `deploy-pages.yml` dieselbe Prüfung. Reine Änderungen an README und Dokumentation lösen keine neue Veröffentlichung aus.
 2. Die Pflichtprüfungen umfassen feste Toolversionen, `npm ci`, unverändertes Lockfile, Lint, Typprüfung, Tests, Migrationen in einer isolierten Datenbank, SQL- und Lastprüfungen, Build und Browserläufe. Der Produktionsaudit ist beratend.
-3. Der geprüfte Build wird als Pages-Artefakt für 30 Tage hinterlegt. Vor der Freigabe müssen die Datenbank erreichbar, `get_workspace_schema_version()` gleich 2 und der Commit noch der aktuelle Stand auf `main` sein. GitHub Actions führt keine Migrationen an Supabase aus.
+3. Der geprüfte Build wird als Pages-Artefakt für 30 Tage hinterlegt. Vor der Freigabe müssen die Datenbank erreichbar, `get_workspace_schema_version()` gleich 2 und der Commit noch der aktuelle Stand auf `main` sein. Die Produktionsprüfung ruft ausschließlich die beiden Lesefunktionen für Erreichbarkeit und Schema auf. Migrationen laufen nur in den wegwerfbaren Testumgebungen.
 4. Nach dem Deployment prüft der Workflow Commit, HTML, Service-Worker-Digest und Erreichbarkeit aller Dateien im Release-Manifest. Erst danach wird die Dokumentation des Releases angepasst.
 
 Schemaänderungen vorab isoliert testen, den betroffenen Datenbestand sichern und die Wiederherstellbarkeit prüfen. Angewendete Migrationsversionen mit dem Repository abgleichen. Für einen Rückbau die letzte kompatible Anwendungsversion als neuen Commit durch dieselben Prüfungen führen. Bei inkompatiblem Schema zuerst eine geprüfte Korrekturmigration planen. Keine aktiven Daten auf ältere Revisionen zurücksetzen.
 
 Dependabot prüft npm und GitHub Actions am ersten Tag jedes Monats um 08:00 Uhr in Europe/Berlin. Die ESLint-Pakete bilden eine gemeinsame Update-Gruppe. Vite, das React-Plugin und Vitest bilden die zweite Gruppe. Alle Updates durchlaufen die reguläre Prüfung.
 
-## Prüfstand für 0.2.1
+## Prüfstand für 0.2.2
 
 Der Build verwendet Vite 8, Vitest 5 und ESLint 10. Das Lockfile legt die Installation fest. Bestehende Ausnahmen für `react-hooks/set-state-in-effect` sind dateiweise in `eslint-suppressions.json` erfasst. Beim Abbau der Ausnahmen den Eintrag mitprüfen. Die Regel bleibt für neuen Code aktiv.
+
+Zusätzlich zum PostgreSQL-Test startet `scripts/test-supabase-ci.sh` auf dem Actions-Runner eine separate Supabase-Instanz mit den Repository-Migrationen, lokaler Anmeldung und PostgREST. Die CLI ist über Version und SHA-256 festgelegt. Zwei synthetische Konten testen Leserechte, Wiederholungen, atomare Ablehnung, Sperrkonflikte, veraltete Freigaben und die Übergabe. Nach Abschluss wird die Instanz verworfen. Ein lokaler Lauf über `test:all` enthält den PostgreSQL-Test, die zusätzliche Supabase-Instanz startet im GitHub-Lauf.
+
+`scripts/ep17-browser.mjs` prüft zwei Beamerfenster, Eingabefokus, Satzvalidierung, direkte Korrektur und die gemeinsame Freigabe. `scripts/offline-browser-smoke.mjs` verbindet den Produktionsbuild über simulierte Sitzungen mit der echten SQL-Funktion in der Testdatenbank. Die Prüfung umfasst den Ausfall über einem offenen Dialog und den gleichzeitigen Abgleich zweier unterschiedlich betroffener Veranstaltungen.
 
 Der Browserlauf mit `VITE_LEGACY_SMOKE=1` prüft historische Funktionen in einem isolierten Entwicklungsserver. Im Produktionsbuild bestimmt die Sitzung den Arbeitsbereich. Die regulären Browserläufe prüfen die gemeinsame Oberfläche. Für die manuelle Abnahme gilt der [Testplan](ONLINE_ACCEPTANCE_TEST.md).

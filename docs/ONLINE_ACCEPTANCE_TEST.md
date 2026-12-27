@@ -1,12 +1,37 @@
-# Manuelle Abnahme für Version 0.2.1
+# Manuelle Abnahme für Version 0.2.2
 
-[Turnierseite öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1160](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/51993982686) · [Betriebsanleitung](ENTWICKLUNGSPAKET_1.md)
+[Turnierseite öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1161](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52028189564) · [Betriebsanleitung](ENTWICKLUNGSPAKET_1.md)
 
-Für die erste Rückmeldung reicht Abschnitt A. Die Anmeldung per Magic Link wurde bereits im vorigen Stand erfolgreich ausprobiert. Hier geht es um die tägliche Arbeit nach dem Anmelden. Nur fiktive Teilnehmer und eigens angelegte Testveranstaltungen verwenden. Vor einem Ausfalltest alle anderen Arbeiten abschließen und sichern. Niemals für einen Test Browserdaten löschen.
+**Abnahmestand offen** · Die automatisierten Prüfungen sind erfolgreich. Die praktische Hallenprobe steht aus. Vorab alle offenen Änderungen sichern und die Turnier-Tabs schließen. Mit Netz neu öffnen und links unten `v0.2.2 · Build 1161 · 45344ab2` prüfen. Nur ein separates Testkonto, fiktive Teilnehmer und eigens angelegte Proben verwenden. Niemals für einen Test Browserdaten löschen.
+
+## Endabnahme EP 1.7
+
+A ist der Leitungsrechner. B verwendet dasselbe Testkonto in einem anderen Browserprofil oder auf einem anderen Gerät. Den Beamer als weiteres Fenster im Profil von A öffnen. Für die Ergebnisprüfungen ein eigenes Schweizer Testturnier mit vier Personen, drei Runden, zwei Tischen und BO3 einrichten. Für den Konflikttest zwei getrennte Veranstaltungen anlegen.
+
+Für einen ersten Rundgang die Punkte **02 → 04 → 05 → 06 → 07** durchspielen. Danach Übergabe und Netzausfall getrennt prüfen. Die Spalte „Status“ bleibt bis zur manuellen Probe offen.
+
+| Nr. | Paket | Aktion | Bestanden, wenn | Status |
+|---|---|---|---|---|
+| 01 | 1.7.5 | Bei offenem Ergebnisdialog Netz trennen. **Offline weiterarbeiten** zuerst abbrechen und dann mit **Lokal fortfahren** bestätigen. | Online steht der Status in der Seitenleiste. Der Anwendungsdialog ist erreichbar. Erst die Zustimmung erlaubt lokale Änderungen. | Offen |
+| 02 | 1.7.2 | Während zweier laufender Spiele **+ Freier Tisch** wählen. Über **Veranstaltung bearbeiten** ein ungestartetes Turnier hinzufügen. Zusätzlich **+ Turnier erstellen** prüfen. | Die Leitung bleibt aktiv. Belegung, Nummern und Ergebnisse der laufenden Spiele bleiben gleich. | Offen |
+| 03 | 1.7.2 | Bei freien Tischen zwei Namenspaare einmal als gleich und einmal als verschieden bestätigen. Leitung beenden, neu laden und aktivieren. | Für unveränderte Personen kommt keine erneute Frage. Dieselbe Person spielt nicht zugleich an zwei Tischen. | Offen |
+| 04 | 1.7.4 | Im Hallenplan die Warteschlange filtern, ein Spiel einem freien Tisch zuweisen, den belegten Tisch öffnen und ein Ergebnis erfassen. | Paarung, Wettbewerb und Spielnummer stimmen. Der Tisch wird frei. Eine Doppelbelegung ist ausgeschlossen. | Offen |
+| 05 | 1.7.3 | Ergebnisdialog öffnen, direkt `7 -5` und Enter eingeben. Danach `7 -5 10` und Enter. | Eingabe hat Fokus. Die unvollständige Zeile wird abgelehnt. Die zweite ergibt 2 zu 1 mit 12 zu 10 im dritten Satz. | Offen |
+| 06 | 1.7.3 | Nach Runde 1 zentral die Abschlusskontrolle öffnen, ein Ergebnis korrigieren, zurückkehren und ins Einzelturnier wechseln. | Spielnummer bleibt gleich. Beide Ansichten zeigen dieselben korrigierten Sätze und offenen Prüfhaken. | Offen |
+| 07 | 1.7.3 | Nur eine Begegnung bestätigen, schließen und neu öffnen. Die bestätigte Partie über die Spieleliste korrigieren. Erst dann alle offenen Begegnungen prüfen. | Die Änderung hebt die Einzelbestätigung auf. Keine nächste Runde vor dem letzten Haken. Danach entsteht genau eine neue Runde. | Offen |
+| 08 | 1.7.5 | Separates bereits nummeriertes Turnier „Gastpokal“ der aktiven Veranstaltung hinzufügen. Ein aktives Mitglied zu entfernen versuchen. | Die Meldung nennt das betroffene Turnier. Zuordnungen und Nummern bleiben unverändert. | Offen |
+| 09 | 1.7.5 | Mit belegtem Tisch **Leitung beenden** prüfen, anschließend alle Spiele beenden oder Zuweisungen aufheben. | Die Anzahl offener Zuweisungen erklärt die Sperre. Erst danach ist das Beenden möglich. | Offen |
+| 10 | 1.7.1 | Nach einer Offline-Verschiebung Quelle und Ziel gemeinsam sichern, in einem separaten Testprofil wiederherstellen und zusätzlich eine beschädigte Dateikopie prüfen. | Beide Stände sind vollständig. Ein fehlerhafter Import ändert keinen Bestand. Die gültig gehashte Datei mit fehlender Ausgangsveranstaltung wird automatisiert geprüft. | Offen |
+| 11 | 1.7.1 | Zwei offline neu angelegte Veranstaltungen vor dem ersten Abgleich sichern. A schließen. Auf B im selben Konto die Sicherung online fortsetzen, synchronisieren und dieselbe Datei erneut fortsetzen. | Keine Dubletten, kein falscher Konflikt und keine erneute Anwendung der bestätigten Änderungen. | Offen |
+| 12 | 1.7.1 | Auf A „Nord“ und „Süd“ offline ändern. Nach Ablauf der Sperre auf B nur „Süd“ anders ändern, abgleichen und freigeben. A verbinden. D05 und D06 beachten. | „Nord“ kommt auf B an. Für „Süd“ bleiben beide Fassungen verfügbar. Offline fortfahren, sichern und dann nur für „Süd“ den Serverstand übernehmen. „Nord“ bleibt erhalten. | Offen |
+| 13 | 1.7.4 | Lokale Zuschauerfenster für Einzelturnier und Veranstaltung öffnen, Netz trennen und ein Ergebnis erfassen. Beide Fenster auch offline neu laden. | Beide Fenster im selben Profil folgen dem Spielstand. Öffentliche Links und andere Geräte benötigen Netz. | Offen |
+| 14 | 1.7.5 | Während A bearbeitet, auf B **Turnier ansehen** wählen, Reiter wechseln und Speichern versuchen. A ändert ein Ergebnis, gleicht ab und wählt **Bearbeitung freigeben**. Auf B **Bearbeitung übernehmen** wählen. | B kann lesen, sieht aktualisierte Daten und darf erst nach Übernahme schreiben. Kein Verlassen der Ansicht nötig. | Offen |
+
+**1.7.6 · Abschluss** · Für jeden Schritt Ergebnis und gegebenenfalls Uhrzeit, Gerätenamen, Browser und genaue Abweichung protokollieren. Die folgenden Abschnitte ergänzen die 14 Punkte um die bisherigen Regressionen. Bei einem Fehler in der Datenhaltung beide Fassungen sichern und die Freigabe aussetzen. Die Abnahme erfordert zusätzlich die Generalprobe mit der späteren Hallentechnik.
 
 ## A – Kurztest in 5 bis 10 Minuten
 
-Ein Rechner, ein normales Browserprofil und ein Konto genügen. Alte Turnier-Tabs nach dem Speichern schließen, die Seite bei bestehender Internetverbindung neu öffnen und die Versionsanzeige links unten prüfen. Erwartet wird `v0.2.1 · Build 1160 · 29eb3e03`. Bei einem anderen Stand die angezeigte Version festhalten.
+Ein Rechner, ein normales Browserprofil und ein Konto genügen. Alte Turnier-Tabs nach dem Speichern schließen, die Seite bei bestehender Internetverbindung neu öffnen und die Versionsanzeige links unten prüfen. Erwartet wird `v0.2.2 · Build 1161 · 45344ab2`. Bei einem anderen Stand die angezeigte Version festhalten.
 
 | ID | Aktion | Erwartung |
 |---|---|---|
@@ -14,7 +39,7 @@ Ein Rechner, ein normales Browserprofil und ein Konto genügen. Alte Turnier-Tab
 | A02 | Unter **Veranstaltungen** auf **+ Veranstaltung erstellen** klicken und „Probe Halle A“ mit zwei Tischen speichern. | Die Veranstaltung darf leer bleiben. Die Anwendung gleicht sie automatisch mit dem Konto ab. |
 | A03 | In Halle A über **+ Turnier erstellen** den Wettbewerb „Freizeit“ einrichten. Tischtennis, Einzel, Jeder gegen jeden, ein Gewinnsatz (BO1), zwei Tische, Ada, Ben, Cem und Dana. | Keine Auswahl des Speicherorts. Der Wettbewerb erscheint einmal unter **Alle Turniere** und gehört zu Halle A. |
 | A04 | Turnier starten, erste Phase freigeben, ein Spiel am ersten Tisch starten und 11 zu 7 eintragen. Paarung und Spielnummer notieren. | Ergebnis und Tabelle passen. Der Tisch ist wieder verfügbar. Der Status wechselt zu **Online** und **Synchronisiert**. |
-| A05 | **Freigeben und zurück** wählen, Seite neu laden und „Freizeit“ über **Alle Turniere** öffnen. | Veranstaltung, Teilnehmer, Nummer, Ergebnis und Tabellenstand sind erhalten. Kein weiterer Import und keine doppelte Anlage. |
+| A05 | **Bearbeitung freigeben** wählen, Seite neu laden und „Freizeit“ über **Alle Turniere** öffnen. | Veranstaltung, Teilnehmer, Nummer, Ergebnis und Tabellenstand sind erhalten. Kein weiterer Import und keine doppelte Anlage. |
 
 Bei einer Abweichung die Schritt-ID, die angezeigte Meldung und die letzte erfolgreiche Aktion festhalten. Bei Erfolg als Nächstes C01 und C02 mit einem zweiten Gerät durchführen. Die zweite Veranstaltung für C01 lässt sich vorher leer anlegen.
 
@@ -36,15 +61,15 @@ A ist der Leitungsrechner. B ist ein zweites Gerät oder ein eigenes Browserprof
 
 | ID | Aktion | Erwartung |
 |---|---|---|
-| C01 | In A „Freizeit“ öffnen und die Sperre halten. In B den zweiten Wettbewerb derselben Veranstaltung oder die Veranstaltungsleitung öffnen. Danach in B eine andere freie Testveranstaltung öffnen. | B kann Halle A nicht bearbeiten. Die Sperre gilt für alle Wettbewerbe dieser Halle. Die andere Veranstaltung bleibt unabhängig. |
-| C02 | In A den Abgleich abwarten und **Freigeben und zurück** wählen. In B Halle A erneut öffnen, Spielnummer und Ergebnis vergleichen. Eine weitere Änderung speichern, synchronisieren und zurückgeben. | Beide Geräte zeigen denselben Stand. A sieht die Änderung nach dem Abgleich. |
+| C01 | In A „Freizeit“ öffnen und die Sperre halten. In B zuerst eine andere freie Testveranstaltung öffnen und freigeben. Dann den zweiten Wettbewerb von Halle A öffnen und im Lesemodus bleiben. | B kann Halle A nicht bearbeiten. Die Sperre gilt für alle Wettbewerbe dieser Halle. Die andere Veranstaltung bleibt unabhängig. |
+| C02 | In A den Abgleich abwarten und **Bearbeitung freigeben** wählen. In B im Lesemodus **Bearbeitung übernehmen** wählen, Spielnummer und Ergebnis vergleichen. Eine weitere Änderung speichern, synchronisieren und zurückgeben. | Beide Geräte zeigen denselben Stand. A sieht die Änderung nach dem Abgleich. |
 | C03 | Zweiten Leitungstab im selben Profil öffnen. Daneben die lokale Live-Ansicht für den Beamer öffnen. | Ein einzelner Leitungstab darf schreiben. Die Live-Ansicht zeigt Änderungen, ohne die Leitung zu sperren. |
 | C04 | Über **Freigaben und Verlauf** einen Zuschauerlink erzeugen. Ohne Anmeldung öffnen, Details freigeben und wieder entziehen. Danach den Link widerrufen. | Nur freigegebene Daten erscheinen. Nach der nächsten erfolgreichen Prüfung ist der alte Link gesperrt. |
 | C05 | Optional persönliche Links mit Testpersonen prüfen. Aufruf bestätigen, erneut aufrufen, übereinstimmende und abweichende Ergebnisse melden. Links wechseln. | Nur eigene Spiele sind zugänglich. Ein neuer Aufruf erfordert erneute Bestätigung. Die Leitung entscheidet über Ergebnisvorschläge. Alte Links verlieren den Zugriff. |
 
 ## D – Netzausfall und Wiederverbindung
 
-Für D01 bis D04 zwei neue Veranstaltungen „Probe Nord“ und „Probe Süd“ verwenden. Nord enthält ein laufendes Turnier und einen noch ungestarteten Wettbewerb „Reserve“. Beide Veranstaltungen zuvor laden. Die zentrale Leitung muss für die Verschiebung beendet sein. Erst beginnen, wenn **Synchronisiert** erscheint und **Offline-Neustart noch nicht bereit** verschwunden ist.
+Für D01 bis D04 zwei neue Veranstaltungen „Probe Nord“ und „Probe Süd“ verwenden. Nord enthält ein laufendes Turnier und einen noch ungestarteten Wettbewerb „Reserve“. Beide Veranstaltungen zuvor laden. Für die Verschiebung kann die zentrale Leitung aktiv bleiben, sofern ihr mindestens ein Wettbewerb bleibt. Erst beginnen, wenn **Synchronisiert** erscheint und **Offline-Neustart noch nicht bereit** verschwunden ist.
 
 | ID | Aktion | Erwartung |
 |---|---|---|
@@ -52,7 +77,7 @@ Für D01 bis D04 zwei neue Veranstaltungen „Probe Nord“ und „Probe Süd“
 | D02 | Ein Ergebnis erfassen. Über **Turnier verschieben** die „Reserve“ von Nord nach Süd verschieben. **Alles sichern** wählen. | Beide Änderungen sind auf A sichtbar. Die Reserve ist genau einmal zugeordnet. Die lokale Beameransicht folgt den Ergebnissen. Öffentliche Links können zurückliegen. |
 | D03 | Ohne Verbindung dieselbe Seite im gleichen Profil neu laden. Falls gefragt, Offlinebetrieb bestätigen. | Spielnummer, Ergebnis, Tischbelegung, Zuordnung und offene Änderungen sind erhalten. Die Sitzung nicht abmelden. |
 | D04 | Netz wieder einschalten. **Abgleichen** wählen und auf **Synchronisiert** warten. Freigeben und in B beide Veranstaltungen prüfen. | Quelle und Ziel sind vollständig aktualisiert. Keine Dublette und kein verlorenes Ergebnis. |
-| D05 | Für einen separaten Konflikttest auf A eine neue Probe synchronisieren, offline gehen und ändern. B nach Ablauf der Sperre von 90 Sekunden seit der letzten Verlängerung dieselbe Veranstaltung anders bearbeiten lassen. In B synchronisieren und freigeben, dann A wieder verbinden. | A meldet **Abgleich erforderlich**. Es erfolgt kein stilles Überschreiben. |
+| D05 | Für einen separaten Konflikttest auf A zwei Proben synchronisieren, offline gehen und beide ändern. „Süd“ geöffnet lassen. B nach Ablauf der Sperre von 90 Sekunden seit der letzten Verlängerung nur „Süd“ anders bearbeiten lassen. In B synchronisieren und freigeben, dann A wieder verbinden. | A meldet **Abgleich erforderlich**. Es erfolgt kein stilles Überschreiben. |
 | D06 | In A zuerst **Alles sichern**. Nur für diese Testdaten **Serverstand übernehmen** bestätigen. Unter **Automatische Wiederherstellungspunkte** die lokale Fassung sichern und getrennt prüfen. | Der aktive Stand entspricht B. Die abweichende Fassung von A bleibt nachvollziehbar. |
 
 Ein Abbruch direkt nach erfolgreichem Server-Schreibvorgang wird automatisiert geprüft. Dazu muss während der manuellen Probe keine Antwort gezielt abgefangen werden.

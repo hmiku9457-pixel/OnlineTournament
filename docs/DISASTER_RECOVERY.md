@@ -2,9 +2,9 @@
 
 ## Während eines Turniers
 
-Bei einem Ausfall von Supabase auf dem vorbereiteten Leitungsrechner **Offline weiterarbeiten** bestätigen. Das Gerät als einzige Leitung weiterverwenden und über **Alles sichern** eine vertrauliche JSON-Datei außerhalb des Browserprofils ablegen. Bei einer tatsächlich belegten Sperre auf Freigabe warten. Ohne funktionsfähigen lokalen Speicher auf Spielzettel ausweichen.
+Bei einem Ausfall von Supabase auf dem vorbereiteten Leitungsrechner **Offline weiterarbeiten** bestätigen. Das Gerät als einzige Leitung weiterverwenden und über **Alles sichern** eine vertrauliche JSON-Datei außerhalb des Browserprofils ablegen. Bei einer belegten Sperre im Lesemodus bleiben, bis die bisherige Leitung freigibt. Ohne funktionsfähigen lokalen Speicher auf Spielzettel ausweichen.
 
-Sobald das Netz zurückkehrt, ausstehende Vorgänge und Bestätigungen kontrollieren. Bei Konflikten vor der Serverübernahme die lokale Fassung exportieren. Details stehen im [Betriebsablauf für EP1](ENTWICKLUNGSPAKET_1.md).
+Sobald das Netz zurückkehrt, ausstehende Vorgänge und Bestätigungen kontrollieren. Bei Konflikten die angezeigten Veranstaltungsnamen prüfen und vor der Serverübernahme die lokale Fassung exportieren. Eine Verschiebung verbindet Quelle und Ziel. Unabhängige Veranstaltungen können bereits abgeglichen sein. Details stehen im [Betriebsablauf für EP1](ENTWICKLUNGSPAKET_1.md).
 
 ## Optional: verschlüsselter täglicher Anwendungsdaten-Export
 Der Workflow `encrypted-backup.yml` ist standardmäßig deaktiviert. Aktivierung erfordert explizit:
