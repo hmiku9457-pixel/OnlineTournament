@@ -1,6 +1,6 @@
 import {events,EVENTS} from './workspaceState';
 import {localTournamentStorage} from './localTournamentStorage';
-import {rosterLinks} from '@/domain/eventRoster';
+import {resolvedLinks} from '@/domain/eventRoster';
 import {listEvents,type TournamentEvent} from '@/domain/eventStore';
 import {validateEventVenue} from '@/domain/eventVenue';
 import {eventControlForTournament,eventControlState,saveEventControlState,removeEventControlState,type EventControlState} from '@/services/eventControlState';
@@ -18,7 +18,7 @@ export async function activateEventControl(event:TournamentEvent){
  const tournaments=getAllMockTournaments().filter(t=>event.members.includes(t.id));
  if(!event.members.length||tournaments.length!==event.members.length||tournaments.some(t=>eventControlForTournament(t.id)))throw new Error('Turnier fehlt oder wird bereits zentral gesteuert.');
  if(tournaments.some(t=>getMockRuntimeMatches(t).some(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch '))))throw new Error('Alle bisherigen Tischzuweisungen müssen zuerst aufgehoben oder beendet werden.');
- saveEventControlState({eventId:event.id,eventRevision:event.revision,members:[...event.members],venue:structuredClone(event.venue),links:{...rosterLinks(persisted.roster??[],tournaments),...persisted.links},priorities:{}});
+ saveEventControlState({eventId:event.id,eventRevision:event.revision,members:[...event.members],venue:structuredClone(event.venue),links:resolvedLinks(persisted.roster??[],tournaments,persisted.links??{}),priorities:{}});
  await flushPendingLocalTournamentWrites();
 }
 export async function deactivateEventControl(id:string){

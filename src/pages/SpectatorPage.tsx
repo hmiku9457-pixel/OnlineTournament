@@ -1,3 +1,4 @@
+import {displayTable} from '@/domain/displayTable';
 import {useEventLiveRefresh} from '@/components/EventForecastPanel'
 import { displayMatchSlot, isByeSlot } from '@/domain/matchSlots';
 import { useState } from 'react';
@@ -58,7 +59,7 @@ export function SpectatorPage() {
             <div className="card empty-state">Aktuell laufen keine Spiele.</div>
           ) : live.map((match) => (
             <article className="card spectator-match-card" key={match.id}>
-              <div className="spectator-match-head"><span className="badge live">LIVE</span><strong>{venueName(match.table)}</strong></div>
+              <div className="spectator-match-head"><span className="badge live">LIVE</span><strong>{venueName(displayTable(match))}</strong></div>
               <span className="muted">{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</span>
               <div className="spectator-team">{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>}</div>
               <div className="spectator-score">{match.score} {match.extraTimeProgress ? 'n.V. · LIVE' : scoreDecisionSuffix(match.decision)}</div>
@@ -184,7 +185,7 @@ export function SpectatorPage() {
         <div className="spectator-next-list">
           {next.map((match) => (
             <div className="spectator-next-row" key={match.id}>
-              <span className={match.status === 'READY' ? 'badge ready' : 'badge'}>{venueName(match.table)}</span>
+              <span className={match.status === 'READY' ? 'badge ready' : 'badge'}>{venueName(displayTable(match))}</span>
               <div><strong>{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>} – {match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</strong><span className="muted">{match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</span></div>
               <span className="muted">{match.status === 'READY' ? 'bereit' : 'wartet'}</span>
             </div>

@@ -346,6 +346,9 @@ async function commitChanges(snapshot: Array<{ key: string; value: string | null
     hooks?.after();
     if(snapshot.some(row=>row.key==='online-tournament:books:v2'))window.dispatchEvent(new Event('mock-runtime-change'));
   } catch (error) {
+    pendingChanges.clear();
+    await refreshCanonical().catch(()=>{ /* keep the storage error visible */ });
+    window.dispatchEvent(new Event('tournament-events-change'));
     signalError('Die Änderungen konnten nicht sicher gespeichert werden. Bitte die Seite neu laden und den aktuellen Turnierstand prüfen.');
     throw error;
   }

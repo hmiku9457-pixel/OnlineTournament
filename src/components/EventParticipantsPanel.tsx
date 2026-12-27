@@ -8,12 +8,13 @@ import {participantNameKey,isAllowedParticipantName} from '@/domain/participantN
 import {hasStartedAnyStage} from '@/domain/prestartPhasePlanning';
 import {getPhaseLifecycle} from '@/services/mockPhaseLifecycle';
 import {addMockParticipant,removeMockParticipantPrestart,updateMockParticipantName,getAllMockTournaments} from '@/services/mockTournamentStore';
-import {runLocalEventBatch,flushPendingLocalTournamentWrites} from '@/services/localTournamentStorage';
+import {editIdentity,identityVersion} from '@/services/eventIdentity';
+import {flushPendingLocalTournamentWrites} from '@/services/localTournamentStorage';
 import {eventControlState} from '@/services/eventControlState';
 import {onlineWorkspaceUrl} from '@/services/onlineTournaments';
 
 const editable=(t:DemoTournament)=>!hasStartedAnyStage(t,getPhaseLifecycle(t).startedStageIds)&&['DRAFT','REGISTRATION','READY'].includes(t.status);
-export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:TournamentEvent;tournaments:DemoTournament[];locked:boolean;onSave:(roster:EventRosterPerson[])=>Promise<void>}){
+export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:TournamentEvent;tournaments:DemoTournament[];locked:boolean;onSave:(roster:()=>EventRosterPerson[])=>Promise<void>}){
  const [first,setFirst]=useState(''),[last,setLast]=useState(''),[query,setQuery]=useState(''),[message,setMessage]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
  const [selected,setSelected]=useState(''),[doubleId,setDoubleId]=useState(''),[mergeId,setMergeId]=useState(''),[editId,setEditId]=useState('');
  const roster=reconcileEventRoster(event.roster??[],tournaments);
@@ -32,9 +33,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  }
  async function mutate(action:()=>EventRosterPerson[]){
   await flushPendingLocalTournamentWrites();assertWrite();
-  const next=runLocalEventBatch(action);
-  await flushPendingLocalTournamentWrites();
-  try{await onSave(next);}catch(e){throw new Error('Turnieränderung gespeichert, zentrale Zuordnung nicht bestätigt. Bitte neu laden und Zuordnung prüfen. '+(e instanceof Error?e.message:''),{cause:e});}
+  await onSave(action);
  }
  function assignSingle(p:EventRosterPerson,t:DemoTournament){
   void execute(async()=>mutate(()=>{
@@ -79,7 +78,8 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
    if(!x||!y||x.id===y.id||participantNameKey(x.name)!==participantNameKey(y.name))throw new Error('Nur ausdrücklich identische Namensmeldungen zusammenführen.');
    const keys=[...x.keys,...y.keys],members=eventPeople(current()).filter(e=>keys.includes(e.key)).map(e=>e.tournamentId);
    if(new Set(members).size!==members.length)throw new Error('Eine Person darf nicht zweimal im selben Wettbewerb gemeldet sein.');
-   await onSave(all.filter(p=>p.id!==y.id).map(p=>p.id===x.id?{...p,keys}:p));setMergeId('');
+   if(x.keys.length&&y.keys.length)await editIdentity(event,identityVersion(event),x.keys[0],y.keys[0],'same');
+   else await onSave(()=>all.filter(p=>p.id!==y.id).map(p=>p.id===x.id?{...p,keys}:p));setMergeId('');
   },'Personen verknüpft.');
  }
  function saveName(){
@@ -87,7 +87,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
   if(!first.trim()||!last.trim()||!isAllowedParticipantName(name)){setError('Bitte gültigen Vor- und Nachnamen eingeben.');return;}
   void execute(async()=>{
    const rows=fresh(),old=rows.find(p=>p.id===editId);
-   if(!old){await onSave([...rows,{id:crypto.randomUUID(),name,keys:[]}]);}
+   if(!old){await onSave(()=>[...rows,{id:crypto.randomUUID(),name,keys:[]}]);}
    else{
     await mutate(()=>{
      const latestRows=fresh(),person=latestRows.find(p=>p.id===editId);
@@ -114,7 +114,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  return <section className="card event-participants" aria-label="Veranstaltungsweite Teilnehmerverwaltung">
   <header><h2>Teilnehmer</h2><p className="muted">{roster.length} Personen · {tournaments.length} Wettbewerbe</p></header>
   {event.source==='online'&&<p className="callout">Online-Meldungen sind hier vorerst schreibgeschützt. Änderungen im jeweiligen Online-Turnier vornehmen.</p>}
-  {event.source==='local'&&locked&&<p className="callout">Zentrale Leitung beenden und fehlende Wettbewerbe laden, um die gemeinsame Teilnehmerliste zu ändern.</p>}
+  {event.source==='local'&&locked&&<p className="callout">Zuordnungen kannst du in der zentralen Leitung über „Teilnehmer verknüpfen“ korrigieren. Für Änderungen an den Meldungen zuerst die Leitung beenden und alle Wettbewerbe laden.</p>}
   <form className="event-people-toolbar" onSubmit={e=>{e.preventDefault();saveName();}}>
    <input aria-label="Teilnehmer suchen" type="search" placeholder="Teilnehmer suchen …" value={query} onChange={e=>setQuery(e.target.value)}/>
    {event.source==='local'&&<><input aria-label="Vorname" placeholder="Vorname" value={first} disabled={disabled} onChange={e=>setFirst(e.target.value)} required/><input aria-label="Nachname" placeholder="Nachname" value={last} disabled={disabled} onChange={e=>setLast(e.target.value)} required/><button className="btn primary small" disabled={disabled}>{editId?'Änderung speichern':'+ Teilnehmer anlegen'}</button>{editId&&<button type="button" className="btn small" onClick={()=>{setEditId('');setFirst('');setLast('');}}>Abbrechen</button>}</>}
@@ -123,7 +123,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
   <div className="event-people-list">{visible.map(p=><article key={p.id} className="event-people-row">
    <div><strong>{p.name}</strong><small>{p.keys.length} Meldungen</small></div>
    <div className="event-people-competitions">{singles.map(t=>{const e=entryFor(p,t);return <span key={t.id} className={e?'is-enrolled':''}>{t.name} {e?<><span>✓</span><button className="btn small" aria-label={'Meldung '+p.name+' für '+t.name+' entfernen'} disabled={disabled||!editable(t)} onClick={()=>removeEntry(t,e.name)}>×</button></>:<button className="btn small" disabled={disabled||!editable(t)} onClick={()=>assignSingle(p,t)}>+ Zuordnen</button>}</span>;})}{doubles.filter(t=>entryFor(p,t)).map(t=><span className="is-enrolled" key={t.id}>{t.name} ✓</span>)}</div>
-   {event.source==='local'&&<div className="actions"><button className="btn small" disabled={disabled} onClick={()=>{try{const [f,l]=splitRosterName(p.name);setFirst(f);setLast(l);setEditId(p.id);}catch(e){setError(e instanceof Error?e.message:'Name ungültig.');}}}>Bearbeiten</button>{roster.some(x=>x.id!==p.id&&participantNameKey(x.name)===participantNameKey(p.name))&&<button className="btn small" disabled={disabled} onClick={()=>setMergeId(p.id)}>Identität prüfen</button>}{!p.keys.length&&<button className="btn small danger-outline" disabled={disabled} onClick={()=>void execute(async()=>onSave(fresh().filter(x=>x.id!==p.id)),'Teilnehmer entfernt.')}>Entfernen</button>}</div>}
+   {event.source==='local'&&<div className="actions"><button className="btn small" disabled={disabled} onClick={()=>{try{const [f,l]=splitRosterName(p.name);setFirst(f);setLast(l);setEditId(p.id);}catch(e){setError(e instanceof Error?e.message:'Name ungültig.');}}}>Bearbeiten</button>{roster.some(x=>x.id!==p.id&&participantNameKey(x.name)===participantNameKey(p.name))&&<button className="btn small" disabled={disabled} onClick={()=>setMergeId(p.id)}>Identität prüfen</button>}{!p.keys.length&&<button className="btn small danger-outline" disabled={disabled} onClick={()=>void execute(async()=>onSave(()=>fresh().filter(x=>x.id!==p.id)),'Teilnehmer entfernt.')}>Entfernen</button>}</div>}
   </article>)}</div>
   {!visible.length&&<p className="muted">Keine Teilnehmer vorhanden.</p>}
   {mergeId&&<div className="event-identity-compare"><p>Ist {roster.find(x=>x.id===mergeId)?.name} dieselbe Person wie eine dieser Meldungen? Nur bei sicherer Identität zusammenführen.</p>{mergeCandidates.map(p=><button key={p.id} className="btn small" disabled={disabled} onClick={()=>{const a=roster.find(x=>x.id===mergeId);if(a&&window.confirm('Diese beiden Meldungen derselben Person zuordnen?'))merge(a,p);}}>{p.name} · {entries.filter(e=>p.keys.includes(e.key)).map(e=>e.tournamentName).join(', ')||'Noch ohne Wettbewerb'}</button>)}<button className="btn small" onClick={()=>setMergeId('')}>Schließen</button></div>}

@@ -1,3 +1,4 @@
+import {displayTable} from '@/domain/displayTable';
 import {numberOf} from './workspaceState';
 import {isPreparingWorkspace,workspaceConfigured} from './localTournamentStorage';
 import { eventControlForTournament,eventControlState,type EventControlState } from '@/services/eventControlState';
@@ -777,7 +778,7 @@ export function getMockParticipantTableConflicts(
 ): Array<{ participant: string; table: string }> {
   return [target.sideA, target.sideB].flatMap((participant) => {
     const other = matches.find((match) => match.id !== target.id && isActiveTableMatch(match) && (match.sideA === participant || match.sideB === participant));
-    return other ? [{ participant, table: other.table }] : [];
+    return other ? [{ participant, table: displayTable(other) }] : [];
   });
 }
 
@@ -885,7 +886,7 @@ export function unassignMockMatch(tournament: DemoTournament, matchId: string) {
   const match = getMockRuntimeMatches(tournament).find((item) => item.id === matchId);
   if (!match || !isActiveTableMatch(match)) return false;
   updateRuntime(matchId, { table: 'Noch offen', eventId:undefined,physicalTable:undefined,status: 'WAITING' });
-  recordMockAudit({ tournamentId: tournament.id, matchId, actor: 'Turnierleitung (lokal)', action: 'MATCH_UNASSIGNED', description: `Zuweisung von ${match.sideA} – ${match.sideB} aufgehoben (Sätze bleiben erhalten)`, before: match.table, after: 'Warteschlange' });
+  recordMockAudit({ tournamentId: tournament.id, matchId, actor: 'Turnierleitung (lokal)', action: 'MATCH_UNASSIGNED', description: `Zuweisung von ${match.sideA} – ${match.sideB} aufgehoben (Sätze bleiben erhalten)`, before: displayTable(match), after: 'Warteschlange' });
   return true;
 }
 
@@ -924,7 +925,18 @@ export function getEventRuntimeSnapshot(state:EventControlState):EventRuntimeSna
   for(const [id,tables] of getMockQueueAssignableTables(tournament,true))localSlots.set(id,tables);
  }
  const occupied=new Set<number>();
+ const playing=new Map<string,{name:string;table:number;game:string}>();
+ const seenPeople:ReturnType<typeof eventSidePeople>=[];
  for(const {tournament,match} of active){
+  for(const person of [...eventSidePeople(tournament,match.sideA),...eventSidePeople(tournament,match.sideB)]){
+    for(const other of seenPeople){
+      if(!eventPersonConflict(person,other,state.links))continue;
+      const prior=playing.get(other.key)!;
+      issues.push(person.name+' · '+prior.name+' (Spiel '+prior.game+', Tisch '+prior.table+') und '+tournament.name+' (Spiel '+(match.matchNumber??match.round)+', Tisch '+match.physicalTable+'). Bitte die Zuweisungen prüfen.');
+    }
+    seenPeople.push(person);
+    playing.set(person.key,{name:tournament.name,table:match.physicalTable??0,game:match.matchNumber??match.round});
+  }
   const number=match.physicalTable;
   if(match.eventId!==state.eventId||!number||!eligibleEventTables(state.venue,tournament.id).includes(number)||occupied.has(number))
    issues.push('Unklare oder widersprüchliche Hallenbelegung: '+tournament.name+' / '+match.sideA+' – '+match.sideB);

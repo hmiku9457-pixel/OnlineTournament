@@ -1,3 +1,4 @@
+import {displayTable} from '@/domain/displayTable';
 import { rescheduleEventTournament } from '@/domain/eventSchedule';
 import {initialPublicationHealth,type PublicationHealth} from '@/domain/workspaceHealth';
 import { buildPublicMatchOverview } from '@/services/onlinePublicOverview';
@@ -342,7 +343,7 @@ async function publishSpectatorDetails(start:NonNullable<typeof workspaceRevisio
     const finishTimes=getMockRecordedFinishTimes();
     rows.sort((a,b)=>rank(a.status)-rank(b.status)||(a.status==='FINISHED'&&b.status==='FINISHED'?(finishTimes.get(b.id)??0)-(finishTimes.get(a.id)??0):0));
     const matches=rows.slice(0,5000).map(m=>({sideA:m.sideA,sideB:m.sideB,phase:m.phase,round:m.matchNumber?'#'+m.matchNumber+' · '+m.round:m.round,status:m.status,
-      table:m.table,score:[m.score,scoreDecisionSuffix(m.decision)].filter(Boolean).join(' '),sets:(m.sets??[]).map(s=>({sideAScore:s.sideAScore,sideBScore:s.sideBScore}))}));
+      table:displayTable(m),score:[m.score,scoreDecisionSuffix(m.decision)].filter(Boolean).join(' '),sets:(m.sets??[]).map(s=>({sideAScore:s.sideAScore,sideBScore:s.sideBScore}))}));
     if(workspaceRevision!==start||hasPendingRemoteWrites()||getTournamentStorageError())return;
     if(plan.player===true) {
       const fixtures=getMockRuntimeMatches(tournament).filter(m=>['LIVE','READY'].includes(m.status)&&m.startedAt&&m.table.startsWith('Tisch ')&&!m.sets?.length&&!m.extraTimeProgress&&canEditMockMatch(tournament,m.id)&&roster.has(m.sideA)&&roster.has(m.sideB)&&tournament.participantIds?.[m.sideA]&&tournament.participantIds?.[m.sideB]).map(m=>({matchId:m.id,aId:tournament.participantIds![m.sideA],bId:tournament.participantIds![m.sideB],startedAt:m.startedAt,bestOf:m.bestOf,requiresWinner:m.requiresWinner}));

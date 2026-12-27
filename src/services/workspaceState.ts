@@ -1,4 +1,5 @@
-import {eventPeople,confirmedEventIdentity,type EventPersonLinks} from '@/domain/eventPeople'
+import {type EventPersonLinks} from '@/domain/eventPeople'
+import {resolvedLinks} from '@/domain/eventRoster'
 import type {EventControlState} from './eventControlState'
 import {arrangeBooks,reconcilePairs,displayNumber,type NumberBook} from '@/domain/matchNumbering'
 import {localTournamentStorage as store} from './localTournamentStorage'
@@ -33,9 +34,10 @@ export function prepareNumbers(){
     for(const row of rows){
       const links=row.links
       if(!links||!Object.keys(links).length)continue
-      const people=eventPeople(row.members.flatMap(id=>byId.get(id)??[]))
-      const valid=new Set(people.filter(p=>confirmedEventIdentity(p,links)).map(p=>p.key))
-      for(const id of Object.keys(links))if(!valid.has(id)){delete links[id];changed=true}
+      const records=row.members.flatMap(id=>byId.get(id)??[])
+      const roster=catalog.find(e=>e.id===('eventId' in row?row.eventId:('id' in row?row.id:null)))?.roster??[]
+      const updated=resolvedLinks(roster,records,links)
+      if(JSON.stringify(updated)!==JSON.stringify(links)){row.links=updated;changed=true}
     }
     if(changed)store.setItem(key,JSON.stringify(rows))
   }

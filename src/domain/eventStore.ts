@@ -1,11 +1,11 @@
 import {getEventRuntimeSnapshot,getMockRuntimeMatches} from '@/services/mockRuntime'
 import {getAllMockTournaments} from '@/services/mockTournamentStore'
-import {eventPeople,type EventPersonLinks} from './eventPeople'
+import {type EventPersonLinks} from './eventPeople'
 import {saveEventControlState} from '@/services/eventControlState'
 import {localTournamentStorage as store,flushPendingLocalTournamentWrites,runLocalEventBatch} from '@/services/localTournamentStorage'
 import {events,books,EVENTS,INDEX} from '@/services/workspaceState'
 import {arrangeBooks} from './matchNumbering'
-import {validEventRoster,type EventRosterPerson} from '@/domain/eventRoster';
+import {resolvedLinks,validEventRoster,type EventRosterPerson} from '@/domain/eventRoster';
 import { eventControlState } from '@/services/eventControlState';
 import {reconcileEventVenue,validateEventVenue,type EventVenue} from '@/domain/eventVenue';
 export interface TournamentEvent {
@@ -38,7 +38,7 @@ export function putEvents(rows:TournamentEvent[]){
  arrangeBooks(books(),rows.filter(e=>e.source==='local'),JSON.parse(store.getItem(INDEX)??'[]'))
  store.setItem(EVENTS,JSON.stringify(rows))
 }
-export function saveEventInTransaction(draft:EventDraft,ownerId:string|null){
+export function saveEventInTransaction(draft:EventDraft,ownerId:string|null,updatedLinks?:EventPersonLinks){
  if(draft.cloud)throw new Error('Online-Veranstaltung muss in der Cloud gespeichert werden.');
  const live=draft.id?eventControlState(draft.id):undefined
  const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity,...(draft.roster===undefined?{}:{roster:structuredClone(draft.roster)})};
@@ -65,11 +65,8 @@ export function saveEventInTransaction(draft:EventDraft,ownerId:string|null){
    const affected=records.filter(t=>ids.includes(t.id)&&!old?.members.includes(t.id)).map(t=>t.name)
    throw Error('Zuordnung zu „'+candidate.name+'“ nicht möglich. „'+affected.join('“, „')+'“ hat bereits verbindliche Spielnummern. Zwei aktive Nummernkreise dürfen nicht zusammengeführt werden.')
  }
- const links=live?.links??old?.links
- if(links){
-  const keys=new Set(eventPeople(records).map(p=>p.key))
-  candidate.links=Object.fromEntries(Object.entries(links).filter(([key])=>keys.has(key)))
- }
+ const links=updatedLinks??live?.links??old?.links
+ if(links||candidate.roster)candidate.links=resolvedLinks(candidate.roster??[],records,links??{})
  if(live){
   if(!candidate.venue||!candidate.members.length)throw Error('Eine laufende Leitung benötigt Hallenplan und mindestens ein Turnier.')
   if(records.some(t=>!live.members.includes(t.id)&&getMockRuntimeMatches(t).some(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch '))))throw Error('Vor der Aufnahme bestehende Tischzuweisungen im Einzelturnier aufheben.')

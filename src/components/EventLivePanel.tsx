@@ -1,3 +1,5 @@
+import {ask} from './ask';
+import {editIdentity,identityVersion,identityPreview} from '@/services/eventIdentity';
 import { ConfirmAllReviews } from './ConfirmAllReviews';
 import {useContext} from 'react'
 import {WorkspaceView} from './workspaceView'
@@ -8,7 +10,7 @@ import {Link} from 'react-router-dom';
 import {SportResultEntry} from '@/components/SportResultEntry';
 import type {TournamentEvent} from '@/domain/eventStore';
 import {listEvents} from '@/domain/eventStore';
-import {eventPeople,confirmedEventIdentity,linkEventPeople,eventIdentityQuestions} from '@/domain/eventPeople';
+import {eventPeople,confirmedEventIdentity,eventIdentityQuestions} from '@/domain/eventPeople';
 import {requiresFinalApproval} from '@/domain/matchFinalization';
 import {sportScoring} from '@/domain/sportScoring';
 import {eventTableLimit} from '@/domain/eventVenue';
@@ -81,10 +83,18 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  }
  function identityAction(distinct:boolean,leftKey=personA,rightKey=personB){
   if(!state||!leftKey||!rightKey)return;
-  changeState(latest=>{
-   if(getEventRuntimeSnapshot(latest).active.length)throw new Error('Identitäten nur bei leerem Hallenplan ändern.');
-   return {...latest,links:linkEventPeople(eventPeople(getAllMockTournaments().filter(t=>latest.members.includes(t.id))),latest.links,leftKey,rightKey,distinct)};
-  });
+  decide(leftKey,rightKey,distinct?'different':'same');
+ }
+ function decide(left:string,right:string,kind:'detach'|'same'|'different'){
+   const version=identityVersion(event);
+   const games=identityPreview(event,left,right);
+   const names=people.filter(p=>p.key===left||p.key===right).map(p=>p.name+' ('+p.tournamentName+')').join(' und ');
+   void run(async()=>{
+     const question=kind==='detach'?'Nur diese Meldung lösen?':kind==='same'?'Als dieselbe Person führen?':'Als verschiedene Personen führen?';
+     if(!await ask([names,...games,'Bereits gespielte Ergebnisse und Platzierungen bleiben erhalten.'].join(' · '),'Zuordnung speichern',question))return;
+     await editIdentity(event,version,left,right,kind);
+     setPersonA('');setPersonB('');
+   });
  }
  function lifecycle(id:string,kind:'start'|'pause'|'resume'|'finish-break'){
   const t=getAllMockTournaments().find(t=>t.id===id);if(!t)throw new Error('Turnier fehlt.');
@@ -111,13 +121,13 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  return <section className="event-live-panel" aria-label="Zentrale Veranstaltungsleitung">
   <div className="card event-live-toolbar">
    <div><h2>Gemeinsamer Live-Hallenplan</h2><p className="muted">{snapshot.active.length} belegt · {snapshot.issues.length?'Belegung ungeklärt':state.venue.tables.filter(t=>!t.blocked&&!occupied.has(t.number)).length+' unbelegt'} · {snapshot.waiting.length} wartend</p></div>
-   <div className="actions"><button className="btn small" disabled={locked||stale||!!snapshot.active.length} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button>{snapshot.active.length>0&&<small>Zum Beenden zuerst {snapshot.active.length} aktive Tischzuweisungen abschließen oder aufheben.</small>}</div>
+   <div className="actions"><button className="btn small" disabled={locked||stale} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button>{snapshot.active.length>0&&<small>Zum Beenden zuerst {snapshot.active.length} aktive Tischzuweisungen abschließen oder aufheben.</small>}</div>
   </div>
   {stale&&<p role="alert" className="field-error">Veranstaltungskonfiguration geändert. Neue Zuweisungen gesperrt. Laufende Spiele beenden oder aufheben, dann Leitung neu aktivieren.</p>}
   {snapshot.issues.map((issue,index)=><p key={index} role="alert" className="field-error">{issue}</p>)}
   {storageError&&<p role="alert" className="field-error">{storageError}</p>}
   {error&&<p role="alert" className="field-error">{error}</p>}{message&&<p role="status" className="event-live-message">{message}</p>}
-  {questions.length>0&&<p className="event-live-warning">Namensgleiche Meldungen: {questions.length} offene Vergleiche. Ungeklärte gleichnamige Personen werden nicht gleichzeitig zugewiesen.{snapshot.active.length>0?' Der Abgleich ist nach Abschluss der laufenden Spiele verfügbar.':''}</p>}
+  {questions.length>0&&<p className="event-live-warning">Namensgleiche Meldungen: {questions.length} offene Vergleiche. Ungeklärte gleichnamige Personen werden nicht gleichzeitig zugewiesen.</p>}
   {snapshot.tournaments.some(t=>t.discipline==='TEAMS')&&<p className="event-live-warning">Bei Mannschaften kennt das System nur den Mannschaftsnamen, nicht die tatsächlichen Spieler. Personenkonflikte innerhalb von Mannschaften sind manuell zu prüfen.</p>}
   <div className="card event-live-floor" aria-label="Live-Tischbelegung">
    <div className="event-live-grid-scroll"><div className="event-live-grid" style={{gridTemplateColumns:'repeat('+state.venue.layout.columns+',minmax(116px,1fr))'}}>
@@ -185,10 +195,12 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    {error&&<p role="alert" className="field-error">{error}</p>}
   </LiveDialog>}
   {identityOpen&&<LiveDialog title="Teilnehmer verknüpfen" busy={locked} onClose={()=>setIdentityOpen(false)}>
-   <p className="muted">Wähle zwei Meldungen aus verschiedenen Wettbewerben. Bestätige dieselbe Person oder ausdrücklich verschiedene Personen. Doppelpartner werden einzeln aufgeführt. Identitätsänderungen sind nur ohne laufende Spiele möglich.</p>
-   <label className="field">Person 1<select value={personA} onChange={e=>setPersonA(e.target.value)}><option value="">Auswählen</option>{people.map(p=><option key={p.key} value={p.key}>{p.name} · {p.tournamentName}{confirmedEventIdentity(p,state.links)?' (geprüft)':''}</option>)}</select></label>
+   <p className="muted">Wähle zwei Meldungen aus verschiedenen Wettbewerben. Bestätige dieselbe Person oder ausdrücklich verschiedene Personen. Doppelpartner werden einzeln aufgeführt. Löse bei einer falschen Zuordnung zuerst die einzelne Meldung. Bei einer Doppelbelegung bleiben beide Spiele unverändert.</p>
+   <label className="field">Person 1<select value={personA} onChange={e=>{setPersonA(e.target.value);setPersonB('');}}><option value="">Auswählen</option>{people.map(p=><option key={p.key} value={p.key}>{p.name} · {p.tournamentName}{confirmedEventIdentity(p,state.links)?' (geprüft)':''}</option>)}</select></label>
    <label className="field">Person 2<select value={personB} onChange={e=>setPersonB(e.target.value)}><option value="">Auswählen</option>{people.filter(p=>p.tournamentId!==people.find(p=>p.key===personA)?.tournamentId).map(p=><option key={p.key} value={p.key}>{p.name} · {p.tournamentName}{confirmedEventIdentity(p,state.links)?' (geprüft)':''}</option>)}</select></label>
-   <div className="actions"><button className="btn primary" disabled={locked||stale||!personA||!personB||!!snapshot.active.length} onClick={()=>identityAction(false)}>Dieselbe Person</button><button className="btn" disabled={locked||stale||!personA||!personB||!!snapshot.active.length} onClick={()=>identityAction(true)}>Verschiedene Personen</button><button className="btn danger-outline" disabled={locked||stale||!!snapshot.active.length||!Object.keys(state.links).length} onClick={()=>changeState(s=>({...s,links:{}}))}>Verknüpfungen zurücksetzen</button></div>
+   <div className="actions"><button className="btn primary" disabled={locked||stale||!personA||!personB} onClick={()=>identityAction(false)}>Dieselbe Person</button><button className="btn" disabled={locked||stale||!personA||!personB} onClick={()=>identityAction(true)}>Verschiedene Personen</button><button className="btn danger-outline" disabled={locked||stale||!state.links[personA]} onClick={()=>decide(personA,'','detach')}>Meldung 1 lösen</button></div>
+   {personA&&state.links[personA]&&<p>Verknüpft mit {people.filter(p=>p.key!==personA&&state.links[p.key]?.identity===state.links[personA].identity).map(p=>p.name+' · '+p.tournamentName).join(', ')||'keiner weiteren Meldung'}</p>}
+   {error&&<Link className="btn" onClick={()=>setIdentityOpen(false)} to={'/events/schedule?event='+event.id+'&view=hall'}>Hallenplan öffnen</Link>}
    {questions.length>0&&<button className="btn small" disabled={locked} onClick={()=>{setIdentityOpen(false);setIdentityDeferred(false);}}>Zum geführten Namensabgleich ({questions.length})</button>}
    {error&&<p role="alert" className="field-error">{error}</p>}
   </LiveDialog>}

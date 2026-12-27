@@ -1,3 +1,4 @@
+import {saveRoster} from '@/services/eventIdentity';
 import {resizeEventVenue} from '@/domain/eventVenue'
 import {Transfer} from '@/components/WorkspaceStatus'
 import {DeviceEntries,SyncLabel} from '@/components/DeviceEntries'
@@ -261,9 +262,9 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    if(alive.current){setEvents(old=>old.map(e=>e.id===saved.id?saved:e));setMessage('Hallenplan gespeichert.');}
   }finally{if(alive.current)setSavingEvent(false);}
  }
- async function persistRoster(roster:EventRosterPerson[]){
+ async function persistRoster(roster:()=>EventRosterPerson[]){
    if(!event||event.source!=='local'||savingEvent)throw new Error('Veranstaltung nicht verfügbar.');
-   setSavingEvent(true);try{const saved=await saveEvent({...event,roster},ownerId);eventSeq.current++;if(alive.current)setEvents(old=>old.map(e=>e.id===saved.id?saved:e));}finally{if(alive.current)setSavingEvent(false);}
+   setSavingEvent(true);try{const saved=await saveRoster(event,roster);eventSeq.current++;if(alive.current)setEvents(old=>old.map(e=>e.id===saved.id?saved:e));}finally{if(alive.current)setSavingEvent(false);}
   }
   const editorCatalog=editor?.source==='online'?online:local;
  const occupied=editor?occupiedEventMembers(events,{id:editor.id,source:editor.source,ownerId:editor.source==='online'?ownerId:null}):new Set<string>();

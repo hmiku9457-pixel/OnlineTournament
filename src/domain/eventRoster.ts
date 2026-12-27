@@ -21,7 +21,7 @@ export function reconcileEventRoster(saved:EventRosterPerson[],tournaments:DemoT
  const byKey=new Map(entries.map(p=>[p.key,p])),used=new Set<string>();
  const roster=saved.map(p=>({...p,keys:p.keys.filter(key=>{
   const e=byKey.get(key);
-  if(!e||participantNameKey(e.name)!==participantNameKey(p.name)||used.has(key))return false;
+  if(!e||used.has(key))return false;
   used.add(key);return true;
  })}));
  for(const e of entries)if(!used.has(e.key)){
@@ -36,10 +36,10 @@ export function rosterLinks(saved:EventRosterPerson[],tournaments:DemoTournament
  const entries=eventPeople(tournaments.filter(t=>t.discipline!=='TEAMS')),byKey=new Map(entries.map(p=>[p.key,p]));
  const links:EventPersonLinks={};
  for(const p of saved){
-  const valid=p.keys.filter(key=>{const e=byKey.get(key);return !!e&&participantNameKey(e.name)===participantNameKey(p.name);});
+  const valid=p.keys.filter(key=>{const e=byKey.get(key);return !!e;});
   const unique=new Set(valid.map(k=>byKey.get(k)!.tournamentId));
-  if(unique.size!==valid.length)continue;
-  for(const key of valid)links[key]={identity:p.id,nameKey:participantNameKey(p.name)};
+  if(unique.size!==valid.length)throw Error('Eine Person darf nicht zweimal im selben Wettbewerb gemeldet sein.');
+  for(const key of valid)links[key]={identity:p.id,nameKey:participantNameKey(byKey.get(key)!.name)};
  }
  return links;
 }
@@ -54,4 +54,23 @@ export function randomRosterPairs(ids:readonly string[],random:()=>number=Math.r
  const pairs:[string,string][]=[];
  while(rest.length>=2)pairs.push([rest.shift()!,rest.shift()!]);
  return {pairs,remaining:rest};
+}
+
+// Stable registration keys survive spelling changes. Only explicit negative
+// answers are carried across a roster merge, never inferred from different IDs.
+export function resolvedLinks(roster:EventRosterPerson[],tournaments:DemoTournament[],old:EventPersonLinks):EventPersonLinks{
+ const explicit=rosterLinks(roster,tournaments);
+ const result:EventPersonLinks={};
+ const mapping=new Map<string,string>();
+ for(const p of eventPeople(tournaments)){
+   const link=old[p.key],target=explicit[p.key]??link;
+   if(!target)continue;
+   result[p.key]={identity:target.identity,nameKey:participantNameKey(p.name)};
+   if(link)mapping.set(link.identity,target.identity);
+ }
+ for(const [key,link] of Object.entries(result)){
+   const excluded=(old[key]?.distinctIdentities??[]).map(id=>mapping.get(id)).filter((id):id is string=>!!id&&id!==link.identity);
+   if(excluded.length)link.distinctIdentities=[...new Set(excluded)];
+ }
+ return result;
 }

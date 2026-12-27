@@ -225,6 +225,8 @@ export function prepareJournal(
     const d = next.find((n) => n.book.id === p.book.id);
     return (
       !d ||
+      canonical(p.event?.links??{}) !== canonical(d.event?.links??{}) ||
+      canonical(p.event?.roster??[]) !== canonical(d.event?.roster??[]) ||
       canonical(p.book.members) !== canonical(d.book.members) ||
       d.book.active.length !== p.book.active.length ||
       d.tournaments.some(

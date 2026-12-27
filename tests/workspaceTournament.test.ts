@@ -350,3 +350,60 @@ describe('EP 1.7 · Struktur im Spielbetrieb',()=>{
   expect(Object.keys(copy.event!.links!)).not.toContain(a.key)
  })
 })
+
+describe('EP2 · Identitäten und Belegung', () => {
+  it('A01/A03: eine korrigierte Zuordnung bleibt nach Neustart verbindlich', async () => {
+    const w = await boot();
+    const a=await w.create('Einzel','ROUND_ROBIN',4), b=await w.create('Weitere','ROUND_ROBIN',4);
+    const {saveEvent}=await import('@/domain/eventStore');
+    const {createEventVenue}=await import('@/domain/eventVenue');
+    const {activateEventControl,deactivateEventControl}=await import('@/services/eventControl');
+    const {eventPeople,eventPersonRelation}=await import('@/domain/eventPeople');
+    const {editIdentity,identityVersion}=await import('@/services/eventIdentity');
+    const e=await saveEvent({name:'Probe',source:'local',members:[a.id,b.id],capacity:3,venue:createEventVenue(3)},null);
+    await activateEventControl(e);
+    const people=eventPeople([a,b]);
+    const left=people[0],right=people[4];
+    const change=async(kind:'same'|'different'|'detach')=> {
+      const current=w.state.events()[0];
+      await editIdentity(current,identityVersion(current),left.key,right.key,kind);
+    };
+    await change('different');
+    await deactivateEventControl(e.id);
+    await change('same');
+    await activateEventControl(w.state.events()[0]);
+    const next=await boot(w.db);
+    const state=next.control.eventControlState(e.id)!;
+    expect(eventPersonRelation(left,right,state.links)).toBe('same');
+    const ta=await next.start(a),tb=await next.start(b);
+    const game=(t:typeof a,name:string)=>next.matches(t).find(m=>[m.sideA,m.sideB].includes(name))!;
+    expect(next.runtime.assignMockEventMatch(e.id,game(ta,left.name).id,2)).toBeNull();
+    await next.flush();
+    expect(next.runtime.assignMockEventMatch(e.id,game(tb,right.name).id,1)).toMatch(/anderen Spiel/);
+    const identity=await import('@/services/eventIdentity');
+    const cur=next.state.events()[0], before=identity.identityVersion(cur);
+    await identity.editIdentity(cur,before,left.key,right.key,'detach');
+    expect(eventPersonRelation(left,right,next.control.eventControlState(e.id)!.links)).toBe('unknown');
+    await expect(identity.editIdentity(cur,before,left.key,right.key,'same')).rejects.toThrow(/geändert/);
+    expect(next.runtime.assignMockEventMatch(e.id,game(tb,right.name).id,1)).toBeNull();
+    await next.flush();
+    const after=next.state.events()[0];
+    await expect(identity.editIdentity(after,identity.identityVersion(after),left.key,right.key,'same')).rejects.toThrow(/Tisch/);
+    expect(next.runtime.getEventRuntimeSnapshot(next.control.eventControlState(e.id)!).active).toHaveLength(2);
+  });
+  it('A06: fehlerhafte Zuordnung rollt die gesamte Meldung zurück', async () => {
+    const w=await boot();
+    const a=await w.create('Einzel','ROUND_ROBIN',4);
+    const {saveEvent}=await import('@/domain/eventStore');
+    const {saveRoster}=await import('@/services/eventIdentity');
+    const e=await saveEvent({name:'Probe',source:'local',members:[a.id],capacity:null},null);
+    const before=w.snapshot();
+    await expect(saveRoster(e,()=>{
+      w.store.removeMockParticipantPrestart(a.id,a.participantNames![0]);
+      return [{id:'',name:'Ungültig',keys:[]}];
+    })).rejects.toThrow();
+    await w.flush();
+    expect(w.snapshot()).toEqual(before);
+    expect((await boot(w.db)).snapshot()).toEqual(before);
+  });
+});

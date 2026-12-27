@@ -1,3 +1,4 @@
+import {displayTable} from '@/domain/displayTable';
 import {reviewAll} from './reviewAll';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {createMockTournament,updateMockTournamentStatus,getAllMockTournaments} from '@/services/mockTournamentStore';
@@ -54,6 +55,11 @@ describe('central event allocator',()=>{
   snapshot=getEventRuntimeSnapshot(eventControlState(state.eventId)!);
   expect(snapshot.active.map(e=>e.match.physicalTable)).toEqual([4]);
   expect(snapshot.active[0].match.table).toBe('Tisch 1');
+  expect(displayTable(snapshot.active[0].match)).toBe('Tisch 4');
+  expect(moveMockMatchToTable(b,matchB.id,'Tisch 2')).toBe(true);
+  expect(displayTable(getMockRuntimeMatches(b)[0])).toBe('Tisch 2');
+  expect(displayTable({eventId:'test',table:'Tisch 1'})).toBe('Spielort ungeklärt');
+  expect(displayTable({table:'Tisch 1'})).toBe('Tisch 1');
   expect(unassignMockMatch(b,matchB.id)).toBe(true);
   expect(getEventRuntimeSnapshot(state).active).toEqual([]);
  });

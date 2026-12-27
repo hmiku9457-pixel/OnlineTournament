@@ -1,3 +1,4 @@
+import {displayTable} from '@/domain/displayTable';
 import { ConfirmAllReviews } from '@/components/ConfirmAllReviews';
 import {ApprovalRows} from '@/components/ApprovalRows'
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
@@ -699,7 +700,7 @@ export function TournamentControlPage() {
       ...getSwissRoundRobinMatches(phaseClockSource.tournament, stage),
       ...getSwissCutoffSetMatches(phaseClockSource.tournament, stage),
     ] : []),
-  ]), [phaseClockSource]);
+  ]).map(match=>({...match,table:displayTable(match)})), [phaseClockSource]);
   const filteredTournamentMatches = useMemo(() => filterControlMatches(allTournamentMatches, matchFilters), [allTournamentMatches, matchFilters]);
   const matchFilterPhases = useMemo(() => [...new Set(allTournamentMatches.map((match) => match.phase))], [allTournamentMatches]);
   const matchFilterTables = useMemo(() => [...new Set(allTournamentMatches.map((match) => match.table).filter((table) => table.startsWith('Tisch ')))], [allTournamentMatches]);
@@ -1619,7 +1620,7 @@ export function TournamentControlPage() {
                         </div>
                       )}
                     </div>
-                    <span className="badge">{venueMessage(match.table)}</span>
+                    <span className="badge">{venueMessage(displayTable(match))}</span>
                     <div className="queue-row-actions">
                       <>
                         {isMockThirdPlaceMatch(match.id) && (
@@ -1830,7 +1831,7 @@ export function TournamentControlPage() {
                   <td>{match.phase}<div className="muted">{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</div></td>
                   <td><strong>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>}</strong><div>{match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</div></td>
                   <td>{formatMockMatchRest(match, 'A')} / {formatMockMatchRest(match, 'B')}</td>
-                  <td>{venueMessage(match.table)}</td><td>{match.score} {match.extraTimeProgress ? 'n.V. · LIVE' : scoreDecisionSuffix(match.decision)}</td>
+                  <td>{venueMessage(displayTable(match))}</td><td>{match.score} {match.extraTimeProgress ? 'n.V. · LIVE' : scoreDecisionSuffix(match.decision)}</td>
                   <td><div className="actions compact-actions"><button className="btn small" type="button" onClick={() => setAdminEditMatchId(match.id)}>Ergebnis anzeigen</button>{match.status === 'FINISHED' && canEditMockMatch(tournament, match.id) && <button className="btn small" type="button" onClick={() => setAdminEditMatchId(match.id)}>Bearbeiten</button>}</div></td>
                 </tr>
               ))}</tbody>
