@@ -28,6 +28,10 @@ Eine Implementierung gilt erst nach erfolgreicher CI als automatisch geprüft. E
 Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md). Externe Sicherungen sind erst nach Konfiguration und nachgewiesener Wiederherstellung aktiv. API-weite Drosselung und vollständige unabhängige Qualifikationsberechnung sind offene Infrastruktur-/Architekturaufgaben.
 
 
+## Entwicklungspaket 2.5 · 27.12.2026
+
+[Zusatzpaket Testinfrastruktur](ENTWICKLUNGSPAKET_2_5.md) abgeschlossen, [Build 1164](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52124220844) veröffentlicht. 740/740 Tests, unveränderte fachliche Abdeckung und vollständige Pflicht-CI. Ab jetzt gilt die [vierstufige Teststrategie](../AGENTS.md). EP3 und der restliche Ortsturnierplan bleiben unverändert.
+
 ## Entwicklungspaket 2 · 27.12.2026
 
 [Version 0.2.4](ENTWICKLUNGSPAKET_2.md) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296). Die zentrale Turnierleitung und die Einzelansicht arbeiten mit verbindlichen Personenzuordnungen und physischen Hallentischen. Der Server prüft die Belegung vor dem Speichern. Geräteübergabe und Offline-Fortsetzung sind Teil der [technischen Prüfungen](DEVELOPMENT.md). Der manuelle Kurztest auf den Einsatzgeräten wurde laut Turnierleitung vollständig bestanden. Die Hallenprobe bleibt offen.

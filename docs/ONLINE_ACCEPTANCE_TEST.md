@@ -4,6 +4,8 @@
 
 **Manuelle EP2-Abnahme bestanden.** Die Turnierleitung hat alle Nachtests als erfolgreich gemeldet. Den erfolgreichen Nachtest von EP1.8 nur bei Abweichungen wiederholen. Die automatische Prüfung läuft mit synthetischen Daten. Der Einsatz in der Halle braucht eine separate Probe.
 
+EP2 wurde mit Build 1163 manuell abgenommen. [Build 1164](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52124220844) enthält ausschließlich Änderungen der Testinfrastruktur und Dokumentation; die vollständigen technischen Prüfungen wurden wiederholt.
+
 ## Vorbereitung
 
 Änderungen sichern. Alle Turnier-Tabs schließen und online neu öffnen. Links unten auf beiden Geräten `v0.2.4 · Build 1163 · 90534306` kontrollieren. Dasselbe Testkonto in zwei getrennten Browserprofilen A und B verwenden. Vorher auf beiden einen Offline-Neustart testen. Das Zuschauerfenster im Profil der aktiven Leitung öffnen. Eine separate Veranstaltung mit fiktiven Daten anlegen. Niemals für diese Probe die Browserdaten löschen.

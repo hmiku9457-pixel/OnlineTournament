@@ -20,13 +20,14 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-Version **0.2.4** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296)
+Version **0.2.4** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1164](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52124220844)
 
-EP2 coordinates physical tables and individual players across singles and doubles. One organizer controls the event at a time. A planned handover verifies pending results before releasing the event. An external V2 backup can continue the event offline on a prepared replacement device using the same account. The on-site rehearsal is still pending.
+EP2 coordinates physical tables and individual players across singles and doubles. One organizer controls the event at a time. A planned handover verifies pending results before releasing the event. An external V2 backup can continue the event offline on a prepared replacement device using the same account. EP2 passed the organizer’s manual acceptance checks. The on-site rehearsal is still pending. EP2.5 adds test diagnostics and targeted checks without changing application behavior.
 
 - [Gerätewechsel, Hallenbetrieb und Prüfnachweise](docs/ENTWICKLUNGSPAKET_2.md)
 - [Manueller Kurztest](docs/ONLINE_ACCEPTANCE_TEST.md)
 - [Betrieb, Nummernkreise und Offline-Abgleich](docs/ENTWICKLUNGSPAKET_1.md)
+- [EP2.5 Testinfrastruktur und Prüfbericht](docs/ENTWICKLUNGSPAKET_2_5.md)
 - [Development and release checks](docs/DEVELOPMENT.md)
 
 ## Stack
