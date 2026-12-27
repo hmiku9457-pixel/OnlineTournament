@@ -81,6 +81,20 @@ try {
     await p.locator('.quick-score [role=alert]').waitFor();
     await quick.fill('7 -5 10');
     await quick.press('Enter');
+    await p.locator('.quick-score-preview').waitFor();
+    assert.equal(await p.locator(tables).count(), n + 1, 'preview does not release the table');
+    assert.equal(await screen.locator(tables).count(), n + 1);
+    assert.ok((await p.locator('.quick-score-preview').innerText()).includes('11:7'));
+    if (n === 1) {
+      // Held Enter may not commit; a corrected preview is still non-binding.
+      await quick.dispatchEvent('keydown', { key: 'Enter', repeat: true });
+      await p.locator('.quick-score-preview').waitFor();
+      await button('Ergebnis korrigieren').click();
+      await p.waitForFunction(() => document.activeElement?.matches('.quick-score input'));
+      await quick.fill('7 -5 10');
+      await quick.press('Enter');
+    }
+    await quick.press('Enter');
     await count(p, tables, n);
     await count(screen, tables, n);
   }
@@ -101,6 +115,8 @@ try {
     .click();
   await quick.fill('-7 -9');
   await quick.press('Enter');
+  await p.locator('.quick-score-preview').waitFor();
+  await button('Endergebnis bestätigen').click();
   await count(p, checks, 2);
   await p.locator('.control-approval-sets').getByText('7:11 · 9:11', { exact: true }).waitFor();
   await p.locator(checks).first().click();
@@ -108,17 +124,91 @@ try {
   await p.goto(base + '#/tournaments/' + t + '/control');
   await button('Ergebnisse prüfen und freigeben').click();
   await count(p, checks, 1);
-  assert.equal(await p.locator('.control-approval-bulk').count(), 0);
-  await p.locator(checks).click();
+  const all = button('Alle Ergebnisse bestätigen');
+  await all.click();
+  const confirm = p.getByRole('dialog', { name: 'Alle Ergebnisse bestätigen?' });
+  await confirm.waitFor();
+  assert.ok((await confirm.innerText()).includes('1 noch offene Begegnung'));
+  assert.ok((await confirm.innerText()).includes('nächste Schweizer Runde'));
+  await confirm.getByRole('button', { name: 'Abbrechen' }).click();
+  await count(p, checks, 1);
+  await all.click();
+  // A changed result while the second confirmation is open invalidates the consent.
+  await p.evaluate(async (id) => {
+    const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
+    const { getMockApprovalReviewMatches, getMockStoredResult, completeMockMatch } = await import('/src/services/mockRuntime.ts');
+    const { flushPendingLocalTournamentWrites: flush } = await import('/src/services/localTournamentStorage.ts');
+    const remaining = getMockApprovalReviewMatches(getMockTournament(id)).find(m => !getMockStoredResult(m.id)?.reviewConfirmed);
+    completeMockMatch(remaining.id, [{number:1,sideAScore:11,sideBScore:1},{number:2,sideAScore:11,sideBScore:2}], 'FINISHED', true);
+    await flush();
+  }, t);
+  await confirm.getByRole('button', { name: 'Verbindlich alle bestätigen' }).click();
+  await p.locator('.control-approval-modal [role=alert]').getByText(/inzwischen geändert/).waitFor();
+  await count(p, checks, 1);
+  await all.click();
+  await confirm.getByRole('button', { name: 'Verbindlich alle bestätigen' }).click();
   await count(p, checks, 0);
   await p.waitForFunction(async (id) => {
     const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
     const { getMockRuntimeMatches } = await import('/src/services/mockRuntime.ts');
     return getMockRuntimeMatches(getMockTournament(id)).some((m) => m.round === 'Runde 2');
   }, t);
+  // Second round: finish isolated fixtures, then use event-wide bulk review.
+  await p.evaluate(async (id) => {
+    const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
+    const { getMockRuntimeMatches, completeMockMatch } = await import('/src/services/mockRuntime.ts');
+    const { flushPendingLocalTournamentWrites: flush } = await import('/src/services/localTournamentStorage.ts');
+    const tournament = getMockTournament(id);
+    getMockRuntimeMatches(tournament).filter(m => m.round === 'Runde 2').forEach(m =>
+      completeMockMatch(m.id, [{number:1,sideAScore:11,sideBScore:7},{number:2,sideAScore:11,sideBScore:8}], 'FINISHED', true));
+    await flush();
+  }, t);
+  await p.goto(url + '&view=hall');
+  await button('Turnierleitung').click();
+  await button('Abschlusskontrolle').click();
+  await count(p, checks, 2);
+  await all.click();
+  await confirm.waitFor();
+  assert.ok((await confirm.innerText()).includes('2 noch offene Begegnungen'));
+  await confirm.getByRole('button', { name: 'Abbrechen' }).click();
+  await count(p, checks, 2);
+  await ctx.setOffline(true);
+  await all.click();
+  await confirm.getByRole('button', { name: 'Verbindlich alle bestätigen' }).click();
+  await p.waitForFunction(async (id) => {
+    const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
+    const { getMockRuntimeMatches } = await import('/src/services/mockRuntime.ts');
+    return getMockRuntimeMatches(getMockTournament(id)).some(m => m.round === 'Runde 3');
+  }, t);
+  await ctx.setOffline(false);
+  await p.evaluate(async (id) => {
+    const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
+    const { getMockRuntimeMatches, completeMockMatch } = await import('/src/services/mockRuntime.ts');
+    const { flushPendingLocalTournamentWrites: flush } = await import('/src/services/localTournamentStorage.ts');
+    getMockRuntimeMatches(getMockTournament(id)).filter(m => m.round === 'Runde 3').forEach(m =>
+      completeMockMatch(m.id, [{number:1,sideAScore:11,sideBScore:7},{number:2,sideAScore:11,sideBScore:8}], 'FINISHED', true));
+    await flush();
+  }, t);
+  await p.goto(base + '#/tournaments/' + t + '/control');
+  await button('Ergebnisse prüfen und freigeben').click();
+  await all.click();
+  await confirm.getByText(/gesamte Turnier/).waitFor();
+  await confirm.getByRole('button', { name: 'Verbindlich alle bestätigen' }).click();
+  await p.waitForFunction(async (id) => {
+    const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
+    return getMockTournament(id).status === 'FINISHED';
+  }, t);
+  await p.reload();
+  await p.waitForFunction(async (id) => {
+    const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
+    const { getMockStageMatches, getMockStoredResult } = await import('/src/services/mockRuntime.ts');
+    const tournament = getMockTournament(id);
+    return tournament.status === 'FINISHED' && getMockStageMatches(tournament, tournament.stages[0])
+      .every(m => getMockStoredResult(m.id)?.reviewConfirmed);
+  }, t);
   assert.deepEqual(errors, []);
   console.log(
-    'EP 1.7 browser passed: hall, offline projectors, scores, correction and mandatory reviews',
+    'EP 1.7/1.8 browser passed: hall, offline projectors, explicit quick-score confirmation, correction, individual and bulk reviews',
   );
 } catch (e) {
   console.error(

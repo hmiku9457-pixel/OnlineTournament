@@ -4,7 +4,7 @@ import { eventControlForTournament,eventControlState,type EventControlState } fr
 import { eventSidePeople,eventPersonConflict } from '@/domain/eventPeople';
 import { eligibleEventTables,eventTableLimit } from '@/domain/eventVenue';
 import { participantId, participantName } from '@/domain/participantIdentity';
-import { localTournamentStorage } from '@/services/localTournamentStorage';
+import { localTournamentStorage, isRemoteTournamentStorage, runLocalEventBatch, runRemoteTournamentBatch } from '@/services/localTournamentStorage';
 import { groupLetter } from '@/domain/groupLabels';
 import { isParticipantWithdrawn, saveParticipantWithdrawal, removeParticipantWithdrawal, markWithdrawalRestoreEligibility, getWithdrawalRestoreEligibility, saveWithdrawalTiming, type WithdrawalTiming } from '@/services/mockWithdrawals';
 import { reconcilePrestartDraws, reconcileQualifiedDraw } from '@/services/mockDrawStore';
@@ -1802,33 +1802,83 @@ export function getMockApprovalReviewMatches(tournament: DemoTournament): MockRu
     || Number(match.id.match(/-sw-r(\d+)-m\d+$/)?.[1] ?? 0) === pending.round);
 }
 
-/** Persistent individual review checks. The last check automatically triggers
- * the same audited/validated progress approval as the bulk approval button. */
+/** Freeze the exact review scope and scores displayed before a bulk confirmation.
+ * Clock and rest-time counters deliberately do not participate. */
+export function getMockApprovalReviewSnapshot(tournament: DemoTournament) {
+  const pending = getPendingMockApproval(tournament);
+  if (!pending) return null;
+  const matches = getMockApprovalReviewMatches(tournament);
+  const results = readResults();
+  const remaining = matches.filter(match => !results.find(r => r.matchId === match.id)?.reviewConfirmed).length;
+  return {
+    remaining,
+    pending,
+    token: JSON.stringify([tournament.id, pending, matches.map(match => [
+      match.id, match.sideA, match.sideB, match.status, match.bestOf, match.sport, match.requiresWinner,
+      results.find(r => r.matchId === match.id) ?? null,
+    ])]),
+  };
+}
+
+function validReviewResult(match: MockRuntimeMatch, result: StoredMatchResult | undefined): result is StoredMatchResult {
+  return !!result && match.status === 'FINISHED' && result.status === 'FINISHED' &&
+    (!!result.forcedWinner || !!result.thirdPlaceSkipped ||
+      (!validateCompleteResult(match.sport, match.bestOf, result.sets, match.requiresWinner, result.decisionSide) &&
+       !validateScoreDecision(match.sport, result.sets, result.decisionSide, result.decision)));
+}
+
+/** Both review paths record actual checks and use exactly the same progression guard. */
+function confirmReviewMatches(latest: DemoTournament, reviewMatches: MockRuntimeMatch[], targets: MockRuntimeMatch[]) {
+  const results = readResults();
+  if (!targets.length || targets.some(match => !validReviewResult(match, results.find(r => r.matchId === match.id)))) return null;
+  const newlyChecked = targets.filter(match => !results.find(r => r.matchId === match.id)?.reviewConfirmed);
+  const ids = new Set(newlyChecked.map(match => match.id));
+  if (ids.size) {
+    writeResults(results.map(entry => ids.has(entry.matchId) ? { ...entry, adminConfirmed: true, reviewConfirmed: true } : entry));
+    newlyChecked.forEach(match => recordMockAudit({ tournamentId: latest.id, matchId: match.id,
+      actor: 'Turnierleitung (Abschlusskontrolle)', action: 'RESULT_CONFIRMED',
+      description: `Begegnung ${match.sideA} – ${match.sideB} bei der Abschlusskontrolle geprüft` }));
+  }
+  const checked = new Set(readResults().filter(entry => entry.reviewConfirmed && entry.status === 'FINISHED').map(entry => entry.matchId));
+  if (reviewMatches.some(entry => !checked.has(entry.id))) return { advanced: null };
+  return { advanced: approveMockProgress(latest) };
+}
+
+/** Persistent individual review checks. The last check triggers audited progression. */
 export function confirmMockApprovalReviewMatch(tournament: DemoTournament, matchId: string): {
   advanced: MockProgressApproval | null;
 } | null {
-  const latest = getAllMockTournaments().find((entry) => entry.id === tournament.id) ?? tournament;
-  const pending = getPendingMockApproval(latest);
-  if (!pending) return null;
+  const latest = getAllMockTournaments().find(entry => entry.id === tournament.id);
+  if (!latest || !getPendingMockApproval(latest)) return null;
   const reviewMatches = getMockApprovalReviewMatches(latest);
-  const match = reviewMatches.find((entry) => entry.id === matchId);
-  if (!match || match.status !== 'FINISHED') return null;
-  const results = readResults();
-  const previous = results.find((entry) => entry.matchId === matchId);
-  // This also permits stored walkovers: they have a valid finished result,
-  // even when they contain no played sets.
-  if (!previous || previous.status !== 'FINISHED') return null;
-  if (!previous.reviewConfirmed) {
-    writeResults(results.map((entry) => entry.matchId === matchId
-      ? { ...entry, adminConfirmed: true, reviewConfirmed: true } : entry));
-    recordMockAudit({ tournamentId: latest.id, matchId,
-      actor: 'Turnierleitung (Abschlusskontrolle)', action: 'RESULT_CONFIRMED',
-      description: `Begegnung ${match.sideA} – ${match.sideB} bei der Abschlusskontrolle geprüft` });
-  }
-  const checked = new Set(readResults().filter((entry) => entry.reviewConfirmed && entry.status === 'FINISHED')
-    .map((entry) => entry.matchId));
-  if (reviewMatches.some((entry) => !checked.has(entry.id))) return { advanced: null };
-  return { advanced: approveMockProgress(latest) };
+  const match = reviewMatches.find(entry => entry.id === matchId);
+  return match ? confirmReviewMatches(latest, reviewMatches, [match]) : null;
+}
+
+/** All-or-nothing explicit checks for precisely the snapshot approved by the director.
+ * Caller must flush pending writes before entering the synchronous batch. */
+export function confirmAllMockApprovalReviewMatches(tournamentId: string, expectedToken: string): {
+  advanced: MockProgressApproval | null;
+} {
+  const batch = isRemoteTournamentStorage() ? runRemoteTournamentBatch : runLocalEventBatch;
+  return batch(() => {
+    const latest = getAllMockTournaments().find(entry => entry.id === tournamentId);
+    const snapshot = latest && getMockApprovalReviewSnapshot(latest);
+    if (!latest || !snapshot || !snapshot.remaining || snapshot.token !== expectedToken) {
+      throw new Error('Die Abschlusskontrolle wurde inzwischen geändert. Bitte alle aktuellen Ergebnisse erneut prüfen.');
+    }
+    const matches = getMockApprovalReviewMatches(latest);
+    // Validate the entire scope before any mutation, including earlier individual checks.
+    const results = readResults();
+    if (matches.some(match => !validReviewResult(match, results.find(r => r.matchId === match.id)))) {
+      throw new Error('Mindestens ein Ergebnis ist unvollständig oder ungültig. Bitte korrigieren.');
+    }
+    const outcome = confirmReviewMatches(latest, matches, matches);
+    if (!outcome || (!outcome.advanced && !snapshot.pending.awaitingCutoff)) {
+      throw new Error('Die verbindliche Freigabe ist nicht möglich. Bitte die Ergebnisse erneut prüfen.');
+    }
+    return outcome;
+  });
 }
 
 export function approveMockProgress(tournament: DemoTournament): MockProgressApproval | null {

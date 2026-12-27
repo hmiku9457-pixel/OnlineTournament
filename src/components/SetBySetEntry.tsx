@@ -40,6 +40,7 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
   const [correctionValues, setCorrectionValues] = useState<string[]>([]);
   const [correctionError, setCorrectionError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [quickPreviewKey, setQuickPreviewKey] = useState('');
   const wins = useMemo(() => winsFromSets(playedSets), [playedSets]);
   const currentSetNumber = playedSets.length + 1;
   const rules = sportScoring(match.sport);
@@ -51,6 +52,10 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
   // Runtime/clock updates create a fresh match.sets array even when its contents
   // have not changed. Only a real change of game or score may reset the editor.
   const storedSetsKey = storedResultSnapshot(match.sets);
+  const quickKey = JSON.stringify([match.id, storedSetsKey, match.status, match.sideA, match.sideB, match.bestOf, match.sport, match.score, match.table, match.startedAt, match.eventId, match.physicalTable]);
+  const quickOpen = directorEntry && rules.shortSetEntry && (!alreadyFinished || allowEditFinished) && !editingFinished && !correctionOpen;
+  const quickPreview = quickOpen && quickPreviewKey === quickKey;
+  if (quickPreviewKey && !quickPreview) setQuickPreviewKey('');
   useEffect(() => {
     setPlayedSets(JSON.parse(storedSetsKey) as MatchSet[]);
     setCurrentValue('');
@@ -170,7 +175,8 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
 
   return (
     <div className={compact ? 'set-by-set-entry compact' : 'set-by-set-entry'}>
-      {directorEntry&&rules.shortSetEntry&&(!alreadyFinished||allowEditFinished)&&!editingFinished&&!correctionOpen&&<QuickScore key={match.id+storedSetsKey} match={match} onSaved={onSaved} onCompleted={onCompleted}/>}
+      {quickOpen && <QuickScore key={quickKey} match={match} onSaved={onSaved} onCompleted={onCompleted} onPreviewChange={open => setQuickPreviewKey(open ? quickKey : '')}/>}
+      {!quickPreview && <>
       <div className="set-entry-scoreline">
         <span>{match.sideA}{sideARecord && <em className="swiss-record">{sideARecord}</em>}</span>
         <strong>{alreadyFinished && match.score === 'W.O.' ? 'W.O.' : `${wins.a}:${wins.b}`}</strong>
@@ -298,6 +304,7 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
         </div>
       )}
       {error && <div className="field-error">{error}</div>}
+      </>}
     </div>
   );
 }

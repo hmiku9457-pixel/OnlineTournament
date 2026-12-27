@@ -12,11 +12,13 @@ export function ApprovalRows({
   unreviewedMatches,
   openApprovalMatchCorrection,
   confirmApprovalReviewMatch,
+  disabled = false,
 }: {
   tournament: Parameters<typeof canEditMockMatch>[0];
   unreviewedMatches: MockRuntimeMatch[];
   openApprovalMatchCorrection: (id: string) => void;
   confirmApprovalReviewMatch: (id: string) => void;
+  disabled?: boolean;
 }) {
   return (
     <div
@@ -70,7 +72,7 @@ export function ApprovalRows({
                 <button
                   className="btn small"
                   type="button"
-                  disabled={!canEditMockMatch(tournament, match.id)}
+                  disabled={disabled || !canEditMockMatch(tournament, match.id)}
                   title={
                     canEditMockMatch(tournament, match.id)
                       ? 'Ergebnis direkt korrigieren'
@@ -84,6 +86,7 @@ export function ApprovalRows({
                 <button
                   className="btn small control-approval-check"
                   type="button"
+                  disabled={disabled}
                   title="Ergebnis geprüft und bestätigt"
                   aria-label={`Ergebnis von ${match.sideA} gegen ${match.sideB} bestätigen`}
                   onClick={() => confirmApprovalReviewMatch(match.id)}

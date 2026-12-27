@@ -7,7 +7,7 @@ import {
   completeMockMatch, getMockStageMatches, getPendingSwissCutoff, getSwissCutoffHistory,
   getMockRuntimeMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, beginSwissCutoffSetMatch, assignMockMatchToTable, findMockRuntimeMatch,
   recordSwissCutoffSet, recordSwissCutoffLot, resetSwissCutoffSets, refreshCompletedStageQualifiers,
-  beginSwissCutoffPlayoff, recordSwissCutoffPlayoffResult, getPendingMockApproval, canEditMockMatch,
+  beginSwissCutoffPlayoff, recordSwissCutoffPlayoffResult, getPendingMockApproval, canEditMockMatch, getMockApprovalReviewSnapshot, confirmAllMockApprovalReviewMatches,
   restoreMockCorrectedResult,
 } from '@/services/mockRuntime';
 import { buildSwissStandings } from '@/services/mockCompetitionViews';
@@ -68,6 +68,19 @@ describe('Stichentscheid nach letzter Schweizer Runde', () => {
     expect(recordSwissCutoffSet(t, 5, 5)).toContain('gültig');
     expect(recordSwissCutoffSet(t, 2, 3)).toContain('Ungültiges Satzergebnis');
     expect(isStageCompleted(t, t.stages[0])).toBe(false);
+  });
+
+  it('bestätigt alle regulären Ergebnisse ohne den erforderlichen Stichentscheid zu überspringen', () => {
+    const t = create();
+    completeRound(t);
+    const snapshot = getMockApprovalReviewSnapshot(t)!;
+    expect(snapshot.pending.awaitingCutoff).toBe(true);
+    expect(snapshot.remaining).toBe(2);
+    expect(confirmAllMockApprovalReviewMatches(t.id, snapshot.token)).toEqual({ advanced: null });
+    expect(getMockStageMatches(t, t.stages[0]).every(m => getMockStoredResult(m.id)?.reviewConfirmed)).toBe(true);
+    expect(getPendingSwissCutoff(t)).not.toBeNull();
+    expect(isStageCompleted(t, t.stages[0])).toBe(false);
+    expect(isStageLockedWaiting(t, t.stages[1])).toBe(true);
   });
 
   it('zeigt einen geplanten Entscheidungssatz in Warteschlange und an einem Tisch als BO1-Karte', () => {

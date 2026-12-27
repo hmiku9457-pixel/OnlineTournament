@@ -1,10 +1,11 @@
 import {reviewAll} from './reviewAll';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getMockAudit } from '@/services/mockAudit';
 import { compareRankingRows } from '@/domain/sportScoring';
 import { createMockTournament, getMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { isStageCompleted, startFirstStage } from '@/services/mockPhaseLifecycle';
 import {
-  abortMockTournament, adminConfirmMockMatch, approveMockProgress, confirmMockApprovalReviewMatch,
+  abortMockTournament, adminConfirmMockMatch, approveMockProgress, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot,
   completeMockMatch, getMockStageMatches, getMockStoredResult, getPendingMockApproval, getMockApprovalReviewMatches, withdrawMockParticipant,
   getMockAssignmentBlockReason,
 } from '@/services/mockRuntime';
@@ -73,6 +74,71 @@ describe('Verbindliche Kontrollen der Turnierleitung', () => {
     expect(confirmMockApprovalReviewMatch(t, first[1].id)?.advanced).toMatchObject({ kind: 'ROUND', round: 1 });
     expect(getMockStageMatches(t, t.stages[0]).filter((match) => match.round === 'Runde 2')).toHaveLength(2);
     expect(getPendingMockApproval(t)).toBeNull();
+  });
+
+  it('bestätigt alle übrigen Begegnungen genau einmal und gibt die Runde frei', () => {
+    const t = create();
+    const matches = getMockStageMatches(t, t.stages[0]);
+    matches.forEach(match => completeMockMatch(match.id, set));
+    confirmMockApprovalReviewMatch(t, matches[0].id);
+    const snapshot = getMockApprovalReviewSnapshot(t)!;
+    expect(snapshot.remaining).toBe(1);
+    expect(confirmAllMockApprovalReviewMatches(t.id, snapshot.token).advanced).toMatchObject({ kind: 'ROUND', round: 1 });
+    for (const match of matches) {
+      expect(getMockStoredResult(match.id)).toMatchObject({ reviewConfirmed: true, adminConfirmed: true });
+      expect(getMockAudit(t.id).filter(a => a.action === 'RESULT_CONFIRMED' && a.matchId === match.id)).toHaveLength(1);
+    }
+    expect(() => confirmAllMockApprovalReviewMatches(t.id, snapshot.token)).toThrow('inzwischen geändert');
+    expect(getMockStageMatches(t, t.stages[0]).filter(m => m.round === 'Runde 2')).toHaveLength(2);
+  });
+
+  it('lehnt einen veralteten Dialog nach Korrektur oder Einzelbestätigung ohne Teiländerung ab', () => {
+    const t = create();
+    const matches = getMockStageMatches(t, t.stages[0]);
+    matches.forEach(m => completeMockMatch(m.id, set));
+    const before = getMockApprovalReviewSnapshot(t)!;
+    completeMockMatch(matches[0].id, [{ number: 1, sideAScore: 7, sideBScore: 11 }], 'FINISHED', true);
+    expect(() => confirmAllMockApprovalReviewMatches(t.id, before.token)).toThrow('inzwischen geändert');
+    expect(matches.every(m => !getMockStoredResult(m.id)?.reviewConfirmed)).toBe(true);
+    const after = getMockApprovalReviewSnapshot(t)!;
+    confirmMockApprovalReviewMatch(t, matches[0].id);
+    expect(() => confirmAllMockApprovalReviewMatches(t.id, after.token)).toThrow('inzwischen geändert');
+    expect(getMockStoredResult(matches[1].id)?.reviewConfirmed).not.toBe(true);
+    expect(approveMockProgress(t)).toBeNull();
+  });
+
+  it('lehnt fehlende, offene und ungültige Ergebnisse vollständig ab', () => {
+    const t = create();
+    const matches = getMockStageMatches(t, t.stages[0]);
+    completeMockMatch(matches[0].id, set);
+    expect(getMockApprovalReviewSnapshot(t)).toBeNull();
+    completeMockMatch(matches[1].id, set);
+    const key = 'online-tournament:mock-match-results:v2';
+    const original = JSON.parse(data.get(key)!);
+    data.set(key, JSON.stringify(original.map((r: {matchId: string}) => r.matchId === matches[1].id ? { ...r, sets: [] } : r)));
+    const invalid = getMockApprovalReviewSnapshot(t)!;
+    expect(() => confirmAllMockApprovalReviewMatches(t.id, invalid.token)).toThrow('ungültig');
+    expect(matches.every(m => !getMockStoredResult(m.id)?.reviewConfirmed)).toBe(true);
+    expect(getMockAudit(t.id).filter(a => a.action === 'RESULT_CONFIRMED')).toHaveLength(0);
+    data.set(key, JSON.stringify(original.filter((r: {matchId: string}) => r.matchId !== matches[1].id)));
+    expect(getMockApprovalReviewSnapshot(t)).toBeNull();
+    expect(() => confirmAllMockApprovalReviewMatches(t.id, invalid.token)).toThrow('inzwischen geändert');
+  });
+
+  it('schließt nur das ausgewählte Turnier ab und akzeptiert gültige kampflose Ergebnisse', () => {
+    const t = create('ROUND_ROBIN');
+    const other = create();
+    const match = getMockStageMatches(t, t.stages[0])[0];
+    withdrawMockParticipant(t, match.sideA);
+    getMockStageMatches(t, t.stages[0]).filter(m => m.status !== 'FINISHED').forEach(m => completeMockMatch(m.id, set));
+    const otherMatches = getMockStageMatches(other, other.stages[0]);
+    otherMatches.forEach(m => completeMockMatch(m.id, set));
+    const snapshot = getMockApprovalReviewSnapshot(t)!;
+    expect(() => confirmAllMockApprovalReviewMatches(other.id, snapshot.token)).toThrow('inzwischen geändert');
+    expect(confirmAllMockApprovalReviewMatches(t.id, snapshot.token).advanced).toMatchObject({ kind: 'STAGE', isLastStage: true });
+    expect(getMockTournament(t.id).status).toBe('FINISHED');
+    expect(getMockTournament(other.id).status).toBe('RUNNING');
+    expect(otherMatches.every(m => !getMockStoredResult(m.id)?.reviewConfirmed)).toBe(true);
   });
 
   it('setzt einen individuellen Prüfhaken nach einer Ergebniskorrektur zurück', () => {

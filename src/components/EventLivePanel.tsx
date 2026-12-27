@@ -1,3 +1,4 @@
+import { ConfirmAllReviews } from './ConfirmAllReviews';
 import {useContext} from 'react'
 import {WorkspaceView} from './workspaceView'
 import {ApprovalRows} from './ApprovalRows'
@@ -13,7 +14,7 @@ import {sportScoring} from '@/domain/sportScoring';
 import {eventTableLimit} from '@/domain/eventVenue';
 import {eventConfigMatches,eventControlState,type EventControlState} from '@/services/eventControlState';
 import {activateEventControl,deactivateEventControl,autoAssignEvent,updateEventControl} from '@/services/eventControl';
-import {canEditMockMatch,assignMockEventMatch,eventAssignmentReason,getEventRuntimeSnapshot,getMockRuntimeMatches,getPendingMockApproval,getMockApprovalReviewMatches,getMockStoredResult,confirmMockApprovalReviewMatch,approveMockProgress,unassignMockMatch,reconcileWithdrawalsForTournament} from '@/services/mockRuntime';
+import {canEditMockMatch,assignMockEventMatch,eventAssignmentReason,getEventRuntimeSnapshot,getMockRuntimeMatches,getPendingMockApproval,getMockApprovalReviewMatches,getMockStoredResult,confirmMockApprovalReviewMatch,confirmAllMockApprovalReviewMatches,getMockApprovalReviewSnapshot,approveMockProgress,unassignMockMatch,reconcileWithdrawalsForTournament} from '@/services/mockRuntime';
 import {getAllMockTournaments,updateMockTournamentStatus} from '@/services/mockTournamentStore';
 import {getActiveStage,getNextStartableStage,getStageStartIssue,startStage,completeStage,canFinishBreak} from '@/services/mockPhaseLifecycle';
 import {getInlineBreakStatus} from '@/services/mockInlineBreak';
@@ -202,6 +203,10 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
     if(!result)throw new Error('Freigabe nicht mehr möglich.')
     if(result.advanced||!getPendingMockApproval(t))setReviewId('')
    })}/>
+   <ConfirmAllReviews snapshot={getMockApprovalReviewSnapshot(reviewTournament)} disabled={locked||stale} onConfirmed={token=>void run(()=>{
+    const result=confirmAllMockApprovalReviewMatches(reviewTournament.id,token);
+    if(result.advanced||!getPendingMockApproval(reviewTournament))setReviewId('');
+   },'Freigabe gespeichert.')}/>
    {!reviewMatches.length&&<button className="btn primary" onClick={()=>void run(()=>{if(!approveMockProgress(reviewTournament))throw new Error('Freigabe nicht mehr möglich.');setReviewId('');},'Freigabe gespeichert.')}>Verbindlich freigeben</button>}
    </>}
    </fieldset>

@@ -1,9 +1,10 @@
+import { ConfirmAllReviews } from '@/components/ConfirmAllReviews';
 import {ApprovalRows} from '@/components/ApprovalRows'
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
 import { deleteSingleLocalTournament } from '@/services/localDeletion';
 import { eventControlForTournament } from '@/services/eventControlState';
 import { planControlAssignments } from '@/domain/controlAssignment';
-import { prestartRecoveryStorageKey } from '@/services/localTournamentStorage';
+import { prestartRecoveryStorageKey, flushPendingLocalTournamentWrites } from '@/services/localTournamentStorage';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { PrestartDrawEditor } from '@/components/PrestartDrawEditor';
@@ -41,7 +42,7 @@ import { resultForMatchParticipant } from '@/services/matchPresentation';
 import type { TournamentStage, TournamentStatus } from '@/domain/types';
 import { buildMockBracket, buildMockGroups, buildSwissStandings, getPreviousStageFinishLabels, getSwissUnplayedWinWinners } from '@/services/mockCompetitionViews';
 import { getActiveSwissRecordLookup } from '@/services/activeSwissRecords';
-import { getEventRuntimeSnapshot, assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, formatPlayerRest, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getPendingGroupCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
+import { getEventRuntimeSnapshot, assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, formatPlayerRest, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getPendingGroupCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
 import { canWithdrawMockParticipant, withdrawMockParticipant, canRestoreMockParticipant, restoreMockParticipant, isMockThirdPlaceMatch, skipMockThirdPlaceMatch } from '@/services/mockRuntime';
 import { getStageWithdrawalLabel, getWithdrawalLabel, isParticipantWithdrawn } from '@/services/mockWithdrawals';
 import { getMockConfirmedFinalStandings, getMockParticipantProgress } from '@/services/mockParticipantProgress';
@@ -642,6 +643,8 @@ export function TournamentControlPage() {
   const [participantAddError, setParticipantAddError] = useState('');
   const [assigningMatchId, setAssigningMatchId] = useState<string | null>(null);
   const [movingMatchId, setMovingMatchId] = useState<string | null>(null);
+  const [bulkReviewBusy, setBulkReviewBusy] = useState(false);
+  const [bulkReviewError, setBulkReviewError] = useState('');
   const [assignmentMessage, setAssignmentMessage] = useState<string | null>(null);
   const [selectedStageId, setSelectedStageId] = useState<string>(() => initialTournament.stages[0]?.id ?? '');
   const [phaseCompletedModal, setPhaseCompletedModal] = useState<{ stageName: string; nextStageName?: string } | null>(null);
@@ -909,6 +912,26 @@ export function TournamentControlPage() {
       setAssignmentMessage('Die automatische Freigabe war nicht möglich. Bitte die Runde erneut prüfen.');
     }
     refreshRuntime();
+  }
+
+  async function confirmAllApprovalReviews(token: string) {
+    if (bulkReviewBusy) return;
+    setBulkReviewBusy(true);
+    setBulkReviewError('');
+    try {
+      await flushPendingLocalTournamentWrites();
+      const outcome = confirmAllMockApprovalReviewMatches(tournament.id, token);
+      await flushPendingLocalTournamentWrites();
+      if (outcome.advanced || !getPendingMockApproval(tournament)) setApprovalModalOpen(false);
+      if (outcome.advanced?.kind === 'ROUND') setSelectedStageId(outcome.advanced.stageId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Sammelbestätigung fehlgeschlagen.';
+      setBulkReviewError(message);
+      setAssignmentMessage(message);
+    } finally {
+      setBulkReviewBusy(false);
+      refreshRuntime();
+    }
   }
 
   function confirmPendingApproval() {
@@ -1294,7 +1317,7 @@ export function TournamentControlPage() {
             {tournament.hasStarted && !activeStage && nextStartableStage && !['FINISHED', 'ABORTED'].includes(tournament.status) && (
               <button className="btn primary" type="button" onClick={requestStartNextPhase}>{nextStartableStage.type === 'BREAK' ? 'Pause starten' : 'Nächste Phase starten'}</button>
             )}
-            {pendingApproval && <button className="btn primary" type="button" onClick={() => setApprovalModalOpen(true)}>
+            {pendingApproval && <button className="btn primary" type="button" onClick={() => { setBulkReviewError(''); setApprovalModalOpen(true); }}>
               {pendingApproval.kind === 'ROUND' ? `Runde ${pendingApproval.round} prüfen` : 'Phase freigeben'}
             </button>}
             {!['FINISHED', 'ABORTED'].includes(tournament.status) && (
@@ -1386,7 +1409,7 @@ export function TournamentControlPage() {
           : `${pendingApproval.stageName} ist abgeschlossen – Abschlusskontrolle erforderlich`}</strong>
           <p>Alle {pendingApproval.completedMatches} Begegnungen sind abgeschlossen. Die Turnierleitung muss die Ergebnisse prüfen, bevor das Turnier fortgesetzt wird.</p>
         </div>
-        <button type="button" className="btn primary" onClick={() => setApprovalModalOpen(true)}>Ergebnisse prüfen und freigeben</button>
+        <button type="button" className="btn primary" onClick={() => { setBulkReviewError(''); setApprovalModalOpen(true); }}>Ergebnisse prüfen und freigeben</button>
       </div>}
 
       {tab === 'summary' && (
@@ -2070,7 +2093,7 @@ export function TournamentControlPage() {
         </div>
       )}
       {approvalModalOpen && pendingApproval && (
-        <div className="prototype-modal-backdrop" role="presentation" onMouseDown={() => setApprovalModalOpen(false)}>
+        <div className="prototype-modal-backdrop" role="presentation" onMouseDown={() => { if (!bulkReviewBusy) setApprovalModalOpen(false); }}>
           <section className="prototype-modal control-approval-modal" role="dialog" aria-modal="true" aria-labelledby="control-approval-title" onMouseDown={(event) => event.stopPropagation()}>
             <span className="badge ready">ABSCHLUSSKONTROLLE</span>
             <h2 id="control-approval-title">{pendingApproval.kind === 'ROUND'
@@ -2079,19 +2102,21 @@ export function TournamentControlPage() {
             <p>{pendingApproval.awaitingCutoff?'Vor dem Stichentscheid alle Begegnungen bestätigen.':reviewMatches.length > 0
               ? `${unreviewedMatches.length} von ${reviewMatches.length} Begegnungen noch zu prüfen. Jede Bestätigung entfernt die Begegnung aus der Liste. Nach dem letzten Haken wird die ${pendingApproval.kind === 'ROUND' ? 'nächste Schweizer Runde automatisch freigegeben' : 'Phase automatisch abgeschlossen'}.`
               : 'In dieser Runde gibt es keine regulären Begegnungen (nur Freilose). Die Turnierleitung muss auch diese Runde ausdrücklich freigeben.'}</p>
-            <ApprovalRows tournament={tournament} unreviewedMatches={unreviewedMatches} openApprovalMatchCorrection={openApprovalMatchCorrection} confirmApprovalReviewMatch={confirmApprovalReviewMatch}/>
+            <ApprovalRows tournament={tournament} unreviewedMatches={unreviewedMatches} openApprovalMatchCorrection={openApprovalMatchCorrection} confirmApprovalReviewMatch={confirmApprovalReviewMatch} disabled={bulkReviewBusy}/>
             {pendingApproval.kind === 'STAGE' && <p className="muted">
               {pendingApproval.isLastStage
                 ? 'Nach der Bestätigung wird das gesamte Turnier regulär beendet und die Endplatzierung verbindlich.'
                 : `Danach stehen die Qualifikanten für „${pendingApproval.nextStageName}“ fest. Diese Folgephase kann anschließend vorbereitet werden.`}
             </p>}
             {pendingApproval.kind === 'ROUND' && !pendingApproval.awaitingCutoff && <p className="muted">Anschließend werden die Paarungen der nächsten Schweizer Runde erstellt. Bei einer Korrektur vor deren Spielbeginn muss diese Runde erneut freigegeben werden.</p>}
+            {bulkReviewError && <p className="field-error" role="alert">{bulkReviewError}</p>}
             <div className="actions">
-              {!unreviewedMatches.length&&<button className="btn primary control-approval-bulk" type="button" onClick={confirmPendingApproval}>
+              <ConfirmAllReviews snapshot={getMockApprovalReviewSnapshot(tournament)} disabled={bulkReviewBusy} onConfirmed={token => void confirmAllApprovalReviews(token)}/>
+              {!unreviewedMatches.length&&<button className="btn primary control-approval-bulk" type="button" disabled={bulkReviewBusy} onClick={confirmPendingApproval}>
                 {pendingApproval.kind === 'ROUND' ? 'Runde verbindlich freigeben' : pendingApproval.isLastStage ? 'Phase bestätigen und Turnier beenden' : 'Phase verbindlich freigeben'}
               </button>}
-              <button className="btn" type="button" onClick={() => { setSelectedStageId(pendingApproval.stageId); setTab('flow'); setApprovalModalOpen(false); }}>Im Turnierverlauf prüfen</button>
-              <button className="btn" type="button" onClick={() => setApprovalModalOpen(false)}>Später</button>
+              <button className="btn" type="button" disabled={bulkReviewBusy} onClick={() => { setSelectedStageId(pendingApproval.stageId); setTab('flow'); setApprovalModalOpen(false); }}>Im Turnierverlauf prüfen</button>
+              <button className="btn" type="button" disabled={bulkReviewBusy} onClick={() => setApprovalModalOpen(false)}>Später</button>
             </div>
           </section>
         </div>
