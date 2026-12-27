@@ -1,3 +1,4 @@
+import { resizeKnockoutBestOf } from '@/domain/tournamentCreation';
 import {draftKey} from '@/domain/draftProfile'
 import {cloud,legacyTest} from '@/services/syncEngine'
 import { useAccount } from '@/lib/useAccount';
@@ -252,15 +253,6 @@ function validateParticipant(
 
 function uniqueErrorMessages(errors: ParticipantErrors): string[] {
   return [...new Set(Object.values(errors).filter((message): message is string => Boolean(message)))];
-}
-
-function resizeKnockoutBestOf(current: number[], nextLength: number, fallback: number): number[] {
-  const next = Array.from({ length: nextLength }, () => fallback);
-  const copyCount = Math.min(current.length, nextLength);
-  for (let offset = 1; offset <= copyCount; offset += 1) {
-    next[nextLength - offset] = current[current.length - offset];
-  }
-  return next;
 }
 
 function highestKnockoutPreset(maxParticipants: number): number {

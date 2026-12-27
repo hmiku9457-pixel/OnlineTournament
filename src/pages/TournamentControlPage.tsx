@@ -57,7 +57,7 @@ import { canEditDraw, getBracketSlots, getPinnedBracketSlots, randomizeBracketSl
 import { addMockParticipant, updateMockParticipantName, getMockTournament, getPrestartScheduleIssues, getPrestartScheduleProjection, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { generateUniquePlayerCode } from '@/services/mockPlayerCodes';
 import { toLocalDateTime } from '@/domain/tournamentSchedule';
-import { computeBreakResumeAt, getStageEntrants, getStageStartIssue, getActiveStage, getNextStartableStage, isStageCompleted, isStageEditable, isStageLockedWaiting, isStageStarted, startFirstStage, startStage, completeStage, canFinishBreak, getBreakResumeAt, formatBreakCountdown, type BreakStartOptions } from '@/services/mockPhaseLifecycle';
+import { getNextCompetitionStage, swissReduction, confirmSwissReduction, computeBreakResumeAt, getStageEntrants, getStageStartIssue, getActiveStage, getNextStartableStage, isStageCompleted, isStageEditable, isStageLockedWaiting, isStageStarted, startFirstStage, startStage, completeStage, canFinishBreak, getBreakResumeAt, formatBreakCountdown, type BreakStartOptions } from '@/services/mockPhaseLifecycle';
 import { TournamentPauseBanner } from '@/components/TournamentPauseBanner';
 import { BreakStartSettings } from '@/components/BreakStartSettings';
 import { getInlineBreakStatus, startInlineBreak, finishInlineBreak, canFinishInlineBreak } from '@/services/mockInlineBreak';
@@ -183,7 +183,7 @@ function StageCompetitionView({
 
   if (stage.type === 'GROUPS') {
     const groups = buildMockGroups(tournament, stage);
-    const nextStage = tournament.stages[tournament.stages.findIndex((item) => item.id === stage.id) + 1];
+    const nextStage = getNextCompetitionStage(tournament, stage);
     const qualificationCount = nextStage
       ? stage.advancement.type === 'top_n' && stage.advancement.value > 0
         ? stage.advancement.value : Math.max(1, Number(nextStage.settings.entrants) || 1)
@@ -271,7 +271,7 @@ function StageCompetitionView({
     const swissEditable = canEditDraw(tournament, stage);
     const swissRoundFixtures = getMockStageBaseMatches(tournament, stage);
     const swissUnplayedWinners = new Set(getSwissUnplayedWinWinners(tournament, stage));
-    const nextStage = tournament.stages[tournament.stages.findIndex((item) => item.id === stage.id) + 1];
+    const nextStage = getNextCompetitionStage(tournament, stage);
     const qualifyingPlaces = nextStage
       ? stage.advancement.type === 'top_n' && stage.advancement.value > 0
         ? stage.advancement.value : Math.max(1, Number(nextStage.settings.entrants) || 1)
@@ -280,6 +280,9 @@ function StageCompetitionView({
       .filter((row) => Boolean(getStageWithdrawalLabel(tournament, row.name, stage.id)))
       .map((row) => row.name));
     const swissCutoffIndex = getSwissCutoffRowIndex(standings, qualifyingPlaces, withdrawnSwissPlayers);
+    const eligible = standings.filter(row => !withdrawnSwissPlayers.has(row.name));
+    const tiedRank = qualifyingPlaces > 0 && qualifyingPlaces < eligible.length && swissCutoffIndex === null
+      ? eligible[qualifyingPlaces].rank : undefined;
     const swissFinished = isStageCompleted(tournament, stage);
     const cutoffHistory = getSwissCutoffHistory(tournament, stage);
     const lotPlayers = cutoffHistory?.mode === 'LOT'
@@ -318,6 +321,7 @@ function StageCompetitionView({
             withdrawalLabel={(name) => getStageWithdrawalLabel(tournament, name, stage.id)}
             qualifyingPlaces={qualifyingPlaces}
             cutoffIndex={swissCutoffIndex}
+            highlightPlayers={tiedRank ? new Set(eligible.filter(row => row.rank === tiedRank).map(row => row.name)) : undefined}
             finalized={swissFinished}
             onSelectPlayer={setSelectedSwissPlayer}
             onShowBuchholz={() => setShowSwissBuchholzHelp(true)}
@@ -790,6 +794,7 @@ export function TournamentControlPage() {
   const swissRecordFor = useMemo(() => getActiveSwissRecordLookup(swissSource.tournament), [swissSource]);
   const nextStartableStage = useMemo(() => getNextStartableStage(phaseSource.tournament), [phaseSource]);
   const pendingStartStage = startModal?.kind === 'tournament' ? tournament.stages[0] : nextStartableStage;
+  const reduction = pendingStartStage ? swissReduction(tournament, pendingStartStage) : null;
   const pendingStartIssue = pendingStartStage ? getStageStartIssue(tournament, pendingStartStage) : 'Keine startbare Phase vorhanden.';
   const chosenPauseOptions: BreakStartOptions = pauseMode === 'clock'
     ? { kind: 'clock', date: pauseDate, time: pauseTime }
@@ -1376,10 +1381,16 @@ export function TournamentControlPage() {
         ))}
       </nav>
 
+      {activeStage && activeStage.type !== 'BREAK' && !getStageEntrants(tournament, activeStage).some(name => !isParticipantWithdrawn(tournament, name)) && (
+        <div className="control-review-alert no-print" role="status">
+          <div><strong>Keine aktiven Teilnehmer in dieser Phase</strong>
+            <p>Rückzüge prüfen. Falls niemand weiterspielen kann, das Turnier ohne Sieger abbrechen.</p></div>
+        </div>
+      )}
       {!pendingGroupCutoff && editableGroupCutoff && (
         <div className="control-review-alert no-print" role="status">
-          <div><strong>Qualifikations-Stichentscheid dokumentiert</strong>
-            <p>Bis zum Start der nächsten Spielphase kannst du die Entscheidung korrigieren. Die Korrektur wird protokolliert.</p>
+          <div><strong>{editableGroupCutoff.scope === 'title' ? 'Siegerlos dokumentiert' : 'Qualifikations-Stichentscheid dokumentiert'}</strong>
+            <p>{editableGroupCutoff.scope === 'title' ? 'Bis zur Abschlussfreigabe' : 'Bis zum Start der nächsten Spielphase'} kannst du die Entscheidung korrigieren. Die Korrektur wird protokolliert.</p>
           </div>
           <div className="actions">
             {editableGroupCutoffs.map((cutoff, index) => (
@@ -1396,11 +1407,11 @@ export function TournamentControlPage() {
       {pendingGroupCutoff && (
         <div className="control-review-alert no-print" role="status">
           <div>
-            <strong>Sportlicher Gleichstand an der Qualifikationsgrenze</strong>
-            <p>Die Gruppenphase kann erst freigegeben werden, wenn das Entscheidungsergebnis dokumentiert ist. Alphabetische Namen entscheiden nicht.</p>
+            <strong>{pendingGroupCutoff.scope === 'title' ? 'Losentscheid um den Turniersieg' : 'Sportlicher Gleichstand an der Qualifikationsgrenze'}</strong>
+            <p>Die Phase kann erst freigegeben werden, wenn das Entscheidungsergebnis dokumentiert ist. Alphabetische Namen entscheiden nicht.</p>
           </div>
           <button className="btn primary" type="button" onClick={() => setGroupCutoffModalOpen(true)}>
-            Stichentscheid dokumentieren
+            {pendingGroupCutoff.scope === 'title' ? 'Losentscheid dokumentieren' : 'Stichentscheid dokumentieren'}
           </button>
         </div>
       )}
@@ -2195,6 +2206,15 @@ export function TournamentControlPage() {
                 {unconfirmedSchedule?.estimatedEnd && <span> Neue Prognose (nicht bestätigt): Turnierende ca. {unconfirmedSchedule.estimatedEnd.replace('T', ' ')} Uhr. Der bisherige Zeitplan bleibt bis zur Korrektur unverändert.</span>}</p>}
             {firstPhaseRecommendationWarning && startModal.kind === 'tournament' && <p className="break-prestart-warning" role="status">Hinweis zur ersten Phase: {firstPhaseRecommendationWarning} Bitte prüfe vor dem Start die Phaseneinstellungen. Ein erneutes Bestätigen der Phasenplanung ist für gültige Konstellationen nicht erforderlich.</p>}
             {pendingStartIssue && <p className="field-error" role="alert">{pendingStartIssue}</p>}
+            {reduction && pendingStartStage && (reduction.issue
+              ? <p role="alert">Anpassung blockiert. {reduction.issue}</p>
+              : <button type="button" className="btn" onClick={() => {
+                const ok = confirmSwissReduction(tournament.id, pendingStartStage.id, Number(pendingStartStage.settings.rounds), reduction.rounds);
+                setStartModal(null);
+                setAssignmentMessage(ok ? 'Rundenzahl angepasst. Bitte Auslosung prüfen und Phase starten.' : 'Teilnehmerfeld geändert. Bitte erneut prüfen.');
+                setPhaseVersion(value => value + 1);
+                refreshRuntime();
+              }}>Reduzierung von {pendingStartStage.settings.rounds} auf {reduction.rounds} Runden bestätigen</button>)}
             <div className={pendingStartStage?.type === 'BREAK' ? 'actions break-start-modal-actions' : 'actions'}>
               <button className="btn primary" type="button" disabled={Boolean(pendingStartIssue || pendingPauseIssue)}
                 onClick={startModal.kind === 'tournament' ? performStartTournament : performStartNextPhase}>{pendingStartStage?.type === 'BREAK' ? 'Pause starten' : 'Jetzt starten'}</button>

@@ -1,4 +1,4 @@
-interface GroupStanding { name: string }
+interface GroupStanding { name: string; rank?: number }
 
 /**
  * Qualifikationsplätze werden gruppenübergreifend nach Platzierung vergeben:
@@ -27,6 +27,20 @@ export function getGroupQualificationHints(
     }
   }
 
+  // If a rank straddles the boundary, every member of that block is undecided.
+  for (const group of groups) {
+    const blocks = new Map<number, string[]>();
+    for (const row of group.standings) {
+      if (row.rank === undefined || withdrawnNames.has(row.name)) continue;
+      const block = blocks.get(row.rank) ?? [];
+      block.push(row.name);
+      blocks.set(row.rank, block);
+    }
+    for (const block of blocks.values()) {
+      if (block.every(name => projected.has(name)) || !block.some(name => projected.has(name) || possible.has(name))) continue;
+      block.forEach(name => { projected.delete(name); possible.add(name); });
+    }
+  }
   return { projected, possible };
 }
 

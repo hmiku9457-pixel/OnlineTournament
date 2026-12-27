@@ -9,9 +9,10 @@ export function GroupCutoffDecisionModal({ status, onResolve, onClose }: {
   onClose: () => void;
 }) {
   const title = useId();
+  const championship = status.scope === 'title';
   const first = useRef<HTMLSelectElement>(null);
   const [chosen, setChosen] = useState<string[]>(status.decision?.winners ?? []);
-  const [method, setMethod] = useState<'PLAYOFF' | 'LOT'>(status.decision?.method ?? 'PLAYOFF');
+  const [method, setMethod] = useState<'PLAYOFF' | 'LOT'>(status.decision?.method ?? (championship ? 'LOT' : 'PLAYOFF'));
   const [explanation, setExplanation] = useState(status.decision?.explanation ?? '');
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -44,19 +45,25 @@ export function GroupCutoffDecisionModal({ status, onResolve, onClose }: {
   return (
     <div className="prototype-modal-backdrop group-cutoff-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="prototype-modal group-cutoff-dialog" role="dialog" aria-modal="true" aria-labelledby={title} onKeyDown={trapFocus}>
+        {championship ? <>
+          <span className="badge">TURNIERSIEG</span>
+          <h2 id={title}>Losentscheid um Platz 1</h2>
+          <p>Ziehe das Los unter den gleichplatzierten Teilnehmern und bestätige den Gewinner. Die übrigen Plätze bleiben geteilt.</p>
+        </> : <>
         <span className="badge">QUALIFIKATION ENTSCHEIDEN</span>
         <h2 id={title}>{status.decision ? 'Qualifikations-Stichentscheid korrigieren' : 'Sportlicher Gleichstand am Qualifikationsplatz'}</h2>
         <p>Die {status.scope === 'round-robin' ? 'Jeder-gegen-jeden-Phase' : 'Gruppenphase'} ist abgeschlossen. {status.tie.players.length} Teilnehmer sind in allen sportlichen Vergleichskriterien gleichauf. Für {status.tie.slots} {status.tie.slots === 1 ? 'freien Platz' : 'freie Plätze'} muss die Turnierleitung einen Stichentscheid dokumentieren.</p>
         <p className="muted">{status.groupLabel ? `${status.groupLabel}: Gleichstand innerhalb dieser Gruppe. ` : ''}Alphabetische Sortierung entscheidet nicht über das Weiterkommen. Das gewöhnliche Ergebnis bleibt unverändert.</p>
+        </>}
         <div className="field">
           <label htmlFor="group-cutoff-method">Entscheidungsverfahren</label>
           <select ref={first} id="group-cutoff-method" value={method} onChange={(event) => setMethod(event.target.value as 'PLAYOFF' | 'LOT')}>
-            <option value="PLAYOFF">Zusätzlich ausgetragener Stichentscheid</option>
+            {!championship && <option value="PLAYOFF">Zusätzlich ausgetragener Stichentscheid</option>}
             <option value="LOT">Losentscheid nach Turnierregel</option>
           </select>
         </div>
         <fieldset className="group-cutoff-choice">
-          <legend>Qualifizierte auswählen ({chosen.length}/{status.tie.slots})</legend>
+          <legend>{championship ? 'Turniersieger auswählen' : 'Qualifizierte auswählen'} ({chosen.length}/{status.tie.slots})</legend>
           {status.tie.players.map((player) => (
             <label key={player}>
               <input type="checkbox" checked={chosen.includes(player)} disabled={!chosen.includes(player) && chosen.length >= status.tie.slots}
@@ -77,7 +84,7 @@ export function GroupCutoffDecisionModal({ status, onResolve, onClose }: {
           <button className="btn primary" type="button"
             disabled={chosen.length !== status.tie.slots || explanation.trim().length < 3}
             onClick={() => setError(onResolve(chosen, method, explanation))}>
-            {status.decision ? 'Korrektur speichern und Qualifikation aktualisieren' : 'Entscheidung dokumentieren und Qualifikation freigeben'}
+            {championship ? 'Losentscheid bestätigen' : status.decision ? 'Korrektur speichern und Qualifikation aktualisieren' : 'Entscheidung dokumentieren und Qualifikation freigeben'}
           </button>
           <button className="btn" type="button" onClick={onClose}>Später entscheiden</button>
         </div>

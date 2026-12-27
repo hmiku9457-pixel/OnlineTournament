@@ -34,7 +34,7 @@ function createTwoStage(type: 'GROUPS' | 'SWISS', next: 'SWISS' | 'KNOCKOUT', co
     name: 'Seeded Übergang', sport: 'table_tennis', discipline: 'SINGLES', tables: 8, minimumMatches: 1,
     participantNames: players.slice(0, count), estimatedDurationMinutes: 120,
     phases: [
-      { type, label: 'Vorphase', entrantCount: count, groupCount: 4, swissRounds: 1, bestOf: 1, knockoutBestOf: [] },
+      { type, label: 'Vorphase', entrantCount: count, groupCount: 4, swissRounds: 2, bestOf: 1, knockoutBestOf: [] },
       { type: next, label: 'Folgephase', entrantCount: count, groupCount: 1, swissRounds: 3, bestOf: 1, knockoutBestOf: [1, 1, 1, 1] },
     ],
   });
@@ -46,6 +46,10 @@ function finishFirstStage(tournament: ReturnType<typeof createTwoStage>) {
   const first = tournament.stages[0];
   // For BO1, a single set is sufficient to finish the match.
   getMockStageMatches(tournament, first).forEach((match) => completeMockMatch(match.id, set));
+  if (tournament.stages[0].type === 'SWISS') {
+    expect(reviewAll(tournament)?.kind).toBe('ROUND');
+    getMockStageMatches(tournament, tournament.stages[0]).filter(m => m.status !== 'FINISHED').forEach(m => completeMockMatch(m.id, set));
+  }
   expect(reviewAll(tournament)?.kind).toBe('STAGE');
   expect(isStageCompleted(tournament, first)).toBe(true);
 }

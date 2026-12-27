@@ -1,3 +1,8 @@
+import { initialPrestartPhases, validatePrestartPhases } from '@/domain/prestartPhasePlanning';
+import { getPrestartScheduleIssues, persistRoundSettings } from './mockTournamentStore';
+import { resizeKnockoutBestOf } from '@/domain/tournamentCreation';
+import { recordMockAudit } from './mockAudit';
+import { participantNameKey } from '@/domain/participantNames';
 import { participantId, participantName } from '@/domain/participantIdentity';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
 import { localTournamentStorage } from '@/services/localTournamentStorage';
@@ -154,10 +159,71 @@ export function isStageLockedWaiting(tournament: DemoTournament, stage: Tourname
   return Boolean(previous && !isStageCompleted(tournament, previous));
 }
 
-/** A group may be empty while arranging the draw; a singleton group
- * cannot play any fixture and must never be started. */
+/** Align the saved formats with the final even if the bracket changes size. */
+export function effectiveKnockoutRounds(stage: TournamentStage, entrants: number) {
+  const configured = String(stage.settings.roundBestOf ?? '').split(',').filter(Boolean).map(Number);
+  return resizeKnockoutBestOf(configured, Math.ceil(Math.log2(Math.max(2, entrants))), stage.bestOf);
+}
+
+function planIssue(tournament: DemoTournament, stage: TournamentStage, count: number) {
+  const first = getStageIndex(tournament, stage) === 0;
+  const phases = initialPrestartPhases(tournament).slice(getStageIndex(tournament, stage));
+  if (!first) phases.splice(1);
+  phases[0].entrantCount = count;
+  if (stage.type === 'KNOCKOUT') phases[0].knockoutBestOf = effectiveKnockoutRounds(stage, count);
+  if (stage.type === 'GROUPS') {
+    // Empty groups are compacted at start. The actual draw is checked separately.
+    phases[0].groupCount = new Set(Object.values(getGroupAssignments(tournament, stage))).size;
+  }
+  const issues = validatePrestartPhases(phases, count, true);
+  return issues[0] ?? (first ? getPrestartScheduleIssues(tournament)[0] : null) ?? null;
+}
+
+export function swissReduction(tournament: DemoTournament, stage: TournamentStage) {
+  if (stage.type !== 'SWISS' || !tournament.hasStarted || !isStageEditable(tournament, stage)
+    || getStageIndex(tournament, stage) < 1) return null;
+  const count = getStageEntrants(tournament, stage).length;
+  const rounds = count - 1;
+  if (count < 3 || Number(stage.settings.rounds) <= rounds) return null;
+  const candidate = { ...stage, settings: { ...stage.settings, rounds } };
+  const draft = { ...tournament, stages: tournament.stages.map(item => item.id === stage.id ? candidate : item) };
+  return { rounds, issue: planIssue(draft, candidate, count) };
+}
+
+export function confirmSwissReduction(id: string, stageId: string, expected: number, rounds: number) {
+  const tournament = getAllMockTournaments().find(item => item.id === id);
+  const stage = tournament?.stages.find(item => item.id === stageId);
+  if (!tournament || !stage || Number(stage.settings.rounds) !== expected) return false;
+  const change = swissReduction(tournament, stage);
+  if (!change || change.issue || change.rounds !== rounds || !persistRoundSettings(id, stageId, { rounds })) return false;
+  recordMockAudit({ tournamentId: id, actor: 'Turnierleitung', action: 'SWISS_ROUNDS_REDUCED',
+    description: stage.name + ' vor Phasenstart angepasst', before: String(expected), after: String(rounds) });
+  return true;
+}
+
 export function getStageStartIssue(tournament: DemoTournament, stage: TournamentStage): string | null {
   const entrants = getStageEntrants(tournament, stage);
+  const first = getStageIndex(tournament, stage) === 0;
+  if (stage.type === 'BREAK') return first ? 'Eine Pause muss zwischen zwei Spielphasen stehen.' : null;
+  if (first) {
+    const people = new Set<string>();
+    for (const entry of entrants) {
+      const members = entry.split('/').map(participantNameKey);
+      if (members.length !== (tournament.discipline === 'DOUBLES' ? 2 : 1) || members.some(name => !name))
+        return 'Bitte unvollständige Teilnehmer oder Doppel vor dem Start korrigieren.';
+      for (const name of members) {
+        if (people.has(name)) return 'Bitte doppelte Teilnehmer oder Doppelpartner vor dem Start korrigieren.';
+        people.add(name);
+      }
+    }
+  }
+  for (const item of first ? tournament.stages : [stage]) {
+    const values = item.settings.roundBestOf;
+    if (item.type === 'KNOCKOUT' && values && String(values).split(',').some(value => !Number.isSafeInteger(+value) || +value < 1 || +value % 2 !== 1))
+      return item.name + ': Ungültige Best-of-Auswahl für eine K.-o.-Runde.';
+    if (item.type === 'GROUPS' && (!Number.isSafeInteger(Number(item.settings.groups)) || Number(item.settings.groups) < 1 || Number(item.settings.groups) > 10000))
+      return item.name + ': Ungültige Gruppenanzahl.';
+  }
   if (entrants.length < 2) return 'Zum Starten müssen mindestens zwei aktive Teilnehmer vorhanden sein. Bitte Teilnehmer oder Phasenplanung prüfen; andernfalls kann das Turnier abgebrochen werden.';
   // The wizard already disallows <2 rounds. The runtime must guard the
   // participant-dependent upper bound again after late withdrawals.
@@ -176,7 +242,7 @@ export function getStageStartIssue(tournament: DemoTournament, stage: Tournament
       return `Gruppe ${groupLetter(singleton)} enthält nur einen Teilnehmer. Leere Gruppen sind erlaubt; bitte den einzelnen Teilnehmer einer anderen Gruppe zuordnen.`;
     }
   }
-  return null;
+  return planIssue(tournament, stage, entrants.length);
 }
 
 export interface BreakStartOptions {
@@ -265,7 +331,14 @@ export function startStage(tournament: DemoTournament, stage: TournamentStage, p
     additionalMinutes = Math.max(0, actual - baseline);
     compactStartedGroupAssignments(tournament, stage, entrants);
   }
-  if(stage.type==='KNOCKOUT')freezeKnockoutDraw(tournament,stage);
+  if (stage.type === 'KNOCKOUT') {
+    const roundBestOf = effectiveKnockoutRounds(stage, entrants.length).join(',');
+    if (roundBestOf !== stage.settings.roundBestOf) {
+      if (!persistRoundSettings(tournament.id, stage.id, { roundBestOf })) return false;
+      stage.settings.roundBestOf = roundBestOf;
+    }
+    freezeKnockoutDraw(tournament, stage);
+  }
   // Die vor dem Start gültige Auslosung einfrieren. Ansonsten würden bei
   // einem späteren Lesen die ursprüngliche Teilnehmerzahl aus dem Wizard
   // erneut greifen und Nachmeldungen verschwinden / Rückzüge zurückkehren.
@@ -296,7 +369,7 @@ export function completeStage(tournament: DemoTournament, stage: TournamentStage
   const stageIndex = getStageIndex(tournament, stage);
   const nextStage = tournament.stages[stageIndex + 1];
   const stageEntrants = { ...(state.stageEntrants ?? {}) };
-  if (qualifiedForNext.length) {
+  if (stage.type !== 'BREAK' && getNextCompetitionStage(tournament, stage)) {
     for (const following of tournament.stages.slice(stageIndex + 1)) {
       stageEntrants[following.id] = [...qualifiedForNext];
       if (following.type !== 'BREAK') break;

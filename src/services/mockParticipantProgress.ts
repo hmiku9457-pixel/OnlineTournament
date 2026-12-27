@@ -2,7 +2,9 @@ import type { DemoTournament } from '@/data/demoTournaments';
 import type { TournamentStage } from '@/domain/types';
 import { buildMockBracket, buildMockGroups, buildRoundRobinStandings, buildSwissStandings } from '@/services/mockCompetitionViews';
 import { getStageEntrants, getNextCompetitionStage, isStageCompleted, isStageStarted } from '@/services/mockPhaseLifecycle';
-import { getMockStageBaseMatches, getMockStoredResult, isMockParticipantWithdrawn } from '@/services/mockRuntime';
+import { BYE_SLOT, UNCLAIMED_WINNER } from '@/domain/matchSlots';
+import { withdrewDuring } from './mockWithdrawals';
+import { titleDecision, getMockStageBaseMatches, getMockStoredResult, isMockParticipantWithdrawn } from '@/services/mockRuntime';
 import { getRuntimeParticipantNames } from '@/services/mockParticipants';
 import { resultWinnerSide } from '@/domain/sportScoring';
 
@@ -15,7 +17,7 @@ function winnerFor(matchId: string, sideA: string, sideB: string, sport: string,
   if (autoWinner) return autoWinner;
   const result = getMockStoredResult(matchId);
   if (!result || result.status !== 'FINISHED' || result.thirdPlaceSkipped) return undefined;
-  if (result.forcedWinner) return result.forcedWinner;
+  if (result.forcedWinner) return result.forcedWinner === UNCLAIMED_WINNER ? undefined : result.forcedWinner;
   const winner = resultWinnerSide(sport, result.sets, result.decisionSide);
   return winner === 'A' ? sideA : winner === 'B' ? sideB : undefined;
 }
@@ -24,8 +26,8 @@ function knockoutPlacement(tournament: DemoTournament, stage: TournamentStage, n
   const matches = getMockStageBaseMatches(tournament, stage);
   const bronze = matches.find((match) => match.round === 'Spiel um Platz 3');
   const bronzeResult = bronze && getMockStoredResult(bronze.id);
-  if (bronze && (bronze.sideA === name || bronze.sideB === name) && bronzeResult?.status === 'FINISHED') {
-    if (bronzeResult.thirdPlaceSkipped) return 'Platz 3';
+  if (bronze && (bronze.sideA === name || bronze.sideB === name) && (bronzeResult?.status === 'FINISHED' || bronze.autoWinner === name)) {
+    if (bronze.autoWinner === name || bronzeResult?.thirdPlaceSkipped) return 'Platz 3';
     return winnerFor(bronze.id, bronze.sideA, bronze.sideB, tournament.sport) === name ? 'Platz 3' : 'Platz 4';
   }
 
@@ -41,7 +43,7 @@ function knockoutPlacement(tournament: DemoTournament, stage: TournamentStage, n
       if (match.sideA !== name && match.sideB !== name) continue;
       const winner = winnerFor(match.id, match.sideA, match.sideB, tournament.sport, match.autoWinner);
       if (!winner || winner === name) continue;
-      if (match.sideA === 'Freilos' || match.sideB === 'Freilos') continue;
+      if (match.sideA === BYE_SLOT || match.sideB === BYE_SLOT) continue;
       if (regularRounds[index].label === 'Halbfinale' && bronze && (bronze.sideA === name || bronze.sideB === name)) {
         return undefined; // Das Spiel um Platz 3 ist noch offen.
       }
@@ -54,14 +56,19 @@ function knockoutPlacement(tournament: DemoTournament, stage: TournamentStage, n
   return undefined;
 }
 
+function groupRank(tournament: DemoTournament, stage: TournamentStage, name: string, rank: number) {
+  return withdrewDuring(tournament, stage.id, name) ? Number.MAX_SAFE_INTEGER : rank;
+}
+
 function placementInStage(tournament: DemoTournament, stage: TournamentStage, name: string): string | undefined {
   if (stage.type === 'GROUPS') {
     const groups = buildMockGroups(tournament, stage);
     for (const group of groups) {
       const row = group.standings.find((item) => item.name === name);
       if (!row) continue;
-      const before = groups.reduce((sum, item) => sum + item.standings.filter((entry) => entry.rank < row.rank).length, 0);
-      const shared = groups.reduce((sum, item) => sum + item.standings.filter((entry) => entry.rank === row.rank).length, 0);
+      const rank = groupRank(tournament, stage, name, row.rank);
+      const before = groups.reduce((sum, item) => sum + item.standings.filter((entry) => groupRank(tournament, stage, entry.name, entry.rank) < rank).length, 0);
+      const shared = groups.reduce((sum, item) => sum + item.standings.filter((entry) => groupRank(tournament, stage, entry.name, entry.rank) === rank).length, 0);
       const first = before + 1;
       const last = before + shared;
       return `${group.label} · Platz ${first}${last > first ? `–${last}` : ''}`;
@@ -89,9 +96,9 @@ export function getMockParticipantProgress(tournament: DemoTournament, name: str
 
   // A withdrawal is a status, not a placement: players retain the rank
   // earned in their last actually entered stage (including Swiss standings).
-  // Never treat withdrawal as an automatic last place in the final ranking.
+  // Only a withdrawal during a group phase changes its placement tier.
   if (withdrawn) {
-    const lastPlayed = [...started].reverse().find((stage) => getStageEntrants(tournament, stage).includes(name));
+    const lastPlayed = [...started].reverse().find((stage) => stage.type !== 'BREAK' && getStageEntrants(tournament, stage).includes(name));
     return { status: 'Zurückgezogen', placement: lastPlayed ? placementInStage(tournament, lastPlayed, name) : undefined };
   }
 
@@ -112,7 +119,7 @@ export function getMockParticipantProgress(tournament: DemoTournament, name: str
 
   if (!getStageEntrants(tournament, latest).includes(name)) {
     // Teilnehmer hat sich nicht für die gestartete Folgephase qualifiziert.
-    const previous = [...started].reverse().find((stage) => getStageEntrants(tournament, stage).includes(name));
+    const previous = [...started].reverse().find((stage) => stage.type !== 'BREAK' && getStageEntrants(tournament, stage).includes(name));
     return { status: 'Ausgeschieden', placement: previous ? placementInStage(tournament, previous, name) : undefined };
   }
 
@@ -125,6 +132,11 @@ export function getMockParticipantProgress(tournament: DemoTournament, name: str
     // Ein Gruppen- oder Schweizer Abschluss ist noch kein Ausscheiden,
     // solange die Folgerunde nicht gestartet wurde.
     if (nextStage && !isStageStarted(tournament, nextStage)) return { status: 'Aktiv' };
+    const title = titleDecision(tournament, latest);
+    if (title?.decision && title.tie.players.includes(name)) {
+      if (title.decision.winners[0] === name) return { status: 'Turniersieger', placement: 'Platz 1' };
+      return { status: 'Beendet', placement: title.tie.players.length === 2 ? 'Platz 2' : 'Platz 2–' + title.tie.players.length };
+    }
     return { status: 'Beendet', placement: placementInStage(tournament, latest, name) };
   }
   return { status: 'Aktiv' };
@@ -141,22 +153,30 @@ export function getMockFinalStandings(tournament: DemoTournament) {
   const rows = getRuntimeParticipantNames(tournament).map((name) => {
     const progress = getMockParticipantProgress(tournament, name);
     const stageIndex = tournament.stages.reduce((latest, stage, index) =>
-      isStageStarted(tournament, stage) && getStageEntrants(tournament, stage).includes(name) ? index : latest, -1);
+      stage.type !== 'BREAK' && isStageStarted(tournament, stage) && getStageEntrants(tournament, stage).includes(name) ? index : latest, -1);
     return { name, ...progress, stageIndex, placementNumber: Number.MAX_SAFE_INTEGER };
   });
   let nextPlace = 1;
   const asRange = (from: number, count: number) => `Platz ${from}${count > 1 ? `–${from + count - 1}` : ''}`;
 
   for (let stageIndex = tournament.stages.length - 1; stageIndex >= -1; stageIndex -= 1) {
-    const participants = rows.filter((row) => row.stageIndex === stageIndex);
+    let participants = rows.filter((row) => row.stageIndex === stageIndex);
     if (!participants.length) continue;
     const stage = tournament.stages[stageIndex];
+    const chosen = stage && titleDecision(tournament, stage)?.decision?.winners[0];
+    const winner = chosen && participants.find(row => row.name === chosen);
+    if (winner) {
+      winner.status = 'Turniersieger';
+      winner.placementNumber = nextPlace++;
+      winner.placement = 'Platz 1';
+      participants = participants.filter(row => row !== winner);
+    }
     // Die letzte Phase ist für ihre Teilnehmer eine eigene Ergebnisklasse.
     // Gruppenplatzierungen verschiedener Gruppen sind gleichrangig.
     if (stage?.type === 'GROUPS') {
       const positions = new Map<string, { rank: number; group: string }>();
       for (const group of buildMockGroups(tournament, stage)) {
-        for (const standing of group.standings) positions.set(standing.name, { rank: standing.rank, group: group.label });
+        for (const standing of group.standings) positions.set(standing.name, { rank: groupRank(tournament, stage, standing.name, standing.rank), group: group.label });
       }
       const ranks = [...new Set(participants.map((row) => positions.get(row.name)?.rank ?? Number.MAX_SAFE_INTEGER))].sort((a, b) => a - b);
       for (const rank of ranks) {
@@ -164,7 +184,7 @@ export function getMockFinalStandings(tournament: DemoTournament) {
         const label = asRange(nextPlace, tied.length);
         for (const row of tied) {
           const group = positions.get(row.name)?.group;
-          row.placement = group && Number.isFinite(rank) ? `${label} · ${rank}. Platz ${group}` : label;
+          row.placement = group && rank !== Number.MAX_SAFE_INTEGER ? `${label} · ${rank}. Platz ${group}` : label;
           row.placementNumber = nextPlace;
         }
         nextPlace += tied.length;
@@ -244,7 +264,8 @@ export function getMockConfirmedFinalStandings(tournament: DemoTournament): Retu
         : stage.type === 'KNOCKOUT' || stage.type === 'DOUBLE_ELIMINATION' || stage.type === 'PLACEMENT'
           ? Number(knockoutPlacement(tournament, stage, name)?.match(/Platz\s+(\d+)/)?.[1] ?? 999999)
           : ranks.find((row) => row.name === name)?.rank ?? 999999;
-      eliminated.push({ name, stageIndex, rank, origin: group ? `${rank}. Platz ${group.label}` : undefined });
+      const tier = group ? groupRank(tournament, stage, name, rank) : rank;
+      eliminated.push({ name, stageIndex, rank: tier, origin: group && tier !== Number.MAX_SAFE_INTEGER ? `${rank}. Platz ${group.label}` : undefined });
     });
   });
   if (!eliminated.length) return [];

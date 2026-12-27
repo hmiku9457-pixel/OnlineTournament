@@ -36,3 +36,11 @@ describe('Qualifikationsmarkierung in Gruppentabellen', () => {
     expect(result.possible.size).toBe(0);
   });
 });
+
+it('markiert bei einem Gleichstand über der Grenze alle Betroffenen nur als möglich', () => {
+  const hints = getGroupQualificationHints([{ standings: [
+    { name: 'A', rank: 1 }, { name: 'B', rank: 2 }, { name: 'C', rank: 2 },
+  ] }], 2);
+  expect([...hints.projected]).toEqual(['A']);
+  expect([...hints.possible]).toEqual(['B', 'C']);
+});

@@ -1,5 +1,5 @@
 import {reviewAll} from './reviewAll';
-import { } from '@/services/mockRuntime';
+import { getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seededGroupAssignments, seededKnockoutSlotsAvoidingGroups } from '@/engine/seededDraws';
 import { getMatchFinalization, requiresFinalApproval } from '@/domain/matchFinalization';
@@ -33,7 +33,7 @@ function createTransition(from: 'GROUPS' | 'SWISS', to: 'GROUPS' | 'KNOCKOUT', c
     name: 'Setzungs-Test', sport: 'table_tennis', discipline: 'SINGLES', tables: 8, minimumMatches: 1,
     participantNames: players.slice(0, count), estimatedDurationMinutes: 100,
     phases: [
-      { type: from, label: 'Qualifikation', entrantCount: count, groupCount: 4, swissRounds: 1, bestOf: 1, knockoutBestOf: [] },
+      { type: from, label: 'Qualifikation', entrantCount: count, groupCount: 4, swissRounds: 2, bestOf: 1, knockoutBestOf: [] },
       { type: to, label: 'Finalphase', entrantCount: count, groupCount: 4, swissRounds: 2, bestOf: 1, knockoutBestOf: [1,1,1,1] },
     ],
   });
@@ -42,6 +42,10 @@ function finishOpeningStage(tournament: ReturnType<typeof createTransition>) {
   expect(startFirstStage(tournament)).toBe(true);
   updateMockTournamentStatus(tournament.id, 'RUNNING');
   getMockStageMatches(tournament, tournament.stages[0]).forEach((match) => completeMockMatch(match.id, oneSet));
+  if (tournament.stages[0].type === 'SWISS') {
+    expect(reviewAll(tournament)?.kind).toBe('ROUND');
+    getMockStageMatches(tournament, tournament.stages[0]).filter(m => m.status !== 'FINISHED').forEach(m => completeMockMatch(m.id, oneSet));
+  }
   expect(reviewAll(tournament)?.kind).toBe('STAGE');
   expect(isStageCompleted(tournament, tournament.stages[0])).toBe(true);
 }
@@ -104,10 +108,13 @@ describe('Setzungen und Gruppenrangbereiche', () => {
     const tournament = createMockTournament({
       name: 'Nur Gruppen', sport: 'table_tennis', discipline: 'SINGLES', tables: 8, minimumMatches: 1,
       participantNames: players, estimatedDurationMinutes: 100,
-      phases: [{ type: 'GROUPS', label: 'Gruppenphase', entrantCount: 16, groupCount: 4, swissRounds: 1, bestOf: 1, knockoutBestOf: [] }],
+      phases: [{ type: 'GROUPS', label: 'Gruppenphase', entrantCount: 16, groupCount: 4, swissRounds: 2, bestOf: 1, knockoutBestOf: [] }],
     });
     expect(startFirstStage(tournament)).toBe(true);
     getMockStageMatches(tournament, tournament.stages[0]).forEach((match) => completeMockMatch(match.id, oneSet));
+    const title = getPendingGroupCutoff(tournament)!;
+    expect(title.scope).toBe('title');
+    expect(resolveGroupCutoff(tournament, title.tie.players.slice(-1), 'LOT', 'Los gezogen')).toBeNull();
     expect(reviewAll(tournament)?.kind).toBe('STAGE');
     expect(isStageCompleted(tournament, tournament.stages[0])).toBe(true);
     const groups = buildMockGroups(tournament, tournament.stages[0]);
@@ -122,7 +129,7 @@ describe('Setzungen und Gruppenrangbereiche', () => {
     const tournament = createMockTournament({
       name: 'KO-Bestätigung', sport: 'table_tennis', discipline: 'SINGLES', tables: 1, minimumMatches: 1,
       participantNames: ['A Spieler', 'B Spieler'], estimatedDurationMinutes: 15,
-      phases: [{ type: 'KNOCKOUT', label: 'Finale', entrantCount: 2, groupCount: 1, swissRounds: 1, bestOf: 1, knockoutBestOf: [1] }],
+      phases: [{ type: 'KNOCKOUT', label: 'Finale', entrantCount: 2, groupCount: 1, swissRounds: 2, bestOf: 1, knockoutBestOf: [1] }],
     });
     expect(startFirstStage(tournament)).toBe(true);
     const match = getMockStageMatches(tournament, tournament.stages[0])[0];

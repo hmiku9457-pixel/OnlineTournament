@@ -1,10 +1,10 @@
 import {reviewAll} from './reviewAll';
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 import { createMockTournament, updateMockTournamentStatus, getMockTournament, updateMockParticipantName } from '@/services/mockTournamentStore';
-import { startFirstStage, startStage, isStageCompleted, getStageEntrants, getStageStartIssue } from '@/services/mockPhaseLifecycle';
-import { getPendingGroupCutoff, resolveGroupCutoff, getPendingMockApproval, getMockStageMatches, canEditMockMatch, completeMockMatch, assignMockMatchToTable, getMockStoredResult, withdrawMockParticipant, restoreMockParticipant, canRestoreMockParticipant, saveMockMatchSets, abortMockTournament, canWithdrawMockParticipant } from '@/services/mockRuntime';
+import { getPhaseLifecycle, confirmSwissReduction, swissReduction, startFirstStage, startStage, isStageCompleted, getStageEntrants, getStageStartIssue } from '@/services/mockPhaseLifecycle';
+import { reconcileWithdrawalsForTournament, getMockStageBaseMatches, getPendingGroupCutoff, resolveGroupCutoff, getPendingMockApproval, getMockStageMatches, canEditMockMatch, completeMockMatch, assignMockMatchToTable, getMockStoredResult, withdrawMockParticipant, restoreMockParticipant, canRestoreMockParticipant, saveMockMatchSets, abortMockTournament, canWithdrawMockParticipant } from '@/services/mockRuntime';
 import { getGroupAssignments, setParticipantGroup, toggleBracketPin, getPinnedBracketSlots, getBracketSlots, randomizeSwissOrder, getSwissOrder } from '@/services/mockDrawStore';
-import { getMockParticipantProgress } from '@/services/mockParticipantProgress';
+import { getMockConfirmedFinalStandings, getMockFinalStandings, getMockParticipantProgress } from '@/services/mockParticipantProgress';
 import { summarizeParticipantStatuses } from '@/domain/participantStatistics';
 import { getMockAudit } from '@/services/mockAudit';
 import { setMockTableBlocked } from '@/services/mockTableLocks';
@@ -270,7 +270,7 @@ describe('local director integrity', () => {
   });
 
   it('preserves a prepared Swiss ordering but adapts entrants after a correction', () => {
-    const t = create([phase('GROUPS', 4), phase('SWISS', 2)]);
+    const t = create([phase('GROUPS', 6), phase('SWISS', 3)], 'Swiss', 6);
     start(t);
     const games = getMockStageMatches(t, t.stages[0]);
     games.forEach(m => completeMockMatch(m.id, win));
@@ -310,5 +310,127 @@ describe('local director integrity', () => {
     expect(JSON.parse(saved.signature).names).toEqual(['Neu Spieler']);
     expect(getMockStoredResult(matchId)?.forcedWinner).toBe('Neu Spieler');
     expect(getMockAudit(t.id)[0].action).toBe('PARTICIPANT_UPDATED');
+  });
+});
+
+describe('EP3 – vollständiger Plan und sportliche Übergänge', () => {
+  it('blockiert unvollständige oder überlappende Doppel vor dem Einfrieren', () => {
+    const t = create([phase('ROUND_ROBIN', 4)]);
+    t.discipline = 'DOUBLES';
+    expect(startFirstStage(t)).toBe(false);
+    t.participantNames = ['A / B', 'C / D', 'E / F', 'G / b'];
+    expect(getStageStartIssue(t, t.stages[0])).toContain('Doppelpartner');
+    expect(getPhaseLifecycle(t).startedStageIds).toEqual([]);
+  });
+
+  it('sperrt einen unmöglichen Übergang auch hinter einer Pause und lässt den Startzustand unangetastet', () => {
+    const t = create([phase('ROUND_ROBIN', 4), phase('BREAK', 3), { ...phase('SWISS', 3), swissRounds: 3 }]);
+    expect(getStageStartIssue(t, t.stages[0])).toContain('Phase 3');
+    expect(startFirstStage(t)).toBe(false);
+    expect(startStage(t, t.stages[0])).toBe(false);
+    expect(getPhaseLifecycle(t).startedStageIds).toEqual([]);
+  });
+
+  it('behält beim Wechsel vom Achtel- zum Viertelfinale das BO des Finales und des Halbfinales', () => {
+    const t = create([{ ...phase('KNOCKOUT', 9), knockoutBestOf: [1, 3, 5, 7] }], 'K', 9);
+    expect(withdrawMockParticipant(t, t.participantNames![0])).toBe(true);
+    const preview = getMockStageBaseMatches(t, t.stages[0]);
+    expect(preview.map(m => m.bestOf)).toEqual([3,3,3,3,5,5,7,7]);
+    start(t);
+    const fresh = getMockTournament(t.id);
+    expect(getMockStageBaseMatches(fresh, fresh.stages[0]).map(m => m.id)).toEqual(preview.map(m => m.id));
+    expect(fresh.stages[0].settings.roundBestOf).toBe('3,5,7');
+    expect(getMockStageBaseMatches(fresh, fresh.stages[0]).map(m => m.bestOf)).toEqual([3,3,3,3,5,5,7,7]);
+  });
+
+  it('schützt bei späterem Rückzug historische Gruppenspiele auch nach Wiederöffnung', () => {
+    const t = create([phase('GROUPS', 4), phase('KNOCKOUT', 2)]);
+    start(t);
+    const games = getMockStageMatches(t, t.stages[0]);
+    games.forEach(m => completeMockMatch(m.id, win));
+    expect(approveWithGroupTie(t)?.kind).toBe('STAGE');
+    expect(withdrawMockParticipant(t, games[0].sideA)).toBe(true);
+    expect(canEditMockMatch(t, games[0].id)).toBe(true);
+    completeMockMatch(games[0].id, lose, 'FINISHED', true);
+    reconcileWithdrawalsForTournament(t);
+    expect(getMockStoredResult(games[0].id)?.sets).toEqual(lose);
+    expect(getMockStoredResult(games[0].id)?.forcedWinner).toBeUndefined();
+  });
+
+  it('teilt die letzten Plätze über Gruppen hinweg und gibt belegte Tische frei', () => {
+    const t = create([phase('GROUPS', 7), phase('KNOCKOUT', 2)], 'G', 7);
+    start(t);
+    const games = getMockStageMatches(t, t.stages[0]);
+    const a = games[0], b = games.find(m => m.round !== a.round)!;
+    expect(assignMockMatchToTable(getMockTournament(t.id), a.id, 'Tisch 1')).toBe(true);
+    for (const m of [a,b]) expect(withdrawMockParticipant(t, m.sideA)).toBe(true);
+    expect(canEditMockMatch(t, a.id)).toBe(false);
+    expect(getMockStageMatches(t, t.stages[0]).find(m => m.id === a.id)?.table).toBe('Noch offen');
+    getMockStageMatches(t, t.stages[0]).filter(m => m.status !== 'FINISHED').forEach(m => completeMockMatch(m.id, win));
+    expect(approveWithGroupTie(t)?.kind).toBe('STAGE');
+    expect(startStage(t, t.stages[1])).toBe(true);
+    for (const rows of [getMockFinalStandings(t), getMockConfirmedFinalStandings(t)]) {
+      expect(rows.filter(row => row.status === 'Zurückgezogen').map(row => row.placement)).toEqual(['Platz 6–7', 'Platz 6–7']);
+    }
+  });
+
+  it('propagiert einen leeren KO-Zweig und sperrt automatische Siege nach Neustart', () => {
+    const t = create([phase('KNOCKOUT', 4)]);
+    start(t);
+    const [left, right] = getMockStageMatches(t, t.stages[0]);
+    expect(withdrawMockParticipant(t, left.sideA)).toBe(true);
+    expect(canEditMockMatch(t, left.id)).toBe(false);
+    expect(() => completeMockMatch(left.id, win, 'FINISHED', true)).toThrow('gesperrt');
+    expect(withdrawMockParticipant(t, left.sideB)).toBe(true);
+    completeMockMatch(right.id, win);
+    const fresh = getMockTournament(t.id);
+    reconcileWithdrawalsForTournament(fresh);
+    expect(getMockStageBaseMatches(fresh, fresh.stages[0]).find(m => m.round === 'Finale')?.autoWinner).toBe(right.sideA);
+    expect(reviewAll(fresh)?.kind).toBe('STAGE');
+    expect(getMockFinalStandings(getMockTournament(t.id))[0].name).toBe(right.sideA);
+  });
+
+  it('verhindert einen erfundenen Sieger nach Rückzug beider Finalisten', () => {
+    const t = create([phase('KNOCKOUT', 2)], 'Finale', 2);
+    start(t);
+    for (const name of t.participantNames!) expect(withdrawMockParticipant(t, name)).toBe(true);
+    expect(getPendingMockApproval(t)).toBeNull();
+    expect(reviewAll(t)).toBeNull();
+    expect(getMockTournament(t.id).status).toBe('RUNNING');
+  });
+
+  it.each([false, true])('reduziert nur nach Bestätigung und respektiert Pausenkonflikte (%s)', (pause) => {
+    const t = create([phase('ROUND_ROBIN', 4), { ...phase('SWISS', 4), swissRounds: 3, inlineBreakAfterRound: pause ? 2 : 0 }]);
+    start(t);
+    getMockStageMatches(t, t.stages[0]).forEach(m => completeMockMatch(m.id, win));
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(withdrawMockParticipant(t, t.participantNames![0])).toBe(true);
+    const fresh = getMockTournament(t.id), stage = fresh.stages[1];
+    expect(startStage(fresh, stage)).toBe(false);
+    expect(swissReduction(fresh, stage)?.rounds).toBe(2);
+    expect(confirmSwissReduction(t.id, stage.id, 4, 2)).toBe(false);
+    expect(confirmSwissReduction(t.id, stage.id, 3, 2)).toBe(!pause);
+    const restored = getMockTournament(t.id);
+    expect(restored.stages[1].settings.rounds).toBe(pause ? 3 : 2);
+    expect(startStage(restored, restored.stages[1])).toBe(!pause);
+    expect(isStageCompleted(restored, restored.stages[0])).toBe(true);
+    expect(confirmSwissReduction(t.id, stage.id, 3, 2)).toBe(false);
+  });
+
+  it('verlangt ein Siegerlos im Schweizer Abschluss und verwirft es bei geänderter Wertung', () => {
+    const t = create([phase('SWISS', 8)], 'S', 8);
+    start(t);
+    getMockStageMatches(t, t.stages[0]).forEach(m => completeMockMatch(m.id, win));
+    expect(reviewAll(t)?.kind).toBe('ROUND');
+    const games = getMockStageMatches(t, t.stages[0]).filter(m => m.status !== 'FINISHED');
+    games.forEach(m => completeMockMatch(m.id, win));
+    const title = getPendingGroupCutoff(t)!;
+    expect(title.scope).toBe('title');
+    const chosen = title.tie.players.slice(-1);
+    expect(resolveGroupCutoff(t, chosen, 'PLAYOFF', 'Spiel')).toContain('Losentscheid');
+    expect(resolveGroupCutoff(t, chosen, 'LOT', 'Los gezogen')).toBeNull();
+    expect(getPendingGroupCutoff(getMockTournament(t.id))).toBeNull();
+    completeMockMatch(games.at(-1)!.id, [{ number: 1, sideAScore: 11, sideBScore: 5 }], 'FINISHED', true);
+    expect(getPendingGroupCutoff(t)?.scope).toBe('title');
   });
 });

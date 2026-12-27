@@ -43,7 +43,14 @@ function create(players = 4, places = 1) {
       { type: 'KNOCKOUT', label: 'Finalrunde', entrantCount: places, groupCount: 1, swissRounds: 1, bestOf: 1, knockoutBestOf: [] },
     ],
   });
-  expect(startFirstStage(tournament)).toBe(true);
+  // Isolate the historical one-round cutoff fixtures. Such a short plan is no
+  // longer startable. Load the already-running round as a recovery snapshot.
+  expect(startFirstStage(tournament)).toBe(false);
+  const stage = tournament.stages[0];
+  store.set('online-tournament:mock-phase-lifecycle:v1', JSON.stringify([{
+    tournamentId: tournament.id, startedStageIds: [stage.id], completedStageIds: [], approvedSwissRounds: {},
+    stageEntrants: { [stage.id]: Object.values(tournament.participantIds!) },
+  }]));
   updateMockTournamentStatus(tournament.id, 'RUNNING');
   return tournament;
 }

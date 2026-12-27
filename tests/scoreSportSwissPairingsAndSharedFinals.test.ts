@@ -1,5 +1,5 @@
 import {reviewAll} from './reviewAll';
-import { approveMockProgress, getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
+import { canExtendSwiss, getTotalSwissRoundCount, beginSwissCutoffPlayoff, recordSwissCutoffLot, getPendingSwissCutoff, approveMockProgress, getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { startFirstStage, startStage, getStageEntrants, isStageCompleted } from '@/services/mockPhaseLifecycle';
@@ -39,6 +39,29 @@ function tournament(type: 'SWISS' | 'ROUND_ROBIN', count: number, next: boolean)
 }
 
 describe('3/1/0-Paarungsgruppen für Ergebnissportarten', () => {
+  it('zählt echte Zusatzrunden ins Schweizer Limit und lässt den Losentscheid am Limit zu', () => {
+    const t = tournament('SWISS', 4, true);
+    const stage = t.stages[0];
+    const play = () => {
+      const open = getMockStageMatches(t, stage).filter(m => m.status !== 'FINISHED');
+      expect(open).toHaveLength(2);
+      open.forEach(m => completeMockMatch(m.id, score(1, 1)));
+      reviewAll(t);
+    };
+    play();
+    play();
+    expect(canExtendSwiss(t, stage.id)).toBe(true);
+    expect(beginSwissCutoffPlayoff(t, 'ROUND')).toBeNull();
+    play();
+    expect(canExtendSwiss(t, stage.id)).toBe(false);
+    expect(beginSwissCutoffPlayoff(t, 'ROUND')).toContain('Rundenlimit');
+    expect(getTotalSwissRoundCount(t, stage)).toBe(3);
+    const chosen = getPendingSwissCutoff(t)!.tie.players.slice(-2);
+    expect(recordSwissCutoffLot(t, chosen)).toBeNull();
+    reviewAll(t);
+    expect(getStageEntrants(t, t.stages[1])).toEqual(chosen);
+  });
+
   it('gruppiert Sieger mit 3, Remis-Spieler mit 1 und Verlierer mit 0 Punkten', () => {
     const t = tournament('SWISS', 8, false);
     const first = getMockStageMatches(t, t.stages[0]).filter((m) => m.round === 'Runde 1');
@@ -84,13 +107,19 @@ describe('Geteilte Endplatzierung und ausdrücklich entschiedene Qualifikation',
     expect(eliminated.map((row) => row.name).sort()).toEqual(names.filter((name) => !picked.includes(name)).sort());
   });
 
-  it('vergibt auch bei abschließendem Jeder gegen Jeden denselben Endplatz bei absoluten Gleichstand', () => {
+  it('verlangt ein Siegerlos und teilt die übrigen Plätze bei vollständigem Gleichstand', () => {
     const t = tournament('ROUND_ROBIN', 4, false);
     getMockStageMatches(t, t.stages[0]).forEach((m) => completeMockMatch(m.id, score(1, 1)));
+    expect(reviewAll(t)).toBeNull();
+    const title = getPendingGroupCutoff(t)!;
+    expect(title.scope).toBe('title');
+    const chosen = title.tie.players.at(-1)!;
+    expect(resolveGroupCutoff(t, [chosen], 'LOT', 'Los gezogen')).toBeNull();
     expect(reviewAll(t)?.kind).toBe('STAGE');
     expect(isStageCompleted(t, t.stages[0])).toBe(true);
     const final = getMockFinalStandings(t);
     expect(final).toHaveLength(4);
-    expect(final.every((row) => row.placement === 'Platz 1–4' && row.placementNumber === 1)).toBe(true);
+    expect(final[0]).toMatchObject({ name: chosen, placement: 'Platz 1', placementNumber: 1 });
+    expect(final.slice(1).every((row) => row.placement === 'Platz 2–4' && row.placementNumber === 2)).toBe(true);
   });
 });

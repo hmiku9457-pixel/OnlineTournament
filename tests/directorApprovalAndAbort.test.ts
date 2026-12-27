@@ -5,7 +5,7 @@ import { compareRankingRows } from '@/domain/sportScoring';
 import { createMockTournament, getMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { isStageCompleted, startFirstStage } from '@/services/mockPhaseLifecycle';
 import {
-  abortMockTournament, adminConfirmMockMatch, approveMockProgress, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot,
+  getPendingGroupCutoff, resolveGroupCutoff, abortMockTournament, adminConfirmMockMatch, approveMockProgress, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot,
   completeMockMatch, getMockStageMatches, getMockStoredResult, getPendingMockApproval, getMockApprovalReviewMatches, withdrawMockParticipant,
   getMockAssignmentBlockReason,
 } from '@/services/mockRuntime';
@@ -133,6 +133,8 @@ describe('Verbindliche Kontrollen der Turnierleitung', () => {
     getMockStageMatches(t, t.stages[0]).filter(m => m.status !== 'FINISHED').forEach(m => completeMockMatch(m.id, set));
     const otherMatches = getMockStageMatches(other, other.stages[0]);
     otherMatches.forEach(m => completeMockMatch(m.id, set));
+    const title = getPendingGroupCutoff(t)!;
+    expect(resolveGroupCutoff(t, [title.tie.players[0]], 'LOT', 'Los gezogen')).toBeNull();
     const snapshot = getMockApprovalReviewSnapshot(t)!;
     expect(() => confirmAllMockApprovalReviewMatches(other.id, snapshot.token)).toThrow('inzwischen geändert');
     expect(confirmAllMockApprovalReviewMatches(t.id, snapshot.token).advanced).toMatchObject({ kind: 'STAGE', isLastStage: true });

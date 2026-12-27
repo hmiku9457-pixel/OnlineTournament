@@ -17,7 +17,7 @@ import {sportScoring} from '@/domain/sportScoring';
 import {eventTableLimit} from '@/domain/eventVenue';
 import {eventConfigMatches,eventControlState,type EventControlState} from '@/services/eventControlState';
 import {activateEventControl,deactivateEventControl,autoAssignEvent,updateEventControl} from '@/services/eventControl';
-import {canEditMockMatch,assignMockEventMatch,eventAssignmentReason,getEventRuntimeSnapshot,getMockRuntimeMatches,getPendingMockApproval,getMockApprovalReviewMatches,getMockStoredResult,confirmMockApprovalReviewMatch,confirmAllMockApprovalReviewMatches,getMockApprovalReviewSnapshot,approveMockProgress,unassignMockMatch,reconcileWithdrawalsForTournament} from '@/services/mockRuntime';
+import {getPendingGroupCutoff,getPendingSwissCutoff,canEditMockMatch,assignMockEventMatch,eventAssignmentReason,getEventRuntimeSnapshot,getMockRuntimeMatches,getPendingMockApproval,getMockApprovalReviewMatches,getMockStoredResult,confirmMockApprovalReviewMatch,confirmAllMockApprovalReviewMatches,getMockApprovalReviewSnapshot,approveMockProgress,unassignMockMatch,reconcileWithdrawalsForTournament} from '@/services/mockRuntime';
 import {getAllMockTournaments,updateMockTournamentStatus} from '@/services/mockTournamentStore';
 import {getActiveStage,getNextStartableStage,getStageStartIssue,startStage,completeStage,canFinishBreak} from '@/services/mockPhaseLifecycle';
 import {getInlineBreakStatus} from '@/services/mockInlineBreak';
@@ -149,11 +149,15 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    <section className="card event-live-competitions"><h2>Wettbewerbe</h2>
     {snapshot.tournaments.map(t=>{
      const active=getActiveStage(t),next=t.hasStarted?getNextStartableStage(t):t.stages[0],approval=getPendingMockApproval(t),count=snapshot.active.filter(e=>e.tournament.id===t.id).length;
+     const startIssue=!active&&next&&!['FINISHED','ABORTED'].includes(t.status)?getStageStartIssue(t,next):null;
+     const decision=active&&!approval&&(getPendingGroupCutoff(t)??getPendingSwissCutoff(t));
      const inline=active?getInlineBreakStatus(t,active,getMockRuntimeMatches(t)):null;
-     return <div key={t.id} className="event-live-competition"><div><strong>{t.name}</strong><small>{statusText[t.status]??t.status} · {active?.name??next?.name??'Keine offene Phase'} · {count}/{eventTableLimit(state.venue,t.id,t.tables)} Tische</small></div>
+     return <div key={t.id} className="event-live-competition"><div><strong>{t.name}</strong><small>{statusText[t.status]??t.status} · {active?.name??next?.name??'Keine offene Phase'} · {count}/{eventTableLimit(state.venue,t.id,t.tables)} Tische</small>
+       {startIssue&&<small>{startIssue} Bitte im Einzelturnier prüfen.</small>}
+       {decision&&<small>Offenen Stich- oder Losentscheid im Einzelturnier bearbeiten.</small>}</div>
       <label className="event-live-priority">Priorität<select disabled={locked||stale} value={state.priorities[t.id]??0} onChange={e=>{const value=Number(e.target.value);changeState(s=>({...s,priorities:{...s.priorities,[t.id]:value}}));}}><option value="-1">Niedrig</option><option value="0">Normal</option><option value="1">Hoch</option></select></label>
       <div className="actions">
-       {!active&&next&&!['FINISHED','ABORTED'].includes(t.status)&&<button className="btn small primary" disabled={locked||stale} onClick={()=>setConfirm({title:t.hasStarted?'Phase starten':'Turnier starten',detail:t.name+' · '+next.name,action:()=>lifecycle(t.id,'start')})}>{next.type==='BREAK'?'Pause starten':t.hasStarted?'Phase starten':'Turnier starten'}</button>}
+       {!active&&next&&!['FINISHED','ABORTED'].includes(t.status)&&<button className="btn small primary" disabled={locked||stale||!!startIssue} onClick={()=>setConfirm({title:t.hasStarted?'Phase starten':'Turnier starten',detail:t.name+' · '+next.name,action:()=>lifecycle(t.id,'start')})}>{next.type==='BREAK'?'Pause starten':t.hasStarted?'Phase starten':'Turnier starten'}</button>}
        {active?.type==='BREAK'&&<button className="btn small" disabled={locked||stale||!canFinishBreak(t,active)} onClick={()=>void run(()=>lifecycle(t.id,'finish-break'))}>Pause beenden</button>}
        {active&&active.type!=='BREAK'&&t.status==='RUNNING'&&<button className="btn small" disabled={locked||stale} onClick={()=>void run(()=>lifecycle(t.id,'pause'))}>Pausieren</button>}
        {active&&active.type!=='BREAK'&&t.status==='PAUSED'&&inline?.state!=='running'&&<button className="btn small" disabled={locked||stale} onClick={()=>void run(()=>lifecycle(t.id,'resume'))}>Fortsetzen</button>}

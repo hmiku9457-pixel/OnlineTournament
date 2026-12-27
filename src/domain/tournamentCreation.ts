@@ -460,3 +460,12 @@ export function hasValidBreakStageOrder(types: StageType[]): boolean {
     (index > 0 && index < types.length - 1 &&
       types[index - 1] !== 'BREAK' && types[index + 1] !== 'BREAK'));
 }
+
+export function resizeKnockoutBestOf(current: number[], nextLength: number, fallback: number): number[] {
+  const next = Array.from({ length: nextLength }, () => fallback);
+  const copyCount = Math.min(current.length, nextLength);
+  for (let offset = 1; offset <= copyCount; offset += 1) {
+    next[nextLength - offset] = current[current.length - offset];
+  }
+  return next;
+}

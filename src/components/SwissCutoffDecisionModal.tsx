@@ -20,6 +20,7 @@ interface Props {
 }
 
 /** Mandatory manual qualification decision with the unchanged Swiss table as context. */
+import { canExtendSwiss } from '@/services/mockRuntime';
 export function SwissCutoffDecisionModal({ status, tournament, onBeginSet, onLot, onBegin, onReset, onOpenControl }: Props) {
   const [chosenMode, setChosenMode] = useState<'SET' | 'LOT' | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
@@ -106,8 +107,9 @@ export function SwissCutoffDecisionModal({ status, tournament, onBeginSet, onLot
                 <p className="muted">Wähle ein Verfahren. Erst das bestätigte Ergebnis gibt die nächste Phase frei.</p>
                 <div className="swiss-cutoff-choice-actions" role="group" aria-label="Entscheidungsverfahren auswählen">
                   {multiPlayer ? (
-                    <button type="button" className="swiss-cutoff-method" autoFocus onClick={() => begin('ROUND')}>
+                    <button type="button" className="swiss-cutoff-method" autoFocus disabled={!canExtendSwiss(tournament, status.stageId)} onClick={() => begin('ROUND')}>
                       <strong>Weitere Runde ausspielen</strong>
+                      {!canExtendSwiss(tournament, status.stageId) && <span>Rundenlimit erreicht oder zu wenige aktive Teilnehmer.</span>}
                       <span>Eine reguläre Schweizer Runde für alle verbleibenden Spieler, inklusive Tabellen- und SB-Wertung.</span>
                     </button>
                   ) : (

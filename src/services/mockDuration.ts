@@ -1,3 +1,5 @@
+import { BYE_SLOT } from '@/domain/matchSlots';
+import { effectiveKnockoutRounds } from './mockPhaseLifecycle';
 import type { DemoTournament } from '@/data/demoTournaments';
 import type { TournamentStage } from '@/domain/types';
 import { planningMinutesPerSet } from '@/domain/sports';
@@ -40,13 +42,6 @@ function configuredEntrants(stage: TournamentStage, tournament: DemoTournament) 
   return Math.max(2, getStageEntrants(tournament, stage).length);
 }
 
-function knockoutRoundBestOf(stage: TournamentStage, round: number) {
-  const values = typeof stage.settings.roundBestOf === 'string'
-    ? stage.settings.roundBestOf.split(',').map(Number)
-    : [];
-  return values[round - 1] || stage.bestOf;
-}
-
 function remainingStageJobs(tournament: DemoTournament, stage: TournamentStage): DurationJob[] {
   if (isStageCompleted(tournament, stage)) return [];
   const entrants = configuredEntrants(stage, tournament);
@@ -85,13 +80,13 @@ function remainingStageJobs(tournament: DemoTournament, stage: TournamentStage):
     let matches = Math.max(0, entrants - bracket / 2);
     for (let round = 1; matches >= 1; round += 1) {
       for (let index = 0; index < matches; index += 1) {
-        jobs.push({ round, remainingMinutes: remainingMinutesForMatch(knockoutRoundBestOf(stage, round), 0, planningMinutesPerSet(tournament.sport)) });
+        jobs.push({ round, remainingMinutes: remainingMinutesForMatch(effectiveKnockoutRounds(stage, entrants)[round - 1], 0, planningMinutesPerSet(tournament.sport)) });
       }
       matches = round === 1 ? bracket / 4 : matches / 2;
     }
     if (stage.type === 'KNOCKOUT' && entrants >= 4) {
       // Bronze kann parallel zum Finale stattfinden, zählt aber als zusätzliche Partie.
-      jobs.push({ round: Math.ceil(Math.log2(bracket)), remainingMinutes: remainingMinutesForMatch(stage.bestOf, 0, planningMinutesPerSet(tournament.sport)) });
+      jobs.push({ round: Math.ceil(Math.log2(bracket)), remainingMinutes: remainingMinutesForMatch(effectiveKnockoutRounds(stage, entrants).at(-1) ?? stage.bestOf, 0, planningMinutesPerSet(tournament.sport)) });
     }
     return jobs;
   }
@@ -99,7 +94,7 @@ function remainingStageJobs(tournament: DemoTournament, stage: TournamentStage):
   // GROUPS, ROUND_ROBIN and started knockout stages: use the real fixture IDs.
   // K.-o. includes future matches with TBD sides, but excludes automatic byes.
   return getMockStageBaseMatches(tournament, stage)
-    .filter((match) => !match.autoWinner && match.sideA !== 'Freilos' && match.sideB !== 'Freilos')
+    .filter((match) => !match.autoWinner && match.sideA !== BYE_SLOT && match.sideB !== BYE_SLOT)
     .flatMap((match) => {
       const result = started ? getMockStoredResult(match.id) : undefined;
       if (result?.status === 'FINISHED') return [];

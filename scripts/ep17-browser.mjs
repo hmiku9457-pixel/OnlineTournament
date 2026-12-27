@@ -209,6 +209,48 @@ try {
     return tournament.status === 'FINISHED' && getMockStageMatches(tournament, tournament.stages[0])
       .every(m => getMockStoredResult(m.id)?.reviewConfirmed);
   }, t);
+  console.log('[scenario] EP3 / championship lot, final review and recovery');
+  const cup = await p.evaluate(async () => {
+    const {createMockTournamentAtomic,updateMockTournamentStatus} = await import('/src/services/mockTournamentStore.ts');
+    const {startFirstStage} = await import('/src/services/mockPhaseLifecycle.ts');
+    const {getMockStageMatches,completeMockMatch} = await import('/src/services/mockRuntime.ts');
+    const {flushPendingLocalTournamentWrites} = await import('/src/services/localTournamentStorage.ts');
+    const entry = await createMockTournamentAtomic({
+      name:'Siegerlos', sport:'table_tennis', discipline:'SINGLES', tables:2, minimumMatches:1,
+      estimatedDurationMinutes:60, participantNames:['Anton','Ben','Clara','Dora'],
+      phases:[{type:'GROUPS',label:'Gruppen',entrantCount:4,groupCount:2,bestOf:1,swissRounds:2,knockoutBestOf:[]}],
+    });
+    if (!startFirstStage(entry)) throw new Error('EP3 start');
+    updateMockTournamentStatus(entry.id,'RUNNING');
+    for (const match of getMockStageMatches(entry,entry.stages[0])) {
+      completeMockMatch(match.id,[{number:1,sideAScore:11,sideBScore:5}]);
+    }
+    await flushPendingLocalTournamentWrites();
+    return entry.id;
+  });
+  await p.goto(base + '#/tournaments/' + cup + '/control');
+  await button('Losentscheid dokumentieren').click();
+  assert.equal(await button('Ergebnisse prüfen und freigeben').count(), 0);
+  assert.equal(await p.locator('#group-cutoff-method option').count(), 1);
+  const choices = p.locator('.group-cutoff-choice label');
+  assert.equal(await choices.count(), 2);
+  const winner = await choices.last().innerText();
+  await choices.last().locator('input').check();
+  await p.locator('#group-cutoff-explanation').fill('Papierlos gezogen durch Turnierleitung');
+  await button('Losentscheid bestätigen').click();
+  await button('Ergebnisse prüfen und freigeben').waitFor();
+  await p.evaluate(async () => (await import('/src/services/localTournamentStorage.ts')).flushPendingLocalTournamentWrites());
+  await p.reload();
+  await p.getByText('Siegerlos dokumentiert', {exact:true}).waitFor();
+  await button('Ergebnisse prüfen und freigeben').click();
+  await all.click();
+  await confirm.getByRole('button', {name:'Verbindlich alle bestätigen'}).click();
+  await p.waitForFunction(async ([id, name]) => {
+    const {getMockTournament} = await import('/src/services/mockTournamentStore.ts');
+    const {getMockFinalStandings} = await import('/src/services/mockParticipantProgress.ts');
+    const current = getMockTournament(id);
+    return current.status === 'FINISHED' && getMockFinalStandings(current)[0].name === name;
+  }, [cup, winner.trim()]);
   assert.deepEqual(errors, []);
   console.log(
     'EP 1.7/1.8 browser passed: hall, offline projectors, explicit quick-score confirmation, correction, individual and bulk reviews',

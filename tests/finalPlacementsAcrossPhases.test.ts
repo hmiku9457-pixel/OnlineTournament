@@ -1,5 +1,5 @@
 import {reviewAll} from './reviewAll';
-import { } from '@/services/mockRuntime';
+import { getPendingGroupCutoff, resolveGroupCutoff } from '@/services/mockRuntime';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockTournament, getMockTournament, updateMockTournamentStatus } from '@/services/mockTournamentStore';
 import { getActiveSwissRecordLookup } from '@/services/activeSwissRecords';
@@ -29,7 +29,7 @@ function tournament(phases: Array<{ type: 'SWISS' | 'GROUPS' | 'KNOCKOUT'; entra
     name: 'Phasenrang-Test', sport: 'table_tennis', discipline: 'SINGLES', tables: 8, minimumMatches: 1,
     participantNames: names, estimatedDurationMinutes: 100,
     phases: phases.map((p, index) => ({ type: p.type, label: `Phase ${index + 1}`, entrantCount: p.entrants,
-      groupCount: p.groups ?? 1, swissRounds: 1, bestOf: 1, knockoutBestOf: [1, 1, 1, 1],
+      groupCount: p.groups ?? 1, swissRounds: 2, bestOf: 1, knockoutBestOf: [1, 1, 1, 1],
     })),
   });
 }
@@ -41,6 +41,8 @@ function finish(t: ReturnType<typeof tournament>, index: number) {
         completeMockMatch(match.id, result);
       }
     }
+    const decision = getPendingGroupCutoff(t);
+    if (decision) expect(resolveGroupCutoff(t, decision.tie.players.slice(-decision.tie.slots), 'LOT', 'Los gezogen')).toBeNull();
     reviewAll(t);
   }
   // A fully level Swiss qualification cutoff now requires the director's decision.
@@ -105,13 +107,14 @@ describe('Gesamtrangfolge über mehrere Phasen', () => {
     const t = createMockTournament({
       name: 'Vier Gruppen', sport: 'table_tennis', discipline: 'SINGLES', tables: 8, minimumMatches: 1,
       participantNames: names.slice(0, 16), estimatedDurationMinutes: 100,
-      phases: [{ type: 'GROUPS', label: 'Gruppen', entrantCount: 16, groupCount: 4, swissRounds: 1, bestOf: 1, knockoutBestOf: [] }],
+      phases: [{ type: 'GROUPS', label: 'Gruppen', entrantCount: 16, groupCount: 4, swissRounds: 2, bestOf: 1, knockoutBestOf: [] }],
     });
     expect(startFirstStage(t)).toBe(true);
     updateMockTournamentStatus(t.id, 'RUNNING');
     finish(t, 0);
     const standings = getMockFinalStandings(getMockTournament(t.id));
-    expect(standings.filter((r) => r.placement?.startsWith('Platz 1–4 · 1. Platz Gruppe'))).toHaveLength(4);
+    expect(standings[0]).toMatchObject({ status: 'Turniersieger', placement: 'Platz 1' });
+    expect(standings.filter((r) => r.placement?.startsWith('Platz 2–4 · 1. Platz Gruppe'))).toHaveLength(3);
     expect(standings.filter((r) => r.placement?.startsWith('Platz 5–16 · 2. Platz Gruppe'))).toHaveLength(12);
   });
 });

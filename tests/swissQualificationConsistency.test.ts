@@ -90,7 +90,7 @@ describe('Schweizer Qualifikation folgt exakt der sichtbaren Tabelle', () => {
       participantNames: ['Anna', 'Ben', 'Clara', 'David'],
       estimatedDurationMinutes: 60,
       phases: [
-        { type: 'SWISS', label: 'Schweizer System', entrantCount: 4, groupCount: 1, swissRounds: 1, bestOf: 1, knockoutBestOf: [] },
+        { type: 'SWISS', label: 'Schweizer System', entrantCount: 4, groupCount: 1, swissRounds: 2, bestOf: 1, knockoutBestOf: [] },
       ],
     });
     expect(startFirstStage(tournament)).toBe(true);

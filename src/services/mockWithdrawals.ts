@@ -38,6 +38,11 @@ export function getWithdrawalTiming(tournament: DemoTournament, name: string): W
   return null;
 }
 
+export function withdrewDuring(tournament: DemoTournament, stageId: string, name: string) {
+  const timing = getWithdrawalTiming(tournament, name);
+  return timing?.kind === 'DURING_PHASE' && timing.stageId === stageId;
+}
+
 export function getWithdrawalLabel(tournament: DemoTournament, name: string): string | null {
   if (!isParticipantWithdrawn(tournament, name)) return null;
   const timing = getWithdrawalTiming(tournament, name);

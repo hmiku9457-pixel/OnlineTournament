@@ -3,7 +3,7 @@ import type { DemoTournament } from '@/data/demoTournaments';
 import type { StageType } from '@/domain/types';
 import {
   estimateTournamentDurationMinutes, hasValidBreakStageOrder, isValidSwissRoundCount,
-  hasValidTerminalStageOrder, knockoutRoundLabels, recommendGroupCount, changedGroupRecommendationMessage,
+  hasValidTerminalStageOrder, resizeKnockoutBestOf, knockoutRoundLabels, recommendGroupCount, changedGroupRecommendationMessage,
   recommendedSwissRounds, stageLabel, type TournamentDurationPhaseInput,
 } from '@/domain/tournamentCreation';
 import { planningMinutesPerSet } from '@/domain/sports';
@@ -90,7 +90,7 @@ export function normalizePrestartPhases(phases: PrestartPhaseDraft[], activeCoun
     available = phase.entrantCount;
     if (phase.type === 'KNOCKOUT') {
       const rounds = knockoutRoundLabels(Math.max(2, phase.entrantCount)).length;
-      phase.knockoutBestOf = Array.from({ length: rounds }, (_, index) => phase.knockoutBestOf[index] ?? phase.bestOf);
+      phase.knockoutBestOf = resizeKnockoutBestOf(phase.knockoutBestOf, rounds, phase.bestOf);
     }
     return phase;
   });
@@ -138,7 +138,7 @@ export function getFirstPhaseRecommendationWarning(tournament: DemoTournament, a
   return null;
 }
 
-export function validatePrestartPhases(phases: PrestartPhaseDraft[], activeCount: number): string[] {
+export function validatePrestartPhases(phases: PrestartPhaseDraft[], activeCount: number, actualDraw = false): string[] {
   const errors: string[] = [];
   if (activeCount < 2) errors.push('Mindestens zwei nicht zurückgezogene Teilnehmer sind erforderlich.');
   if (!phases.some(competitive)) errors.push('Mindestens eine Spielphase ist erforderlich.');
@@ -171,7 +171,7 @@ export function validatePrestartPhases(phases: PrestartPhaseDraft[], activeCount
     if (gameIndex === 0 && phase.entrantCount !== activeCount) errors.push('Die erste Spielphase muss alle aktiven Teilnehmer enthalten.');
     if (phase.type === 'GROUPS') {
       const maxGroups = Math.floor(phase.entrantCount / 2);
-      if (!Number.isInteger(phase.groupCount) || phase.groupCount < 2 || phase.groupCount > maxGroups) {
+      if (!Number.isInteger(phase.groupCount) || phase.groupCount < (actualDraw && index === 0 ? 1 : 2) || phase.groupCount > maxGroups) {
         errors.push(`${label}: Die Gruppenanzahl muss zwischen 2 und ${Math.max(2, maxGroups)} liegen (mindestens zwei pro Gruppe).`);
       }
     }
@@ -204,7 +204,7 @@ export function validatePrestartPhases(phases: PrestartPhaseDraft[], activeCount
     if (!Number.isInteger(phase.bestOf) || phase.bestOf < 1 || phase.bestOf % 2 === 0) {
       errors.push(`${label}: Best-of muss eine positive ungerade Zahl sein.`);
     }
-    if (phase.type === 'KNOCKOUT' && phase.knockoutBestOf.some((value) => value < 1 || value % 2 === 0)) {
+    if (phase.type === 'KNOCKOUT' && phase.knockoutBestOf.some((value) => !Number.isInteger(value) || value < 1 || value % 2 === 0)) {
       errors.push(`${label}: Ungültige Best-of-Auswahl für eine K.-o.-Runde.`);
     }
     available = phase.entrantCount;

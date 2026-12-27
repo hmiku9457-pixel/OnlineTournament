@@ -6,6 +6,12 @@ import { getSwissCutoffRowIndex, SwissQualificationCutoffRow } from '@/component
 const rankings = Array.from({ length: 19 }, (_, index) => ({ name: `Spieler ${index + 1}` }));
 
 describe('Schweizer Cut-off zur folgenden Turnierphase', () => {
+  it('trennt eine sportlich gleichrangige Gruppe nicht nach Namen', () => {
+    const tied = [{ name: 'A', rank: 1 }, { name: 'B', rank: 2 }, { name: 'C', rank: 2 }];
+    expect(getSwissCutoffRowIndex(tied, 2)).toBeNull();
+    expect(getSwissCutoffRowIndex(tied, 1)).toBe(0);
+  });
+
   it('setzt die Grenze nach Platz 8 bei 19 Teilnehmern und acht Qualifikationsplätzen', () => {
     expect(getSwissCutoffRowIndex(rankings, 8)).toBe(7);
   });

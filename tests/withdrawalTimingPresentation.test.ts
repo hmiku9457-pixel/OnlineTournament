@@ -33,7 +33,7 @@ function create() {
     estimatedDurationMinutes: 120,
     phases: [
       { type: 'GROUPS', label: 'Gruppenphase', entrantCount: 4, groupCount: 1, swissRounds: 1, bestOf: 1, knockoutBestOf: [] },
-      { type: 'GROUPS', label: 'Weitere Gruppenphase', entrantCount: 4, groupCount: 1, swissRounds: 1, bestOf: 1, knockoutBestOf: [] },
+      { type: 'GROUPS', label: 'Weitere Gruppenphase', entrantCount: 4, groupCount: 2, swissRounds: 1, bestOf: 1, knockoutBestOf: [] },
     ],
   });
 }

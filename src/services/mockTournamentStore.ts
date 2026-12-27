@@ -464,9 +464,18 @@ function recalculatedPrestartPlan(tournament: DemoTournament, phases: PrestartPh
   return { ...recalculated, plannedSchedule };
 }
 
-/** Persist the effective number of groups once a phase actually starts.
- * Empty groups cease to exist, so all downstream grouping views see the
- * same compact stage and no dangling empty group columns. */
+/** Only the as-yet unstarted stage may adopt its effective round settings. */
+export function persistRoundSettings(tournamentId: string, stageId: string, patch: { rounds: number } | { roundBestOf: string }) {
+  const all = readLocalTournaments();
+  const tournament = all.find((item) => item.id === tournamentId);
+  const stage = tournament?.stages.find((item) => item.id === stageId);
+  if (!tournament || !stage || getPhaseLifecycle(tournament).startedStageIds.includes(stageId)
+    || stage.type !== ('rounds' in patch ? 'SWISS' : 'KNOCKOUT')) return false;
+  Object.assign(stage.settings, patch);
+  writeLocalTournaments(all);
+  return true;
+}
+
 export function persistStartedGroupCount(tournamentId: string, stageId: string, count: number) {
   const all = readLocalTournaments();
   const tournament = all.find((item) => item.id === tournamentId);
