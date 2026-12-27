@@ -17,6 +17,7 @@ const count = async (page, selector, n) =>
   });
 p.setDefaultTimeout(9000);
 try {
+  console.log('[scenario] EP1.7/1.8 / setup and projector');
   await p.goto(base + '#/events');
   await button('+ Veranstaltung erstellen').waitFor();
   const { id, t } = await p.evaluate(async () => {
@@ -133,6 +134,7 @@ try {
   await confirm.getByRole('button', { name: 'Abbrechen' }).click();
   await count(p, checks, 1);
   await all.click();
+  console.log('[scenario] EP1.7/1.8 / stale approval');
   // A changed result while the second confirmation is open invalidates the consent.
   await p.evaluate(async (id) => {
     const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');
@@ -153,6 +155,7 @@ try {
     const { getMockRuntimeMatches } = await import('/src/services/mockRuntime.ts');
     return getMockRuntimeMatches(getMockTournament(id)).some((m) => m.round === 'Runde 2');
   }, t);
+  console.log('[scenario] EP1.7/1.8 / individual and bulk review');
   // Second round: finish isolated fixtures, then use event-wide bulk review.
   await p.evaluate(async (id) => {
     const { getMockTournament } = await import('/src/services/mockTournamentStore.ts');

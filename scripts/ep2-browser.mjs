@@ -22,6 +22,7 @@ export async function rehearsal({browser,connect,sql}) {
   const waitSync=p=>p.locator('.workspace-bar').getByText('Synchronisiert',{exact:true}).waitFor();
   const status=(p,mode)=>p.locator('.workspace-bar').getByText(mode,{exact:true}).waitFor();
   try{
+    console.log('[scenario] EP2 / six competition setup');
     await dev.listen();
     const a=await open('#/events');
     await waitSync(a);
@@ -85,6 +86,7 @@ export async function rehearsal({browser,connect,sql}) {
     },id);
     await waitSync(a);
     console.log('EP2 six active tables saved');
+    console.log('[scenario] EP2 / device handover');
     const b=await open('#/events/schedule?event='+id+'&view=control');
     await status(b,'Bearbeitung gesperrt');
     await b.getByText(/Voraussichtlicher Ablauf/).waitFor();
@@ -109,6 +111,7 @@ export async function rehearsal({browser,connect,sql}) {
     };
     await waitSync(a);
     await runOffline(b);
+    console.log('[scenario] EP2 / offline backup');
     const backup=await b.evaluate(async id=>{
       const {eventControlState}=await import('/src/services/eventControlState.ts');
       const {captureEventBackup}=await import('/src/services/eventBackup.ts');
@@ -132,6 +135,7 @@ export async function rehearsal({browser,connect,sql}) {
     await a.context().setOffline(false);
     await waitSync(a);
     console.log('EP2 offline restore synchronized');
+    console.log('[scenario] EP2 / recovery and completion');
     const completed=await a.evaluate(async id=>{
       const R=await import('/src/services/mockRuntime.ts');
       const {eventControlState}=await import('/src/services/eventControlState.ts');
@@ -171,6 +175,7 @@ export async function rehearsal({browser,connect,sql}) {
       const {getEventRuntimeSnapshot}=await import('/src/services/mockRuntime.ts');
       return getEventRuntimeSnapshot(eventControlState(id)).tournaments.filter(t=>t.status==='FINISHED').length;
     },id),6);
+    console.log('[scenario] EP2 / lost release response');
     // C03. A lost release response must leave A on the event, read-only.
     faults.dropHandover=true;
     const message=await a.evaluate(async()=>{

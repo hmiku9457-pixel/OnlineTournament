@@ -4,6 +4,8 @@
 
 Eine Leitung bedient die Veranstaltung. Die zentrale Ansicht und die Einzelturnierleitung verwenden dieselben Personen, Tische und Spielnummern. Die lokale Zuschaueransicht läuft in einem weiteren Fenster des aktiven Browserprofils. Wer am zweiten Gerät den Stand verfolgen will, wählt **Veranstaltung ansehen**.
 
+**Manuelle Abnahme:** Alle manuellen EP2-Nachtests wurden von der Turnierleitung erfolgreich abgeschlossen. Die Generalprobe bleibt ein separater Schritt.
+
 ## Vor dem ersten Aufruf
 
 1. Beide Rechner online mit demselben Turnierkonto vorbereiten. Auf beiden den angezeigten Build prüfen. Warten, bis der Hinweis **Offline-Neustart noch nicht bereit** verschwunden ist. Einen Offline-Neustart mit Testdaten ausprobieren.

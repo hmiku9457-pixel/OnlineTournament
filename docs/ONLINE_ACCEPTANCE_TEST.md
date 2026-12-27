@@ -2,7 +2,7 @@
 
 [Turnierseite öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296) · [Betriebsanleitung und Prüfprotokoll](ENTWICKLUNGSPAKET_2.md)
 
-**Manuelle Abnahme offen.** Den erfolgreichen Nachtest von EP1.8 nur bei Abweichungen wiederholen. Die automatische Prüfung läuft mit synthetischen Daten. Der Einsatz in der Halle braucht eine separate Probe.
+**Manuelle EP2-Abnahme bestanden.** Die Turnierleitung hat alle Nachtests als erfolgreich gemeldet. Den erfolgreichen Nachtest von EP1.8 nur bei Abweichungen wiederholen. Die automatische Prüfung läuft mit synthetischen Daten. Der Einsatz in der Halle braucht eine separate Probe.
 
 ## Vorbereitung
 
@@ -12,10 +12,10 @@ Für den kurzen Durchgang reichen ein Einzel und ein Doppel mit einem gemeinsame
 
 | Schritt | Auf dem Leitungsrechner ausführen | Erwartung | Status |
 |---|---|---|---|
-| 1 · Teilnehmer | Gleichnamige Einzel- und Doppelmeldung zunächst als unterschiedlich bestätigen. Vor Turnierstart über den Stamm zusammenführen. Leitung neu öffnen und ein Spiel der Person zuweisen. Zweites Spiel der Person über die andere Leitungsansicht anfordern. | Zweite Belegung blockiert. Eine falsche Zuordnung lässt sich für genau eine Doppelposition lösen. Bei zwei kollidierenden Spielen werden beide Tische genannt. | Offen |
-| 2 · Tisch | Mit zwei internen Plätzen auf Hallentisch 4 beginnen, Satz speichern, nach 5 verlegen. Einzelansicht, Tischfilter und Beamer prüfen. | Überall Tisch 5, unveränderte Spielnummer, Satz und Startzeit. Nach der Endbestätigung ist der Tisch frei. | Offen |
-| 3 · Wechsel mit Netz | B wartet auf der Sperrmeldung. A bestätigt ein Ergebnis und wählt sofort **Bearbeitung freigeben**. Auf B **Bearbeitung übernehmen** wählen. | A wechselt erst nach Bestätigung zur Übersicht. B erhält das Ergebnis genau einmal. Auch ein zweiter Klick löst keine weitere Übergabe aus. | Offen |
-| 4 · Wechsel ohne Netz | A und B vom Netz trennen. B wählt **Offline weiterarbeiten**, erfasst einen weiteren Satz, sichert die Veranstaltung extern und stellt die Arbeit ein. Auf A im Offlinebetrieb unter **Turniersicherungen** den **Notfallwechsel im Offlinebetrieb** auswählen. Datei laden und neu starten. | Satz, Tische, Spielnummern und Prüfhaken stimmen. Nach Netzrückkehr nur A verwenden. Falls B noch gesperrt hat, Ablauf abwarten und ausdrücklich übernehmen. Keine doppelte Buchung. | Offen |
+| 1 · Teilnehmer | Gleichnamige Einzel- und Doppelmeldung zunächst als unterschiedlich bestätigen. Vor Turnierstart über den Stamm zusammenführen. Leitung neu öffnen und ein Spiel der Person zuweisen. Zweites Spiel der Person über die andere Leitungsansicht anfordern. | Zweite Belegung blockiert. Eine falsche Zuordnung lässt sich für genau eine Doppelposition lösen. Bei zwei kollidierenden Spielen werden beide Tische genannt. | Bestanden |
+| 2 · Tisch | Mit zwei internen Plätzen auf Hallentisch 4 beginnen, Satz speichern, nach 5 verlegen. Einzelansicht, Tischfilter und Beamer prüfen. | Überall Tisch 5, unveränderte Spielnummer, Satz und Startzeit. Nach der Endbestätigung ist der Tisch frei. | Bestanden |
+| 3 · Wechsel mit Netz | B wartet auf der Sperrmeldung. A bestätigt ein Ergebnis und wählt sofort **Bearbeitung freigeben**. Auf B **Bearbeitung übernehmen** wählen. | A wechselt erst nach Bestätigung zur Übersicht. B erhält das Ergebnis genau einmal. Auch ein zweiter Klick löst keine weitere Übergabe aus. | Bestanden |
+| 4 · Wechsel ohne Netz | A und B vom Netz trennen. B wählt **Offline weiterarbeiten**, erfasst einen weiteren Satz, sichert die Veranstaltung extern und stellt die Arbeit ein. Auf A im Offlinebetrieb unter **Turniersicherungen** den **Notfallwechsel im Offlinebetrieb** auswählen. Datei laden und neu starten. | Satz, Tische, Spielnummern und Prüfhaken stimmen. Nach Netzrückkehr nur A verwenden. Falls B noch gesperrt hat, Ablauf abwarten und ausdrücklich übernehmen. Keine doppelte Buchung. | Bestanden |
 
 ## Zusätzliche Geräteprobe
 

@@ -23,12 +23,49 @@ node_modules/.bin/playwright install --with-deps chromium
 npm run test:all
 ```
 
-Die Ports 4173 bis 4176 müssen frei sein. Für gezielte Prüfungen stehen `npm run test:storage` und `npm run test:db` bereit. Nach einem SQL-Testlauf eine frische Testinstanz verwenden. Die historischen RPC-Tests laufen vor der Ablösung des alten Schreibpfads. Die aktuellen Prüfungen spielen anschließend das echte IndexedDB-Journal über die neue Schnittstelle ein.
+Die Ports 4173 bis 4176 müssen frei sein. Für gezielte Prüfungen stehen die weiter unten beschriebenen Befehle bereit. Nach einem SQL-Testlauf eine frische Testinstanz verwenden. Die historischen RPC-Tests laufen vor der Ablösung des alten Schreibpfads. Die aktuellen Prüfungen spielen anschließend das echte IndexedDB-Journal über die neue Schnittstelle ein.
+
+## Teststrategie (EP2.5)
+
+Die Regeln unter [AGENTS.md](../AGENTS.md) gelten für die weitere Entwicklung. Die Stufen sind eine risikobasierte Arbeitsweise. Die Release-CI bleibt in jeder Stufe vollständig vorgeschrieben, sobald ein Paket veröffentlicht wird.
+
+| Stufe | Zeitpunkt | Prüfung |
+|---|---|---|
+| 1 | Während der Änderung | Eine Datei bzw. ein gezielter Test und relevante Abhängigkeiten |
+| 2 | Nach einem zusammenhängenden Schritt | Betroffene Funktionsbereiche und Wechselwirkungen |
+| 3 | Abschluss des Pakets | Vollständiges Vitest, Lint, Typprüfung |
+| 4 | Betroffene Schnittstellen, Risiken, Release und Generalprobe | Geeignete Integrations- und Systemprüfungen, vollständige bestehende CI vor Veröffentlichung |
+
+### Befehle
+
+| Befehl | Umfang |
+|---|---|
+| `npm test` | Alle Vitest-Dateien mit kompaktem Bericht |
+| `npm test -- tests/eventControl.test.ts` | Eine Datei; zusätzlich `-t "Name"` für passende Testnamen |
+| `npm run test:areas` | Bereiche und Dateianzahl |
+| `npm run test:areas -- storage` | Dateiliste für einen Bereich |
+| `npm test -- --area=events,storage` | Vereinigung der gewählten Bereiche; zusätzlich `-t "Name"` möglich |
+| `npm run test:storage` | Bisherige Workspace-Testgruppe |
+| `npm run test:raw -- tests/eventControl.test.ts` | Native Vitest-Ausgabe oder eigene Reporter |
+| `npm run test:watch` | Bisheriger interaktiver Watch-Modus |
+| `npm run test:infra` | Auswahl- und Berichtsinfrastruktur selbst prüfen |
+| `npm run test:db` | Vollständige SQL-, Fixture- und Lastprüfung; frische lokale DB nötig |
+| `npm run test:browser -- creation online` | Erstellungsbrowser und ältere Online-Schnittstelle |
+| `npm run test:browser -- ep17` | Hallen-, Beamer- und Ergebniskontrolle |
+| `npm run test:browser -- offline` | Produktionsbuild mit SQL, Offlinebetrieb und EP2; vorher Build und migrierte, wegwerfbare DB nötig |
+| `npm run test:browser` | Alle Browser-Suiten; benötigt dieselben Voraussetzungen wie die Offline-Suite |
+| `npm run test:all` | Infrastruktur-Selbsttest plus vollständige lokale Pflichtprüfungen |
+
+Die Bereiche `rules`, `participants`, `results`, `events`, `storage`, `online`, `presentation` und `creation` sind bewusst überlappende Dateifilter. `unclassified` listet bislang nicht erfasste Dateien. Die vollständige Regression nutzt weiterhin die unveränderte Vitest-Discovery. Für Browser-Suiten startet der Runner die jeweils benötigten Server selbst. Ports 4173–4176 freihalten. Die Browser-Skripte sind innerhalb einer Suite zustandsabhängig. Szenario-Markierungen helfen bei der Diagnose; ein beliebiger Sprung in die Mitte ist noch nicht möglich.
+
+Der Vitest-Runner behält die normale Ausgabe plus maschinenlesbaren JSON-Bericht pro Lauf unter `test-reports/` (ignoriert durch Git). Die Zusammenfassung enthält Exit-Code, Dauer, Dateizahl, Testzähler und relevante Loghinweise. Fehler erhalten einen begrenzten Auszug mit Testnamen und Stack- bzw. Szenario-Kontext. Für einen konkreten Befund die betreffende Datei und den Testnamen erneut ausführen. Datenbank- und Browser-Läufe speichern die detaillierte Ausgabe ebenfalls getrennt. CI stellt die Logs als Artefakt **test-diagnostics** für sieben Tage bereit. Die Berichte können Testdaten enthalten und gehören nicht in öffentliche Nachrichten; ausschließlich synthetische Daten verwenden. Lokale Berichte bei Bedarf löschen. Der Default-Reporter und der JSON-Reporter beobachten denselben Lauf, sie führen Tests nicht zweimal aus.
+
+Kein Abbau der SQL-Fixture-Läufe. `remoteTournamentStorage.test.ts` erzeugt Snapshots für die historische RPC und Leselast; `workspace.test.ts` erzeugt das V2-Journal für die neue RPC. Beides bleibt vor bzw. nach der betreffenden Migration nötig. Der Browser mit kontrollierter HTTP-Schnittstelle, die echte PostgreSQL-Integration und die separate Auth-/PostgREST-Instanz prüfen unterschiedliche Grenzen. Die spätere Aufteilung der langen Browser-Skripte und eine systematische Deduplizierung bleiben nach dem Ortsturnier möglich.
 
 ## GitHub Actions
 
 1. Entwicklungsbranches und Pull Requests rufen `validate.yml` über `ci.yml` auf. Auf `main` verwendet `deploy-pages.yml` dieselbe Prüfung. Reine Änderungen an README und Dokumentation lösen keine neue Veröffentlichung aus.
-2. Die Pflichtprüfungen umfassen feste Toolversionen, `npm ci`, unverändertes Lockfile, Lint, Typprüfung, Tests, Migrationen in einer isolierten Datenbank, SQL- und Lastprüfungen, Build und Browserläufe. Der Produktionsaudit ist beratend.
+2. Die Pflichtprüfungen umfassen feste Toolversionen, `npm ci`, unverändertes Lockfile, Infrastruktur-Selbsttest, Lint, Typprüfung, Tests, Migrationen in einer isolierten Datenbank, SQL- und Lastprüfungen, Build und Browserläufe. Der Produktionsaudit ist beratend.
 3. Der geprüfte Build wird als Pages-Artefakt für 30 Tage hinterlegt. Vor der Freigabe müssen die Datenbank erreichbar, `get_workspace_schema_version()` gleich 2 und der Commit noch der aktuelle Stand auf `main` sein. Die Produktionsprüfung ruft ausschließlich die beiden Lesefunktionen für Erreichbarkeit und Schema auf. Migrationen laufen nur in den wegwerfbaren Testumgebungen.
 4. Nach dem Deployment prüft der Workflow Commit, HTML, Service-Worker-Digest und Erreichbarkeit aller Dateien im Release-Manifest. Erst danach wird die Dokumentation des Releases angepasst.
 

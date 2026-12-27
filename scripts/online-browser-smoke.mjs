@@ -1,3 +1,4 @@
+import { diagnoseBrowser } from './browser-diagnostics.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 const conditional=(body,bundle)=>{const tag=createHash('md5').update(JSON.stringify(bundle)).digest('hex');return body.p_known_tag===tag&&(bundle.view||bundle.progress)?{unchanged:true,tag}:{...bundle,unchanged:false,tag};};
@@ -329,6 +330,7 @@ try {
   await a.getByText('Keine passenden Online-Turniere vorhanden.').waitFor();
   await a.getByLabel('Anzeige',{exact:true}).selectOption('active');
   assert.equal(rows.get(id).revision,1);
+  console.log('[scenario] online / player and public views');
   // Player access is independent of the spectator link and contains only own matches.
   const personal=await browser.newContext();
   await install(personal);
@@ -368,6 +370,7 @@ try {
   await a.setViewportSize({width: 768,height: 560});
   await playerModal.getByRole('button',{name:'Schließen'}).click();
   await a.setViewportSize({width: 1280,height: 900});
+  console.log('[scenario] online / public projection');
   // A fresh anonymous browser sees only the allowlisted progress projection.
   const spectator=await browser.newContext();
   await install(spectator);
@@ -402,6 +405,7 @@ try {
   await a.getByRole('button',{name:'Jetzt starten',exact:true}).click();
   await a.getByRole('button',{name:'Turnier pausieren',exact:true}).waitFor();
   await confirmed(a);
+  console.log('[scenario] online / publish and calls');
   // Explicit check publishes the latest confirmed fixture list.
   await a.getByRole('button',{name:'Datenbankstand prüfen',exact:true}).click();
   await a.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).some(b=>b.textContent?.includes('Prüfe …')));
@@ -439,6 +443,7 @@ try {
   await viewer.getByText(/Aktuelle und kommende Spiele von/).waitFor();
   assert.equal(await viewer.locator('article.online-catalog-row').filter({hasNotText:'Anna'}).count(),0);
   await spectator.close();
+  console.log('[scenario] online / score proposals');
   // Assign one real fixture through the existing guarded domain operation.
   const reportId=await a.evaluate(async()=>{
     const {getAllMockTournaments}=await import('/src/services/mockTournamentStore.ts');
@@ -469,6 +474,7 @@ try {
   await player.getByRole('button',{name:'Gesehen',exact:true}).waitFor();
   await player.getByLabel('Eigene Punkte 1',{exact:true}).fill('11');
   await player.getByLabel('Gegnerpunkte 1',{exact:true}).fill('8');
+  console.log('[scenario] online / partial scores and revisions');
   // A confirmed unrelated revision must not erase a partially entered score.
   const draftRevision=rows.get(id).revision;
   await a.evaluate(async(tournamentId)=>{
@@ -536,6 +542,7 @@ try {
   assert.ok(adopted.every(r=>r.status==='FINISHED'&&r.adminConfirmed));
   assert.equal(rows.get(id).revision,beforeReports+1,'bulk result adoption must commit exactly one revision');
   // Keep the anonymous contexts until the bulk revocation check.
+  console.log('[scenario] online / lost response and bulk adoption');
   // The server commits, but both automatic HTTP responses are lost.
   loseResponses=2;
   const before=rows.get(id).revision;
@@ -549,6 +556,7 @@ try {
   await confirmed(a);
   await a.getByRole('button',{name:'Turnier fortsetzen',exact:true}).waitFor();
   assert.equal(rows.get(id).revision,before+1);
+  console.log('[scenario] online / second writer exclusion');
   // A second browser cannot edit until the first explicitly releases.
   await login(b);
   await b.goto(base+'/#/online');
@@ -578,6 +586,7 @@ try {
   await a.getByRole('link',{name:'Online-Turnierleitung öffnen'}).click();
   await confirmed(a);
   await a.getByRole('button',{name:'Turnier pausieren',exact:true}).waitFor();
+  console.log('[scenario] online / journal recovery');
   // Lost response followed by reload: the original UUID must survive in IndexedDB.
   await a.getByRole('button',{name:'Betriebsdiagnose anzeigen'}).click();
   await a.getByRole('region',{name:'Betriebsdiagnose'}).waitFor();
@@ -614,6 +623,7 @@ try {
   assert.equal(calls.length,writesBeforeRecovery,'confirmed receipt must not resend a write');
   await a.getByRole('button',{name:'Turnier fortsetzen',exact:true}).waitFor();
   assert.equal(rows.get(id).revision,crashRevision+1,'recovery must not commit twice');
+  console.log('[scenario] online / interrupted creation');
   // Initial creation can be recovered after a lost response and page reload.
   await a.goto(base+'/#/online');
   loseResponses=2;
@@ -633,6 +643,7 @@ try {
   await a.getByRole('button',{name:'Ursprüngliche Anfrage erneut senden'}).click();
   await confirmed(a);
   assert.equal(rows.get(created).revision,1);
+  console.log('[scenario] online / takeover and fencing');
   // Simulate lease expiry and takeover; the old workspace must freeze.
   leases.delete(created);
   await b.goto(base+'/?online='+encodeURIComponent(created)+'#/tournaments/'+created+'/control');
@@ -652,6 +663,7 @@ try {
   await a.getByRole('button',{name:'Datenbankstand neu laden',exact:true}).click();
   await confirmed(a);
   await a.getByRole('button',{name:'Turnier pausieren',exact:true}).waitFor();
+  console.log('[scenario] online / emergency copy');
   // Recover the confirmed checkpoint as an independent local emergency stand.
   const original=structuredClone(rows.get(created));
   await a.getByRole('button',{name:'Bearbeitung freigeben und zurück'}).click();
@@ -675,6 +687,7 @@ try {
   assert.deepEqual(rows.get(created),original);
   // A confirmed download and an allowlisted diagnostic must be available
   // even in the director without leaving the active workspace.
+  console.log('[scenario] online / event scheduling');
   // Central event scheduling uses the existing owner API without mounting
   // a remote director. A leased or stale competition cannot be overwritten.
   const scheduled=await a.evaluate(async()=>{
@@ -733,4 +746,7 @@ try {
   await a.getByRole('heading',{name:'Online Veranstaltung',exact:true}).waitFor();
   await first.close(); await second.close();
   process.stdout.write('Online browser smoke passed: login, cloud creation, start, lost response, retry, second browser and stale revision.\n');
+} catch (error) {
+  await diagnoseBrowser(browser);
+  throw error;
 } finally { await browser.close(); }

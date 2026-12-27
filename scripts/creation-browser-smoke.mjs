@@ -1,3 +1,4 @@
+import { diagnoseBrowser } from './browser-diagnostics.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
@@ -21,6 +22,7 @@ try {
   const versionBox = await buildVersion.boundingBox();
   assert.ok(versionBox && versionBox.x < 30 && versionBox.y + versionBox.height > 930,
     'build label is anchored at the bottom left');
+  console.log('[scenario] creation / layout and wizard basics');
   // Check the creation wizard is centered within the content area at
   // ultra-wide widths, while the main navigation stays at the far left.
   await page.setViewportSize({ width: 2560, height: 960 });
@@ -73,6 +75,7 @@ try {
     await page.getByRole('button', { name: 'Spieler hinzufügen' }).click();
   }
   assert.equal(await page.locator('.participant-roster-row').count(), 4);
+  console.log('[scenario] creation / roster drafts');
   // Switching between saved participants must not silently discard edits.
   await page.getByRole('button', { name: 'Ada Lovelace bearbeiten' }).click();
   await page.locator('#participant-first').fill('Verändert');
@@ -155,6 +158,7 @@ try {
     assert.ok(planningRows[0].x < planningRows[1].x && planningRows[2].x < planningRows[3].x,
       'the two rows keep the intended control order without swapping inputs');
   }
+  console.log('[scenario] creation / format recommendations');
   // The larger content area should produce the intended four-column layout.
   await page.setViewportSize({ width: 1700, height: 960 });
   const widePlanning = await page.evaluate(() =>
@@ -376,6 +380,7 @@ try {
   assert.match(await page.locator('.wizard-review-check').innerText(), /Die erste Phase garantiert nur 3/);
   assert.equal(await page.locator('.wizard-create-button').isEnabled(), true);
 
+  console.log('[scenario] creation / revision and director editor');
   // Creating from a named draft whose revision was advanced in another tab
   // must still create the tournament, while retaining the newer draft and
   // explaining the retained record instead of silently deleting it.
@@ -572,6 +577,7 @@ try {
   assert.equal(await longCard.locator('.participant-name-marquee strong').first().evaluate((el) =>
     getComputedStyle(el).whiteSpace), 'nowrap');
   await backRoster.click();
+  console.log('[scenario] creation / disciplines and dates');
   // A sport change that reinterprets players as teams requires roster review.
   await page2.locator('.wizard-step').first().click();
   await page2.locator('#sport').selectOption('football');
@@ -880,6 +886,7 @@ try {
   await draftPage.waitForFunction(() => document.querySelector('#name')?.value === 'Entwurf A');
   await draftPage.getByRole('button', { name: 'Entwurf kopieren' }).click();
   await draftPage.waitForFunction(() => document.querySelectorAll('.sidebar-your-tournaments .sidebar-draft-item').length === 2);
+  console.log('[scenario] creation / concurrent draft persistence');
   // Draft-list notification can arrive before the route has finished loading
   // the newly saved copy from IndexedDB.
   await draftPage.waitForFunction(() => document.querySelector('#name')?.value?.includes('(Kopie)'));
@@ -942,6 +949,7 @@ try {
   await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').first().waitFor();
   assert.equal(await freshPage.locator('.sidebar-your-tournaments .sidebar-draft-item').count(), 1);
 
+  console.log('[scenario] creation / corrupt and blocked storage');
   // Current-format drafts are validated on read; one corrupted record must
   // not hide a separately saved valid draft or block its editor.
   await freshPage.evaluate(async () => {
@@ -1022,6 +1030,7 @@ try {
   assert.equal(await damagedPage.getByRole('heading', { name: 'Turnierspeicher überprüfen' }).count(), 0);
   await damagedContext.close();
 
+  console.log('[scenario] creation / multi-day scheduling');
   // Explicit multi-day creation: a round-compatible recommendation must
   // persist its mode, day count and scheduled day transitions through reload.
   const multiContext = await browser.newContext({ viewport: { width: 1440, height: 960 } });
@@ -1322,6 +1331,7 @@ try {
     const draft = JSON.parse(sessionStorage.getItem('online-tournament:creation-draft:v1:new')).draft;
     return draft.participants.length === 3 && draft.phaseDrafts.find((phase) => phase.id === 'phase-7002')?.inlineBreakAfterRound === 1;
   });
+  console.log('[scenario] creation / phase and pause editing');
   // Removing a competition flanked by pauses must require a choice:
   // preserve the remaining named pause rather than silently dropping either.
   await multiPage.evaluate(() => {
@@ -1525,6 +1535,7 @@ try {
   await validityPage.reload();
   await validityPage.locator('.participant-roster-row').first().waitFor();
   assert.equal(await validityPage.locator('.participant-roster-row').count(), 3);
+  console.log('[scenario] creation / participant removal and undo');
   // Exact undo restores even an originally duplicate roster entry.
   await validityPage.getByRole('button', { name: 'Ada Lovelace entfernen' }).nth(1).click();
   assert.equal(await validityPage.locator('.participant-roster-row').count(), 2);
@@ -1564,6 +1575,7 @@ try {
   assert.equal(await validityPage.locator('.participant-roster-row').count(), 3);
   await validityContext.close();
 
+  console.log('[scenario] creation / doubles');
   // Doubles keep the original taller card, with one player per line.
   const doublesContext = await browser.newContext({ viewport: { width: 1440, height: 960 } });
   const doublesPage = await doublesContext.newPage();
@@ -1750,6 +1762,7 @@ try {
     'multiple per-day pauses survive draft reload');
   await dayPlanContext.close();
 
+  console.log('[scenario] creation / scoped backup');
   // Scoped export/restore through real IndexedDB, across browser contexts.
   const backupContext = await browser.newContext({ acceptDownloads: true });
   const backupPage = await backupContext.newPage();
@@ -1785,6 +1798,7 @@ try {
   await restoreContext.close();
   await backupContext.close();
 
+  console.log('[scenario] creation / event planning');
   // A full six-competition day must be visible without mounting or changing
   // any individual director workspace.
   const eventContext=await browser.newContext({viewport:{width:1440,height:960}});
@@ -2023,6 +2037,7 @@ try {
   assert.match(await hall.locator('.event-physical-table').nth(0).innerText(),/Ortsturnier Wettbewerb 6/);
   await eventPage.getByRole('button',{name:'Zeitplanung',exact:true}).click();
   assert.equal(await chart.locator('.event-phase-bar').count(),6);
+  console.log('[scenario] creation / independent test copy');
   // A test copy must be independently persisted, with remapped hall reservations.
   const sourceRecords=JSON.parse(await snapshot());
   await eventPage.getByRole('button',{name:'Testkopie erstellen',exact:true}).click();
@@ -2114,6 +2129,7 @@ try {
   await eventEditor.waitFor();
   assert.equal(await eventEditor.locator('.event-member-list input[type=checkbox]').count(),1,'removed tournament is available again');
   await eventEditor.getByRole('button',{name:'Abbrechen',exact:true}).click();
+  console.log('[scenario] creation / event operation and identities');
   // Exercise the new central workspace with the original six-competition day.
   await eventIndex.getByRole('link',{name:'Ortsturnier 2030 öffnen',exact:true}).click();
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
@@ -2189,6 +2205,7 @@ try {
   assert.equal(await forecast.locator('.event-forecast-row').count(),6);
   assert.ok(await forecast.getByText(/Ist-Start:/).count()>0);
   await eventPage.getByRole('button',{name:'Turnierleitung',exact:true}).click();
+  console.log('[scenario] creation / active event backup');
   // A full event backup preserves active matches and physical table IDs.
   const eventBackup=await eventPage.evaluate(async()=>{
     const {listEvents}=await import('/src/domain/eventStore.ts');
@@ -2219,6 +2236,7 @@ try {
   }
   await central.getByRole('button',{name:'Leitung beenden',exact:true}).click();
   await eventPage.getByRole('button',{name:'Zentrale Leitung aktivieren',exact:true}).waitFor();
+  console.log('[scenario] creation / confirmed deletion');
   // Permanent deletion requires typed confirmation and remains scoped.
   await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
   await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).click();
@@ -2257,6 +2275,9 @@ try {
   await eventContext.close();
 
   process.stdout.write('Creation wizard, event planning and tournament backup browser smoke tests passed.\n');
+} catch (error) {
+  await diagnoseBrowser(browser);
+  throw error;
 } finally {
   await browser.close();
 }

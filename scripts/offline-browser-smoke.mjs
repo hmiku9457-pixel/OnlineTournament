@@ -166,6 +166,7 @@ try {
   await duplicate.goto(page.url());
   await duplicate.getByText(/bereits in einem anderen Tab/).waitFor({ timeout: 8000 });
   await duplicate.close();
+  console.log('[scenario] offline / outage over modal');
   // A modal opened by the application must not cover the outage decision.
   await page.evaluate(() => {
     const d = document.createElement('dialog');
@@ -210,6 +211,7 @@ try {
   await page.reload();
   await wait('Online');
   assert.equal(commits, 1);
+  console.log('[scenario] offline / 503 and local continuation');
   // A Supabase-only outage must allow explicit local continuation, even
   // when the browser still reports a working Internet connection.
   unavailable = true;
@@ -261,6 +263,7 @@ try {
     'true',
   );
   await second.getByRole('button', { name: 'Zeitplanung', exact: true }).click();
+  console.log('[scenario] offline / lease takeover');
   // Advance only this synthetic lease in the throwaway test database.
   sql(
     "update tournament_private.online_event_leases set expires_at=clock_timestamp()-interval '1 second' where event_id='" +
@@ -347,6 +350,7 @@ try {
   await page.goto(base + '#/online');
   await page.waitForURL('**/#/');
   await page.getByRole('heading', { name: 'Turniere', exact: true }).waitFor();
+  console.log('[scenario] offline / production wizard');
   // Real release wizard + disposable authenticated SQL. No storage selector or
   // workspace query parameter, including after reload and old bookmarks.
   await page.goto(base + '#/events');
@@ -403,6 +407,7 @@ try {
   await page.waitForURL(/#\/tournaments\/[^/]+\/control/);
   assert.equal(new URL(page.url()).search, '');
   await wait('Online');
+  console.log('[scenario] offline / EP2 rehearsal');
   const {rehearsal}=await import('./ep2-browser.mjs');
   await rehearsal({browser,connect,sql});
   assert.deepEqual(errors, []);

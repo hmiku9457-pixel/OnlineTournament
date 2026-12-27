@@ -33,6 +33,7 @@ jobs:
           test "$(npm -v)" = 10.9.4
           npm ci --no-fund --no-audit
           git diff --exit-code package-lock.json
+      - run: npm run test:infra
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -44,6 +45,14 @@ jobs:
       - name: Dependency audit (advisory)
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high
+      - name: Retain full test diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-diagnostics
+          path: test-reports/
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:

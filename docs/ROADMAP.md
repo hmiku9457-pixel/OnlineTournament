@@ -30,7 +30,7 @@ Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md)
 
 ## Entwicklungspaket 2 · 27.12.2026
 
-[Version 0.2.4](ENTWICKLUNGSPAKET_2.md) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296). Die zentrale Turnierleitung und die Einzelansicht arbeiten mit verbindlichen Personenzuordnungen und physischen Hallentischen. Der Server prüft die Belegung vor dem Speichern. Geräteübergabe und Offline-Fortsetzung sind Teil der [technischen Prüfungen](DEVELOPMENT.md). Der [Kurztest auf den Einsatzgeräten](ONLINE_ACCEPTANCE_TEST.md) und die Hallenprobe bleiben offen.
+[Version 0.2.4](ENTWICKLUNGSPAKET_2.md) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296). Die zentrale Turnierleitung und die Einzelansicht arbeiten mit verbindlichen Personenzuordnungen und physischen Hallentischen. Der Server prüft die Belegung vor dem Speichern. Geräteübergabe und Offline-Fortsetzung sind Teil der [technischen Prüfungen](DEVELOPMENT.md). Der manuelle Kurztest auf den Einsatzgeräten wurde laut Turnierleitung vollständig bestanden. Die Hallenprobe bleibt offen.
 
 EP3 behandelt sportliche Regeln, unter anderem Rückzüge, Gleichstände und Platzierungen. Spielzettel, Beamerlayout und die spätere Einsatzfreigabe bleiben eigene Schritte.
 
