@@ -18,5 +18,5 @@ node scripts/creation-browser-smoke.mjs &
 creation=$!
 node scripts/online-browser-smoke.mjs
 node scripts/ep17-browser.mjs
-wait "$creation"
 npm run test:offline
+wait "$creation"

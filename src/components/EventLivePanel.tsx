@@ -88,10 +88,14 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  function decide(left:string,right:string,kind:'detach'|'same'|'different'){
    const version=identityVersion(event);
    const games=identityPreview(event,left,right);
+   // The guided comparison already asks for an explicit choice. Require a
+   // separate confirmation for corrections and once play has started.
+   const needsConfirmation=kind==='detach'||identityOpen||games.length>0||
+     snapshot?.tournaments.some(t=>t.hasStarted||t.status==='FINISHED'||t.status==='ABORTED');
    const names=people.filter(p=>p.key===left||p.key===right).map(p=>p.name+' ('+p.tournamentName+')').join(' und ');
    void run(async()=>{
      const question=kind==='detach'?'Nur diese Meldung lösen?':kind==='same'?'Als dieselbe Person führen?':'Als verschiedene Personen führen?';
-     if(!await ask([names,...games,'Bereits gespielte Ergebnisse und Platzierungen bleiben erhalten.'].join(' · '),'Zuordnung speichern',question))return;
+     if(needsConfirmation&&!await ask([names,...games,'Bereits gespielte Ergebnisse und Platzierungen bleiben erhalten.'].join(' · '),'Zuordnung speichern',question))return;
      await editIdentity(event,version,left,right,kind);
      setPersonA('');setPersonB('');
    });
