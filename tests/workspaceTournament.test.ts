@@ -391,6 +391,34 @@ describe('EP2 · Identitäten und Belegung', () => {
     await expect(identity.editIdentity(after,identity.identityVersion(after),left.key,right.key,'same')).rejects.toThrow(/Tisch/);
     expect(next.runtime.getEventRuntimeSnapshot(next.control.eventControlState(e.id)!).active).toHaveLength(2);
   });
+  it('A04/A05: Zuordnung nach Spielende protokolliert die Änderung und erhält das Ergebnis', async () => {
+    const w = await boot();
+    const event = await w.live();
+    const { eventSidePeople } = await import('@/domain/eventPeople');
+    const { editIdentity, identityPreview, identityVersion } = await import('@/services/eventIdentity');
+    const { getMockAudit } = await import('@/services/mockAudit');
+    const live = () => w.runtime.getEventRuntimeSnapshot(w.control.eventControlState(event.id)!);
+    const [a,b] = live().active;
+    const left = eventSidePeople(a.tournament,a.match.sideA)[0].key;
+    const right = eventSidePeople(b.tournament,b.match.sideA)[0].key;
+    const old = identityVersion(event);
+    expect(identityPreview(event,left,right)).toHaveLength(2);
+    await w.finish(a.match.id);
+    expect(identityPreview(event,left,right)).toHaveLength(1);
+    await expect(editIdentity(event,old,left,right,'same')).rejects.toThrow(/geändert/);
+    const result = w.runtime.getMockStoredResult(a.match.id);
+    expect(result?.status).toBe('FINISHED');
+    const assignments = w.book().assignments;
+    await editIdentity(event,identityVersion(event),left,right,'same');
+    expect(w.runtime.getMockStoredResult(a.match.id)).toEqual(result);
+    expect(w.book().assignments).toEqual(assignments);
+    expect(live().active.map(x=>x.match.id)).toEqual([b.match.id]);
+    for (const t of [a.tournament,b.tournament])
+      expect(getMockAudit(t.id).some(row=>row.description.includes('Zuordnung ·'))).toBe(true);
+    const file = await w.backup.captureEventBackup(event.id);
+    expect((await w.backup.validatePortable(file)).payload.documents[0].event?.links?.[left].identity)
+      .toBe(w.control.eventControlState(event.id)!.links[right].identity);
+  });
   it('A06: fehlerhafte Zuordnung rollt die gesamte Meldung zurück', async () => {
     const w=await boot();
     const a=await w.create('Einzel','ROUND_ROBIN',4);

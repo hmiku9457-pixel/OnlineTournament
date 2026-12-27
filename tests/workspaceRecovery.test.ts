@@ -128,3 +128,24 @@ describe('Abgleich zusammenhängender Veranstaltungen', () => {
     expect(() => confirmed({ ...server, receipts }, log)).toThrow(/bestätigung/);
   });
 });
+
+it('C07: die letzten fünf von sechs Wiederherstellungspunkten bleiben exportierbar', async () => {
+  const values = new Map<string,string>();
+  vi.stubGlobal('window', { localStorage: {
+    getItem: (key:string) => values.get(key) ?? null,
+    setItem: (key:string, value:string) => values.set(key, value),
+  } });
+  for (let index=1;index<=6;index++) {
+    const doc=makeEvent('Probe '+index);
+    const log=fresh(owner);
+    plan([], [doc], log);
+    checkpoint('Stand '+index,[doc],log);
+  }
+  const saved=checkpoints();
+  expect(saved.map(p=>p.reason)).toEqual(['Stand 6','Stand 5','Stand 4','Stand 3','Stand 2']);
+  for (const point of saved) {
+    const file=await validatePortable(await pack(point.docs,point.log));
+    expect(file.payload.documents).toEqual(point.docs);
+    expect(file.payload.sync.pending).toEqual(point.log.pending);
+  }
+});

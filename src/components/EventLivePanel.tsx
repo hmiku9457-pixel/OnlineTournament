@@ -1,3 +1,4 @@
+import {IdentityCorrection} from './IdentityCorrection';
 import {ask} from './ask';
 import {editIdentity,identityVersion,identityPreview} from '@/services/eventIdentity';
 import { ConfirmAllReviews } from './ConfirmAllReviews';
@@ -35,7 +36,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const [revision,setRevision]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  const [selectedMatch,setSelectedMatch]=useState(''),[selectedTable,setSelectedTable]=useState<number|null>(null);
  const [filter,setFilter]=useState(''),[query,setQuery]=useState(''),[queueLimit,setQueueLimit]=useState(40);
- const [identityOpen,setIdentityOpen]=useState(false),[personA,setPersonA]=useState(''),[personB,setPersonB]=useState('');
+ const [identityOpen,setIdentityOpen]=useState(false);
  const [identityDeferred,setIdentityDeferred]=useState(false);
  const [rosterId,setRosterId]=useState(''),[rosterRevision,setRosterRevision]=useState(0);
  const [reviewId,setReviewId]=useState(''),[confirm,setConfirm]=useState<{title:string;detail:string;action:()=>void}|null>(null);
@@ -81,23 +82,20 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  function changeState(action:(current:EventControlState)=>EventControlState){
   void run(async()=>{const latest=eventControlState(event.id);if(!latest)throw new Error('Zentrale Leitung nicht aktiv.');await updateEventControl(action(latest));});
  }
- function identityAction(distinct:boolean,leftKey=personA,rightKey=personB){
-  if(!state||!leftKey||!rightKey)return;
-  decide(leftKey,rightKey,distinct?'different':'same');
- }
- function decide(left:string,right:string,kind:'detach'|'same'|'different'){
+ function identityAction(distinct:boolean,left:string,right:string){
+   if(!state||!snapshot)return;
    const version=identityVersion(event);
-   const games=identityPreview(event,left,right);
-   // The guided comparison already asks for an explicit choice. Require a
-   // separate confirmation for corrections and once play has started.
-   const needsConfirmation=kind==='detach'||identityOpen||games.length>0||
-     snapshot?.tournaments.some(t=>t.hasStarted||t.status==='FINISHED'||t.status==='ABORTED');
-   const names=people.filter(p=>p.key===left||p.key===right).map(p=>p.name+' ('+p.tournamentName+')').join(' und ');
+   const participants=people.filter(p=>p.key===left||p.key===right);
+   const started=snapshot.tournaments.some(t=>participants.some(p=>p.tournamentId===t.id)&&
+     (t.hasStarted||t.status==='FINISHED'||t.status==='ABORTED'));
    void run(async()=>{
-     const question=kind==='detach'?'Nur diese Meldung lösen?':kind==='same'?'Als dieselbe Person führen?':'Als verschiedene Personen führen?';
-     if(needsConfirmation&&!await ask([names,...games,'Bereits gespielte Ergebnisse und Platzierungen bleiben erhalten.'].join(' · '),'Zuordnung speichern',question))return;
-     await editIdentity(event,version,left,right,kind);
-     setPersonA('');setPersonB('');
+     if(started){
+       const names=participants.map(p=>p.name+' ('+p.tournamentName+')');
+       const games=identityPreview(event,left,right);
+       const details=[...names,...games,'Bereits gespielte Ergebnisse und Platzierungen bleiben erhalten.'].join(' · ');
+       if(!await ask(details,'Zuordnung speichern',distinct?'Als verschiedene Personen führen?':'Als dieselbe Person führen?'))return;
+     }
+     await editIdentity(event,version,left,right,distinct?'different':'same');
    });
  }
  function lifecycle(id:string,kind:'start'|'pause'|'resume'|'finish-break'){
@@ -199,12 +197,8 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    {error&&<p role="alert" className="field-error">{error}</p>}
   </LiveDialog>}
   {identityOpen&&<LiveDialog title="Teilnehmer verknüpfen" busy={locked} onClose={()=>setIdentityOpen(false)}>
-   <p className="muted">Wähle zwei Meldungen aus verschiedenen Wettbewerben. Bestätige dieselbe Person oder ausdrücklich verschiedene Personen. Doppelpartner werden einzeln aufgeführt. Löse bei einer falschen Zuordnung zuerst die einzelne Meldung. Bei einer Doppelbelegung bleiben beide Spiele unverändert.</p>
-   <label className="field">Person 1<select value={personA} onChange={e=>{setPersonA(e.target.value);setPersonB('');}}><option value="">Auswählen</option>{people.map(p=><option key={p.key} value={p.key}>{p.name} · {p.tournamentName}{confirmedEventIdentity(p,state.links)?' (geprüft)':''}</option>)}</select></label>
-   <label className="field">Person 2<select value={personB} onChange={e=>setPersonB(e.target.value)}><option value="">Auswählen</option>{people.filter(p=>p.tournamentId!==people.find(p=>p.key===personA)?.tournamentId).map(p=><option key={p.key} value={p.key}>{p.name} · {p.tournamentName}{confirmedEventIdentity(p,state.links)?' (geprüft)':''}</option>)}</select></label>
-   <div className="actions"><button className="btn primary" disabled={locked||stale||!personA||!personB} onClick={()=>identityAction(false)}>Dieselbe Person</button><button className="btn" disabled={locked||stale||!personA||!personB} onClick={()=>identityAction(true)}>Verschiedene Personen</button><button className="btn danger-outline" disabled={locked||stale||!state.links[personA]} onClick={()=>decide(personA,'','detach')}>Meldung 1 lösen</button></div>
-   {personA&&state.links[personA]&&<p>Verknüpft mit {people.filter(p=>p.key!==personA&&state.links[p.key]?.identity===state.links[personA].identity).map(p=>p.name+' · '+p.tournamentName).join(', ')||'keiner weiteren Meldung'}</p>}
-   {error&&<Link className="btn" onClick={()=>setIdentityOpen(false)} to={'/events/schedule?event='+event.id+'&view=hall'}>Hallenplan öffnen</Link>}
+   <IdentityCorrection event={event} people={people} links={state.links} disabled={locked||stale}
+     onBusy={setBusy} onHall={()=>setIdentityOpen(false)}/>
    {questions.length>0&&<button className="btn small" disabled={locked} onClick={()=>{setIdentityOpen(false);setIdentityDeferred(false);}}>Zum geführten Namensabgleich ({questions.length})</button>}
    {error&&<p role="alert" className="field-error">{error}</p>}
   </LiveDialog>}

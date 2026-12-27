@@ -1,3 +1,4 @@
+import {IdentityCorrection} from './IdentityCorrection';
 import {useState} from 'react';
 import {Link} from 'react-router-dom';
 import type {DemoTournament} from '@/data/demoTournaments';
@@ -21,7 +22,8 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  const entries=eventPeople(tournaments.filter(t=>t.discipline!=='TEAMS'));
  const singles=tournaments.filter(t=>t.discipline==='SINGLES'),doubles=tournaments.filter(t=>t.discipline==='DOUBLES');
  const double=doubles.find(t=>t.id===doubleId)??doubles[0];
- const disabled=locked||busy||event.source!=='local';
+ const live=eventControlState(event.id);
+ const disabled=!!live||locked||busy||event.source!=='local';
  const entryFor=(p:EventRosterPerson,t:DemoTournament)=>entries.find(e=>e.tournamentId===t.id&&p.keys.includes(e.key));
  const current=()=>getAllMockTournaments().filter(t=>event.members.includes(t.id));
  const fresh=()=>reconcileEventRoster(event.roster??[],current());
@@ -114,7 +116,11 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  return <section className="card event-participants" aria-label="Veranstaltungsweite Teilnehmerverwaltung">
   <header><h2>Teilnehmer</h2><p className="muted">{roster.length} Personen · {tournaments.length} Wettbewerbe</p></header>
   {event.source==='online'&&<p className="callout">Online-Meldungen sind hier vorerst schreibgeschützt. Änderungen im jeweiligen Online-Turnier vornehmen.</p>}
-  {event.source==='local'&&locked&&<p className="callout">Zuordnungen kannst du in der zentralen Leitung über „Teilnehmer verknüpfen“ korrigieren. Für Änderungen an den Meldungen zuerst die Leitung beenden und alle Wettbewerbe laden.</p>}
+  {event.source==='local'&&live&&<p className="callout">Die zentrale Leitung ist aktiv. Du kannst Zuordnungen korrigieren. Für Änderungen an den Meldungen zuerst die Leitung beenden.</p>}
+  {event.source==='local'&&entries.length>0&&<details>
+    <summary>Teilnehmer verknüpfen oder Zuordnung korrigieren</summary>
+    <IdentityCorrection event={event} people={entries} links={live?.links??event.links??{}} disabled={locked||busy} onBusy={setBusy}/>
+  </details>}
   <form className="event-people-toolbar" onSubmit={e=>{e.preventDefault();saveName();}}>
    <input aria-label="Teilnehmer suchen" type="search" placeholder="Teilnehmer suchen …" value={query} onChange={e=>setQuery(e.target.value)}/>
    {event.source==='local'&&<><input aria-label="Vorname" placeholder="Vorname" value={first} disabled={disabled} onChange={e=>setFirst(e.target.value)} required/><input aria-label="Nachname" placeholder="Nachname" value={last} disabled={disabled} onChange={e=>setLast(e.target.value)} required/><button className="btn primary small" disabled={disabled}>{editId?'Änderung speichern':'+ Teilnehmer anlegen'}</button>{editId&&<button type="button" className="btn small" onClick={()=>{setEditId('');setFirst('');setLast('');}}>Abbrechen</button>}</>}
@@ -126,7 +132,7 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
    {event.source==='local'&&<div className="actions"><button className="btn small" disabled={disabled} onClick={()=>{try{const [f,l]=splitRosterName(p.name);setFirst(f);setLast(l);setEditId(p.id);}catch(e){setError(e instanceof Error?e.message:'Name ungültig.');}}}>Bearbeiten</button>{roster.some(x=>x.id!==p.id&&participantNameKey(x.name)===participantNameKey(p.name))&&<button className="btn small" disabled={disabled} onClick={()=>setMergeId(p.id)}>Identität prüfen</button>}{!p.keys.length&&<button className="btn small danger-outline" disabled={disabled} onClick={()=>void execute(async()=>onSave(()=>fresh().filter(x=>x.id!==p.id)),'Teilnehmer entfernt.')}>Entfernen</button>}</div>}
   </article>)}</div>
   {!visible.length&&<p className="muted">Keine Teilnehmer vorhanden.</p>}
-  {mergeId&&<div className="event-identity-compare"><p>Ist {roster.find(x=>x.id===mergeId)?.name} dieselbe Person wie eine dieser Meldungen? Nur bei sicherer Identität zusammenführen.</p>{mergeCandidates.map(p=><button key={p.id} className="btn small" disabled={disabled} onClick={()=>{const a=roster.find(x=>x.id===mergeId);if(a&&window.confirm('Diese beiden Meldungen derselben Person zuordnen?'))merge(a,p);}}>{p.name} · {entries.filter(e=>p.keys.includes(e.key)).map(e=>e.tournamentName).join(', ')||'Noch ohne Wettbewerb'}</button>)}<button className="btn small" onClick={()=>setMergeId('')}>Schließen</button></div>}
+  {mergeId&&<div className="event-identity-compare"><p>Ist {roster.find(x=>x.id===mergeId)?.name} dieselbe Person wie eine dieser Meldungen? Nur bei sicherer Identität zusammenführen.</p>{mergeCandidates.map(p=><button key={p.id} className="btn small" disabled={disabled} onClick={()=>{const a=roster.find(x=>x.id===mergeId);if(a&&window.confirm('Diese beiden Meldungen derselben Person zuordnen? Bisherige Ergebnisse und Platzierungen bleiben erhalten.'))merge(a,p);}}>{p.name} · {entries.filter(e=>p.keys.includes(e.key)).map(e=>e.tournamentName).join(', ')||'Noch ohne Wettbewerb'}</button>)}<button className="btn small" onClick={()=>setMergeId('')}>Schließen</button></div>}
   {double&&<section className="event-double-section" aria-label="Doppelpartnerverwaltung"><h2>Doppel</h2><div className="event-people-toolbar"><label>Wettbewerb <select value={double.id} onChange={e=>{setDoubleId(e.target.value);setSelected('');}}>{doubles.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label><button className="btn small" disabled={disabled||!editable(double)||available.length<2||unresolvedNames.size>0} onClick={()=>{const {pairs}=randomRosterPairs(available.map(p=>p.id));addPairs(pairs);}}>Doppelpartner zulosen</button></div>
    {unresolvedNames.size>0&&<p className="muted">Gleichnamige Meldungen vor der automatischen Auslosung eindeutig zuordnen.</p>}<div className="event-double-columns"><div><h3>Verfügbare Spieler ({available.length})</h3>{available.map(p=><button key={p.id} className={'btn event-double-person'+(selected===p.id?' is-selected':'')} disabled={disabled||!editable(double)} onClick={()=>{if(selected===p.id)setSelected('');else if(selected)addPairs([[selected,p.id]]);else setSelected(p.id);}}>{p.name}</button>)}{selected&&<p className="muted">Jetzt Partner für {available.find(p=>p.id===selected)?.name} auswählen.</p>}</div>
    <div><h3>Gebildete Doppel ({double.participantNames?.length??0})</h3>{(double.participantNames??[]).map(name=><div key={name} className="event-double-pair"><strong>{name.replace(' / ',' · ')}</strong><button className="btn small danger-outline" disabled={disabled||!editable(double)} onClick={()=>removeEntry(double,name)}>Auflösen</button></div>)}</div></div>

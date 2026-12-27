@@ -8,11 +8,11 @@ export async function rehearsal({browser,connect,sql}) {
   process.env.VITE_SUPABASE_URL='https://ep2-test.supabase.co';
   process.env.VITE_SUPABASE_ANON_KEY='synthetic';
   const dev=await createServer({cacheDir:'node_modules/.vite-ep2',server:{host:'127.0.0.1',port:4176,strictPort:true}});
-  const clients=[],errors=[];
+  const clients=[],errors=[],faults={};
   async function open(path){
     const c=await browser.newContext({viewport:{width:1440,height:1080}});
     clients.push(c);
-    await connect(c,base,process.env.VITE_SUPABASE_URL);
+    await connect(c,base,process.env.VITE_SUPABASE_URL,faults);
     const p=await c.newPage();
     p.on('pageerror',e=>errors.push(e.message));
     p.setDefaultTimeout(20000);
@@ -171,6 +171,20 @@ export async function rehearsal({browser,connect,sql}) {
       const {getEventRuntimeSnapshot}=await import('/src/services/mockRuntime.ts');
       return getEventRuntimeSnapshot(eventControlState(id)).tournaments.filter(t=>t.status==='FINISHED').length;
     },id),6);
+    // C03. A lost release response must leave A on the event, read-only.
+    faults.dropHandover=true;
+    const message=await a.evaluate(async()=>{
+      const {leaveWorkspace}=await import('/src/services/syncEngine.ts');
+      try { await leaveWorkspace(); return ''; } catch(error) { return error.message; }
+    });
+    assert.ok(message);
+    assert.equal(faults.dropHandover,false);
+    await status(a,'Bearbeitung gesperrt');
+    assert.match(a.url(),/events\/schedule/);
+    await a.evaluate(async()=>{ await (await import('/src/services/syncEngine.ts')).synchronize(); });
+    await status(a,'Bearbeitung gesperrt');
+    assert.equal(sql("select count(*) from tournament_private.online_event_leases where event_id='"+id+"' and token is not null"),'0');
+    console.log('EP2 lost handover response handled without automatic reacquisition');
     assert.deepEqual(errors,[]);
     console.log('EP2 passed: six live competitions, two profiles, pending score handover, offline file recovery, PostgreSQL, final reload');
   }catch(e){

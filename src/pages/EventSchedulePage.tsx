@@ -385,7 +385,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
   {!overview&&<>{draftError&&<p role="alert" className="field-error">Gespeicherte Entwürfe konnten nicht geladen werden.</p>}
   {signedIn&&(!event?sources.online:event.source==='online')&&!onlineLoaded&&!busy&&<p className="muted">Online-Turniere sind noch nicht geladen. Die angezeigte Auswahl kann unvollständig sein.</p>}
   {event?.source==='local'&&<Transfer event={event} refresh={setEvents}/>}
-  {event&&view==='participants'?<EventParticipantsPanel key={event.id} event={event} tournaments={(event.source==='local'?localRecords:onlineRecords.map(r=>r.tournament)).filter(t=>event.members.includes(t.id))} locked={savingEvent||!!liveControl||missingMembers.length>0} onSave={persistRoster}/>:event&&(view==='control'||(view==='hall'&&liveControl))?<EventLivePanel key={event.id} event={event} showQueue={view==='control'}/>:event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
+  {event&&view==='participants'?<EventParticipantsPanel key={event.id} event={event} tournaments={(event.source==='local'?localRecords:onlineRecords.map(r=>r.tournament)).filter(t=>event.members.includes(t.id))} locked={savingEvent||missingMembers.length>0} onSave={persistRoster}/>:event&&(view==='control'||(view==='hall'&&liveControl))?<EventLivePanel key={event.id} event={event} showQueue={view==='control'}/>:event&&view==='hall'?<EventVenuePanel key={event.id} event={event}
    competitions={event.members.map(id=>({id,tournament:records.get(event.source+':'+id)?.tournament}))}
    busy={savingEvent} onEditingChange={setHallEditing} onSave={persistVenue}/>:<>
   <section className="event-schedule-kpis" aria-label="Tageskennzahlen">

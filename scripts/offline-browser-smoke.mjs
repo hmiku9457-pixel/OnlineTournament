@@ -56,7 +56,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('dialog', (d) => d.accept());
 page.setDefaultTimeout(12000);
 try {
-  async function connect(client,serverBase=base,serverUrl=url) {
+  async function connect(client,serverBase=base,serverUrl=url,faults={}) {
     const key='sb-'+new URL(serverUrl).hostname.split('.')[0]+'-auth-token';
     if (client !== context)
       await client.addInitScript(
@@ -110,6 +110,11 @@ try {
           });
         console.error('SQL error',p_action,String(e.stderr).slice(0,350));
         failed = e;
+        return route.abort();
+      }
+      // Drop only the response after the database has accepted the handover.
+      if (p_action === 'release' && p_body.handover && faults.dropHandover) {
+        faults.dropHandover = false;
         return route.abort();
       }
       if (p_action === 'commit') {
