@@ -16,6 +16,7 @@ for file in supabase/migrations/*.sql; do
   sql "$file"
 done
 if test -f supabase/tests/event_workspaces.sql; then sql supabase/tests/event_workspaces.sql; fi
+sql supabase/tests/ep2_hall.sql
 
 node_modules/.bin/vitest run tests/workspace.test.ts
 node scripts/replay-workspace.mjs

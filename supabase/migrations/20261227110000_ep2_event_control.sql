@@ -1,3 +1,95 @@
+-- Physical hall occupancy belongs to the event, independent of engine slots.
+-- The existing single-tournament triggers still validate sporting snapshots.
+create function tournament_private.validate_hall(doc jsonb) returns void
+language plpgsql security invoker set search_path='' as $$
+declare
+ c jsonb:=doc->'control'; ev jsonb:=doc->'event'; v jsonb:=ev->'venue';
+ backup jsonb; e jsonb; t jsonb; life jsonb; m jsonb; fixture jsonb; rule jsonb;
+ tid text; n int; used int[]:='{}'; assigned int; side text; pname text;
+ parts text[]; pos int; k text; link jsonb; ident text; normalized text;
+ known jsonb:='{}'; present jsonb:='{}'; names jsonb:='{}'; prior jsonb; row_data jsonb;
+begin
+ if c is null or c='null'::jsonb then return;end if;
+ if ev->'id' is null or c->'eventId' is distinct from ev->'id'
+    or c->'members' is distinct from ev->'members' or c->'eventRevision' is distinct from ev->'revision'
+    or c->'venue' is distinct from v or jsonb_typeof(v) is distinct from 'object'
+    or jsonb_typeof(c->'links') is distinct from 'object' then
+   raise exception 'HALL_Leitung und Hallenplan stimmen nicht überein.' using errcode='22023';
+ end if;
+ for row_data in select value from jsonb_array_elements(ev->'roster') loop
+   for k in select jsonb_array_elements_text(row_data->'keys') loop
+     if known ? k or nullif(row_data->>'id','') is null then
+       raise exception 'HALL_Doppelte oder ungültige Zuordnung im Teilnehmerstamm.' using errcode='22023';
+     end if;
+     known:=known||jsonb_build_object(k,row_data->>'id');
+   end loop;
+ end loop;
+ for backup in select value from jsonb_array_elements(doc->'tournaments') loop
+   tid:=backup->>'tournamentId'; e:=backup->'entries'; assigned:=0;
+   t:=((e->>('online-tournament:local-prototype-tournaments:v1:record:'||tid))::jsonb)->'tournament';
+   life:=(e->>'online-tournament:mock-phase-lifecycle:v1')::jsonb->0;
+   for m in select r from jsonb_array_elements((e->>'online-tournament:mock-match-runtime:v1')::jsonb) r
+    where r->>'status' in ('LIVE','READY','CONFIRMATION')
+     and (r->>'table' like 'Tisch %' or r ? 'physicalTable')
+     and not exists(select from jsonb_array_elements((e->>'online-tournament:mock-match-results:v2')::jsonb) f
+        where f->>'matchId'=r->>'matchId' and f->>'status'='FINISHED')
+     and exists(select from jsonb_array_elements_text(life->'startedStageIds') phase(id)
+        where not ((life->'completedStageIds') ? phase.id) and starts_with(r->>'matchId',phase.id||'-'))
+   loop
+     if m->>'eventId' is distinct from ev->>'id' or jsonb_typeof(m->'physicalTable') is distinct from 'number'
+        or coalesce(m->>'physicalTable','') !~ '^[1-9][0-9]{0,2}$' or coalesce(m->>'table','') not like 'Tisch %' then
+       raise exception 'HALL_Fehlender Hallentisch in %.',t->>'name' using errcode='22023';
+     end if;
+     n:=(m->>'physicalTable')::int;
+     select r into rule from jsonb_array_elements(v->'tables') r where (r->>'number')::int=n;
+     if rule is null or rule->>'blocked' is distinct from 'false' or n=any(used)
+        or (rule->>'reservedFor' is not null and rule->>'reservedFor'<>tid) then
+       raise exception 'HALL_Tisch % ist belegt, gesperrt oder reserviert (%).',n,t->>'name' using errcode='22023';
+     end if;
+     used:=array_append(used,n);assigned:=assigned+1;
+     if assigned>least((t->>'tables')::int,(v->'limits'->>tid)::int,(v->>'tableCount')::int) then
+       raise exception 'HALL_Tischkontingent überschritten (%).',t->>'name' using errcode='22023';
+     end if;
+     select f into fixture from jsonb_array_elements(doc->'book'->'assignments') f
+       where f->>'fixture'=m->>'matchId' and f->>'tournamentId'=tid and f->>'cancelled'='false';
+     if fixture is null or fixture->>'a' is null or fixture->>'b' is null then
+       raise exception 'HALL_Verbindliche Paarung fehlt an Tisch %.',n using errcode='22023';
+     end if;
+     foreach side in array array[fixture->>'a',fixture->>'b'] loop
+       select x.key into pname from jsonb_each_text(t->'participantIds') x where x.value=side;
+       if pname is null then raise exception 'HALL_Unbekannte Meldung an Tisch %.',n using errcode='22023';end if;
+       parts:=case when t->>'discipline'='DOUBLES' then regexp_split_to_array(pname,'[[:space:]]+/[[:space:]]+') else array[pname] end;
+       if t->>'discipline'='DOUBLES' and cardinality(parts)<>2 then
+         raise exception 'HALL_Doppel unvollständig an Tisch %.',n using errcode='22023';
+       end if;
+       for pos in 1..cardinality(parts) loop
+         k:='['||to_jsonb(tid)::text||','||to_jsonb(side)::text||','||(pos-1)::text||']';
+         normalized:=lower(normalize(regexp_replace(trim(parts[pos]),'[[:space:]]+',' ','g'),NFC));
+         link:=c->'links'->k;
+         if link->>'nameKey' is distinct from normalized then link:=null;end if;
+         ident:=coalesce(known->>k,link->>'identity');
+         if known ? k and link->>'identity' is distinct from ident then
+           raise exception 'HALL_Widersprüchliche Identität an Tisch %.',n using errcode='22023';
+         end if;
+         if ident is not null and present ? ident then
+           raise exception 'HALL_Dieselbe Person ist an Tisch % und % zugeordnet.',present->>ident,n using errcode='22023';
+         end if;
+         for prior in select value from jsonb_array_elements(names->normalized) loop
+           if ident is null or prior->>'id' is null or not coalesce(
+              (link->'distinctIdentities') ? (prior->>'id') or (prior->'different') ? ident,false) then
+             raise exception 'HALL_Namensgleichheit an Tisch % und % prüfen.',prior->>'table',n using errcode='22023';
+           end if;
+         end loop;
+         if ident is not null then present:=present||jsonb_build_object(ident,n);end if;
+         names:=jsonb_set(names,array[normalized],coalesce(names->normalized,'[]'::jsonb)||
+           jsonb_build_array(jsonb_build_object('id',ident,'different',link->'distinctIdentities','table',n)));
+       end loop;
+     end loop;
+   end loop;
+ end loop;
+end $$;
+revoke all on function tournament_private.validate_hall(jsonb) from public,anon,authenticated;
+
 -- Preserve the V2 protocol for existing clients. Timing is opt-in.
 create or replace function tournament_private.event_workspace(action text, body jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -115,6 +207,7 @@ begin
      or ((b->>'kind'='IMPLICIT' and cardinality(members)=1 and ev='null'::jsonb) or
          (b->>'kind'='EXPLICIT' and ev->>'id'=eid::text and ev->'members'=b->'members')) is not true
      or cardinality(members)<>jsonb_array_length(doc->'tournaments') then raise exception 'INVALID_STATE';end if;
+    perform tournament_private.validate_hall(doc);
     perform tournament_private.validate_event_venue((ev->>'capacity')::int,nullif(ev->'venue','null'::jsonb),members);
     insert into tournament_private.online_events(id,owner_id,name,revision,capacity,venue,workspace,numbering_active,next_match_number)
      values(eid,u,coalesce(ev->>'name','Einzelturnier'),r,(ev->>'capacity')::int,ev->'venue',doc,(b->>'numberingActive')::boolean,(b->>'nextMatchNumber')::int)
