@@ -123,3 +123,49 @@ describe('Geteilte Endplatzierung und ausdrücklich entschiedene Qualifikation',
     expect(final.slice(1).every((row) => row.placement === 'Platz 2–4' && row.placementNumber === 2)).toBe(true);
   });
 });
+
+import {pendingDecision,startTieRound,getTieMatches,tieOptions} from '@/services/mockRuntime';
+describe('EP3.1 · Punktesport',()=>{
+  it.each(['SWISS','ROUND_ROBIN'] as const)('vergibt bei %s zwei Plätze ohne Einfluss auf die Phasentabelle',type=>{
+    const t=tournament(type,4,true);
+    const stage=t.stages[0];
+    for(let i=0;i<(type==='SWISS'?2:1);i++){
+      getMockStageMatches(t,stage).filter(m=>m.status!=='FINISHED').forEach(m=>completeMockMatch(m.id,score(1,1)));
+      if(type==='SWISS')reviewAll(t);
+    }
+    const request=pendingDecision(t)!;
+    expect(request.tie.slots).toBe(2);
+    const normal=getMockStageMatches(t,stage);
+    expect(startTieRound(t,request,'LEAGUE',3)).toBeTruthy();
+    expect(startTieRound(t,request,'LEAGUE',1)).toBeNull();
+    if(type==='SWISS')expect(beginSwissCutoffPlayoff(t,'ROUND')).toBeTruthy();
+    const [first,...rest]=request.tie.players;
+    const games=getTieMatches(t,stage);
+    expect(games).toHaveLength(6);
+    expect(()=>completeMockMatch(games[0].id,score(1,1))).toThrow();
+    for(const m of games){
+      const aWins=m.sideA===first||(m.sideB!==first && rest[(rest.indexOf(m.sideA)+1)%3]===m.sideB);
+      completeMockMatch(m.id,aWins?score(1,0):score(0,1));
+    }
+    if(type==='SWISS')reviewAll(t);
+    expect(tieOptions(t,request)).toMatchObject({secured:[first],slots:1});
+    expect(getMockStageMatches(t,stage)).toEqual(normal);
+    expect(resolveGroupCutoff(t,[first],'LOT','Ungültiges Los')).toBeTruthy();
+    expect(resolveGroupCutoff(t,[rest[2]],'LOT','Papierlos durch TL')).toBeNull();
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(getStageEntrants(t,t.stages[1]).sort()).toEqual([first,rest[2]].sort());
+  });
+  it('erlaubt bei zwei Fußballern ein echtes Spiel mit Sieger und keinen Satz',()=>{
+    const t=tournament('ROUND_ROBIN',2,false);
+    const stage=t.stages[0];
+    completeMockMatch(getMockStageMatches(t,stage)[0].id,score(0,0));
+    const request=pendingDecision(t)!;
+    expect(startTieRound(t,request,'SET',1)).toBeTruthy();
+    expect(startTieRound(t,request,'MATCH',1)).toBeNull();
+    const [m]=getTieMatches(t,stage);
+    expect(()=>completeMockMatch(m.id,score(2,2))).toThrow();
+    completeMockMatch(m.id,score(0,1));
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(getMockFinalStandings(t)[0].name).toBe(m.sideB);
+  });
+});

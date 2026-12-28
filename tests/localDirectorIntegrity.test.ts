@@ -434,3 +434,221 @@ describe('EP3 – vollständiger Plan und sportliche Übergänge', () => {
     expect(getPendingGroupCutoff(t)?.scope).toBe('title');
   });
 });
+
+import { getMockRuntimeMatches, getTieMatches, startTieRound, resetTieRound, tieOptions } from '@/services/mockRuntime';
+import { buildMockBracket, buildMockGroups, getPreviousStageFinishLabels } from '@/services/mockCompetitionViews';
+import { captureTournamentBackup } from '@/services/localTournamentStorage';
+
+describe('EP3.1', () => {
+  function championship(groups = 2) {
+    const n = groups * 2;
+    const t = create([{ ...phase('GROUPS', n), groupCount:groups }], 'Los', n);
+    start(t);
+    const stage = t.stages[0];
+    getMockStageMatches(t, stage).forEach(m => completeMockMatch(m.id, win));
+    const current = getMockTournament(t.id);
+    const title = getPendingGroupCutoff(current)!;
+    expect(title.scope).toBe('title');
+    expect(title.tie.players).toHaveLength(groups);
+    return {t:current,stage,title};
+  }
+
+  it.each([true,false])('entscheidet das verbleibende Halbfinale um Platz 1 und 2, Rückzug zuerst %s', before => {
+    const t = create([phase('ROUND_ROBIN', 4), phase('KNOCKOUT',4)]);
+    start(t);
+    for(const m of getMockStageMatches(t,t.stages[0])) completeMockMatch(m.id,m.sideA<m.sideB?win:lose);
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    const stage=t.stages[1];
+    expect(startStage(t,stage)).toBe(true);
+    const [left,right]=getMockStageMatches(t,stage);
+    expect(getPreviousStageFinishLabels(t,stage)[left.sideA]).toContain('ROUND_ROBIN · Platz');
+    if(!before) completeMockMatch(right.id,win);
+    for(const n of [left.sideA,left.sideB]) expect(withdrawMockParticipant(t,n)).toBe(true);
+    if(before) completeMockMatch(right.id,win);
+    const tree=buildMockBracket(t,stage).flatMap(r=>r.matches);
+    expect(tree.filter(m=>m.omitted)).toHaveLength(2);
+    expect(tree.find(m=>m.decidesTitle)?.id).toBe(right.id);
+    expect(tree.find(m=>m.id===left.id)?.bothWithdrawn).toBe(true);
+    expect(getMockParticipantProgress(t,right.sideB).placement).toBe('Platz 2');
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    const final=getMockTournament(t.id);
+    const rows=getMockConfirmedFinalStandings(final);
+    expect(rows.map(r=>r.placement)).toEqual(['Platz 1','Platz 2','Platz 3–4','Platz 3–4']);
+    for(const r of rows) expect(getMockParticipantProgress(final,r.name).placement).toBe(r.placement);
+  });
+
+  it('bewahrt BO, IDs und Gruppenergebnisse und prüft das Entscheidungsspiel', async () => {
+    const {t,stage,title}=championship();
+    const standings=buildMockGroups(t,stage);
+    expect(startTieRound(t,title,'MATCH',4)).toBeTruthy();
+    expect(startTieRound(t,title,'MATCH',3)).toBeNull();
+    expect(startTieRound(t,title,'MATCH',3)).toBeTruthy();
+    const [m]=getMockRuntimeMatches(t);
+    expect(m.bestOf).toBe(3);
+    expect(assignMockMatchToTable(t,m.id,'Tisch 1')).toBe(true);
+    const restored=getMockTournament(t.id);
+    expect(getMockRuntimeMatches(restored)[0]).toMatchObject({id:m.id,table:'Tisch 1'});
+    expect((await captureTournamentBackup(t.id)).entries['online-tournament:group-cutoff-decisions:v1']).toContain(m.id);
+    expect(resolveGroupCutoff(t,[m.sideB],'LOT','Los gezogen')).toBeTruthy();
+    expect(resetTieRound(t,tieOptions(t,title).last!.id)).toBeTruthy();
+    expect(canEditMockMatch(t,getMockStageMatches(t,stage)[0].id)).toBe(false);
+    expect(()=>completeMockMatch(m.id,win)).toThrow();
+    completeMockMatch(m.id,[...win,{...win[0],number:2}]);
+    expect(buildMockGroups(t,stage)).toEqual(standings);
+    expect(getPendingGroupCutoff(t)).toBeNull();
+    expect(getPendingMockApproval(t)?.completedMatches).toBe(3);
+    completeMockMatch(m.id,[...lose,{...lose[0],number:2}],'FINISHED',true);
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(getMockConfirmedFinalStandings(getMockTournament(t.id))[0].name).toBe(m.sideB);
+  });
+
+  it('erlaubt Zurücksetzen nur vor Spielbeginn und archiviert entwertete Entscheidungen',()=>{
+    const {t,title,stage}=championship();
+    expect(startTieRound(t,title,'SET',1)).toBeNull();
+    const first=getTieMatches(t,stage)[0];
+    expect(resetTieRound(t,tieOptions(t,title).last!.id)).toBeNull();
+    expect(canEditMockMatch(t,first.id)).toBe(false);
+    expect(startTieRound(t,title,'SET',1)).toBeNull();
+    const [game]=getTieMatches(t,stage);
+    expect(game.id).not.toBe(first.id);
+    completeMockMatch(game.id,win);
+    const source=getMockStageMatches(t,stage)[0];
+    completeMockMatch(source.id,lose,'FINISHED',true);
+    expect(getPendingGroupCutoff(t)?.signature).not.toBe(title.signature);
+    expect(getMockStoredResult(game.id)?.sets).toEqual(win);
+    expect(canEditMockMatch(t,game.id)).toBe(false);
+    expect(getTieMatches(t,stage)).toEqual([]);
+  });
+
+  it('wertet eine Dreiergruppe separat und lässt bei Kreisgleichstand nur eine bewusste neue Wahl zu',()=>{
+    const {t,stage,title}=championship(3);
+    expect(startTieRound(t,title,'SET',1)).toBeTruthy();
+    expect(startTieRound(t,title,'LEAGUE',1)).toBeNull();
+    const games=getTieMatches(t,stage);
+    expect(games).toHaveLength(3);
+    const all=title.tie.players;
+    expect(assignMockMatchToTable(t,games[0].id,'Tisch 1')).toBe(true);
+    expect(assignMockMatchToTable(t,games[1].id,'Tisch 2')).toBe(false);
+    for(const m of games) completeMockMatch(m.id,all[(all.indexOf(m.sideA)+1)%3]===m.sideB?win:lose);
+    expect(getPendingMockApproval(t)).toBeNull();
+    expect(tieOptions(t,title).players).toHaveLength(3);
+    expect(startTieRound(t,title,'LEAGUE',1)).toBeNull();
+    const extra=getTieMatches(t,stage).slice(3);
+    expect(assignMockMatchToTable(t,extra[0].id,'Tisch 2')).toBe(true);
+    expect(canEditMockMatch(t,games[0].id)).toBe(false);
+    for(const m of extra) completeMockMatch(m.id,m.sideA<m.sideB?win:lose);
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(getMockConfirmedFinalStandings(getMockTournament(t.id))[0].name).toBe([...all].sort()[0]);
+  });
+
+  it('erklärt den nicht mehr erreichbaren Vierer-K.-o. vor dem Turnierstart',()=>{
+    const t=create([phase('ROUND_ROBIN',6),phase('KNOCKOUT',4)],'A',6);
+    for(const n of t.participantNames!.slice(0,3)) expect(withdrawMockParticipant(t,n)).toBe(true);
+    const fresh=getMockTournament(t.id);
+    expect(getStageStartIssue(fresh,fresh.stages[0])).toMatch(/Phase 2.*4 Teilnehmer.*nur 3.*anpassen/);
+    expect(startFirstStage(fresh)).toBe(false);
+    expect(restoreMockParticipant(fresh,t.participantNames![0])).toBe(true);
+    expect(startFirstStage(getMockTournament(t.id))).toBe(true);
+  });
+});
+
+describe('EP3.1 · K.-o.-Grenzfälle',()=>{
+  it('behält nach einem einzelnen Rückzug ein echtes Finale und ein kampfloses Bronze',()=>{
+    const t=create([phase('KNOCKOUT',4)]);
+    start(t);
+    const stage=t.stages[0], [a,b]=getMockStageMatches(t,stage);
+    expect(withdrawMockParticipant(t,a.sideA)).toBe(true);
+    completeMockMatch(b.id,win);
+    const final=getMockStageMatches(t,stage).find(m=>m.round==='Finale')!;
+    expect(final.status).toBe('WAITING');
+    expect(getMockStoredResult(stage.id+'-third-place')?.forcedWinner).toBe(b.sideB);
+    completeMockMatch(final.id,win);
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(getMockFinalStandings(getMockTournament(t.id)).map(x=>x.name)).toEqual([a.sideB,b.sideA,b.sideB,a.sideA]);
+  });
+  it('vererbt einen leeren Viertelfinalzweig als Freilos ohne das Finale zu streichen',()=>{
+    const t=create([phase('KNOCKOUT',8)],'VF',8);
+    start(t);
+    const stage=t.stages[0], [a,b,c,d]=getMockStageMatches(t,stage);
+    for(const n of [a.sideA,a.sideB])expect(withdrawMockParticipant(t,n)).toBe(true);
+    for(const game of [b,c,d]) completeMockMatch(game.id,win);
+    expect(getMockStageBaseMatches(t,stage).find(m=>m.round==='Halbfinale')?.autoWinner).toBe(b.sideA);
+    const [semi]=getMockStageMatches(t,stage).filter(m=>m.status==='WAITING');
+    completeMockMatch(semi.id,win);
+    const [final]=getMockStageMatches(t,stage).filter(m=>m.status==='WAITING');
+    expect(final.round).toBe('Finale');
+    expect(final.sideA).toBe(b.sideA);
+    expect(getMockStageBaseMatches(t,stage).some(m=>m.omitted)).toBe(false);
+  });
+  it('ordnet zwei zurückgezogene Bronzeteilnehmer gleich ein und behält das Finalergebnis',()=>{
+    const t=create([phase('KNOCKOUT',4)]);
+    start(t);
+    const stage=t.stages[0], [a,b]=getMockStageMatches(t,stage);
+    for(const m of [a,b])completeMockMatch(m.id,win);
+    const final=getMockStageMatches(t,stage).find(m=>m.round==='Finale')!;
+    completeMockMatch(final.id,lose);
+    for(const n of [a.sideB,b.sideB])expect(withdrawMockParticipant(t,n)).toBe(true);
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    const standings=getMockConfirmedFinalStandings(getMockTournament(t.id));
+    expect(standings[0].name).toBe(final.sideB);
+    expect(standings.slice(2).map(r=>r.placement)).toEqual(['Platz 3–4','Platz 3–4']);
+  });
+  it('lässt vier Rückzüge ohne Sieger und ohne offene Spielanforderung',()=>{
+    const t=create([phase('KNOCKOUT',4)]);
+    start(t);
+    for(const m of getMockStageMatches(t,t.stages[0]))
+      for(const name of [m.sideA,m.sideB]) expect(withdrawMockParticipant(t,name)).toBe(true);
+    expect(getMockRuntimeMatches(t).filter(m=>m.status==='WAITING')).toHaveLength(0);
+    expect(getPendingMockApproval(t)).toBeNull();
+    expect(getMockConfirmedFinalStandings(t)).toEqual([]);
+  });
+  it('verwendet im entscheidenden Halbfinale das ursprüngliche BO und korrigiert beide Plätze',()=>{
+    const t=create([{...phase('KNOCKOUT',4),knockoutBestOf:[3,5]}]);
+    start(t);
+    const stage=t.stages[0], [a,b]=getMockStageMatches(t,stage);
+    for(const n of [b.sideA,b.sideB])expect(withdrawMockParticipant(t,n)).toBe(true);
+    const [m]=getMockRuntimeMatches(t).filter(m=>m.status==='WAITING');
+    expect(m).toMatchObject({id:a.id,bestOf:3});
+    completeMockMatch(m.id,[...win,{...win[0],number:2}]);
+    completeMockMatch(m.id,[...lose,{...lose[0],number:2}],'FINISHED',true);
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(getMockConfirmedFinalStandings(getMockTournament(t.id)).slice(0,2).map(x=>x.name)).toEqual([a.sideB,a.sideA]);
+  });
+});
+
+describe('EP3.1 · Gruppenqualifikation',()=>{
+  it('löst den gruppenübergreifenden Gleichstand vor KO, erhält die Zuordnung nach Namenskorrektur und sperrt ab Phasenstart',()=>{
+    const t=create([phase('GROUPS',6),phase('KNOCKOUT',3)],'Feld',6);
+    start(t);
+    const [stage,ko]=t.stages;
+    for(const m of getMockStageMatches(t,stage))completeMockMatch(m.id,m.sideA<m.sideB?win:lose);
+    const request=getPendingGroupCutoff(t)!;
+    expect(request.scope).toBe('cross');
+    expect(startTieRound(t,request,'SET',1)).toBeNull();
+    const [game]=getTieMatches(t,stage);
+    expect(startStage(t,ko)).toBe(false);
+    expect(updateMockParticipantName(t.id,game.sideA,'Zora','Neu','4567')).toBe(true);
+    const fresh=getMockTournament(t.id);
+    expect(getTieMatches(fresh,stage)[0]).toMatchObject({id:game.id,sideA:'Zora Neu'});
+    completeMockMatch(game.id,win);
+    expect(reviewAll(fresh)?.kind).toBe('STAGE');
+    expect(getStageEntrants(fresh,ko)).toContain('Zora Neu');
+    expect(getStageEntrants(fresh,ko)).not.toContain(game.sideB);
+    expect(startStage(fresh,ko)).toBe(true);
+    expect(canEditMockMatch(fresh,game.id)).toBe(false);
+  });
+  it('trägt die verbleibende Gruppengrenze mit drei Spielern am Tisch aus',()=>{
+    const t=create([{...phase('GROUPS',6),groupCount:3},phase('KNOCKOUT',2)],'Gruppe',6);
+    start(t);
+    const [stage,ko]=t.stages;
+    for(const m of getMockStageMatches(t,stage))completeMockMatch(m.id,win);
+    const request=getPendingGroupCutoff(t)!;
+    expect(request.tie.slots).toBe(2);
+    expect(startTieRound(t,request,'LEAGUE',1)).toBeNull();
+    const games=getTieMatches(t,stage);
+    expect(games).toHaveLength(3);
+    for(const m of games)completeMockMatch(m.id,m.sideA>m.sideB?win:lose);
+    expect(reviewAll(t)?.kind).toBe('STAGE');
+    expect(getStageEntrants(t,ko).sort()).toEqual([...request.tie.players].sort().slice(1));
+  });
+});

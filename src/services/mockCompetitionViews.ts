@@ -60,6 +60,9 @@ export interface MockGroupView {
 }
 
 export interface MockBracketMatch {
+  omitted?: boolean;
+  decidesTitle?: boolean;
+  bothWithdrawn?: boolean;
   id: string;
   sideA: string;
   sideB: string;
@@ -177,7 +180,8 @@ export function buildMockBracket(tournament: DemoTournament, stage: TournamentSt
     const runtime = runtimeById.get(match.id);
     const status = stored?.thirdPlaceSkipped || stored?.status === 'FINISHED' || Boolean(match.autoWinner)
       ? 'FINISHED' : runtime?.status ?? stored?.status ?? 'WAITING';
-    list.push({ id: match.id, sideA: match.sideA, sideB: match.sideB, score, winner, autoWinner: match.autoWinner, sets: stored?.sets, decision: stored?.decision, extraTimeProgress: stored?.status === 'FINISHED' ? undefined : stored?.extraTimeProgress, status, live: ['LIVE', 'READY', 'CONFIRMATION'].includes(status) });
+    list.push({ omitted: match.omitted, decidesTitle: match.decidesTitle, bothWithdrawn: stored?.forcedWinner === UNCLAIMED_WINNER,
+      id: match.id, sideA: match.sideA, sideB: match.sideB, score, winner, autoWinner: match.autoWinner, sets: stored?.sets, decision: stored?.decision, extraTimeProgress: stored?.status === 'FINISHED' ? undefined : stored?.extraTimeProgress, status, live: ['LIVE', 'READY', 'CONFIRMATION'].includes(status) });
     byRound.set(match.round, list);
   });
 
@@ -233,27 +237,28 @@ export function getPreviousStageFinishLabels(tournament: DemoTournament, stage: 
 
   if (previous.type === 'GROUPS') {
     buildMockGroups(tournament, previous).forEach((group) => {
-      group.standings.forEach((row) => { labels[row.name] = `${group.label} - ${row.rank}.`; });
+      group.standings.forEach((row) => { labels[row.name] = `${group.label} · Platz ${row.rank}`; });
     });
     return labels;
   }
 
   if (previous.type === 'SWISS') {
-    buildSwissStandings(tournament, previous).forEach((row) => { labels[row.name] = `Platz ${row.rank}`; });
+    buildSwissStandings(tournament, previous).forEach((row) => { labels[row.name] = `${previous.name || "Vorrunde"} · Platz ${row.rank}`; });
     return labels;
   }
 
   if (previous.type === 'ROUND_ROBIN') {
     const standings = computeStandings(getStageEntrants(tournament, previous), getMockStageMatches(tournament, previous), tournament.sport);
-    standings.forEach((row) => { labels[row.name] = `Platz ${row.rank}`; });
+    standings.forEach((row) => { labels[row.name] = `${previous.name || "Vorrunde"} · Platz ${row.rank}`; });
     return labels;
   }
 
   if (previous.type === 'KNOCKOUT' || previous.type === 'DOUBLE_ELIMINATION' || previous.type === 'PLACEMENT') {
     const rounds = buildMockBracket(tournament, previous);
-    const final = rounds[rounds.length - 1]?.matches[0];
+    const final = rounds.flatMap(round => round.matches).find(match => match.decidesTitle)
+      ?? rounds.find(round=>round.label==='Finale')?.matches[0];
     if (final?.winner) labels[final.winner] = 'Sieger';
-    if (final) {
+    if (final?.winner) {
       const finalist = final.sideA === final.winner ? final.sideB : final.sideA;
       if (finalist && finalist !== PENDING_SLOT && finalist !== BYE_SLOT) labels[finalist] = 'Finalist';
     }

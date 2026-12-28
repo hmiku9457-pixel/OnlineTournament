@@ -1,3 +1,4 @@
+import { TieHistory } from '@/components/TieHistory';
 import {displayTable} from '@/domain/displayTable';
 import { ConfirmAllReviews } from '@/components/ConfirmAllReviews';
 import {ApprovalRows} from '@/components/ApprovalRows'
@@ -29,6 +30,8 @@ import { SwissRoundCard } from '@/components/SwissRoundCard';
 import { SwissStandingsTable } from '@/components/SwissStandingsTable';
 import { SwissBuchholzHelpModal } from '@/components/SwissBuchholzHelpModal';
 import { SwissCutoffDecisionModal } from '@/components/SwissCutoffDecisionModal';
+import { pendingDecision, tieOptions, startTieRound, resetTieRound, tieLabel, roundStarted } from '@/services/mockRuntime';
+import { activeRounds } from '@/services/mockGroupCutoffStore';
 import { GroupCutoffDecisionModal } from '@/components/GroupCutoffDecisionModal';
 import { SwissRoundRobinHistory } from '@/components/SwissRoundRobinHistory';
 import { RegularRoundRobinView } from '@/components/RegularRoundRobinView';
@@ -43,7 +46,7 @@ import { resultForMatchParticipant } from '@/services/matchPresentation';
 import type { TournamentStage, TournamentStatus } from '@/domain/types';
 import { buildMockBracket, buildMockGroups, buildSwissStandings, getPreviousStageFinishLabels, getSwissUnplayedWinWinners } from '@/services/mockCompetitionViews';
 import { getActiveSwissRecordLookup } from '@/services/activeSwissRecords';
-import { getEventRuntimeSnapshot, assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, formatPlayerRest, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getPendingGroupCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
+import { getTieMatches, getEventRuntimeSnapshot, assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, formatPlayerRest, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
 import { canWithdrawMockParticipant, withdrawMockParticipant, canRestoreMockParticipant, restoreMockParticipant, isMockThirdPlaceMatch, skipMockThirdPlaceMatch } from '@/services/mockRuntime';
 import { getStageWithdrawalLabel, getWithdrawalLabel, isParticipantWithdrawn } from '@/services/mockWithdrawals';
 import { getMockConfirmedFinalStandings, getMockParticipantProgress } from '@/services/mockParticipantProgress';
@@ -422,14 +425,17 @@ function StageCompetitionView({
                 <div className={roundIndex === rounds.length - 1 ? 'bracket-round-matches bracket-final-round-matches' : 'bracket-round-matches'}>
                   {round.matches.map((match, matchIndex) => {
                     const scoreStages = scoreSport ? getBracketScoreStages(match.sets, match.decision, match.extraTimeProgress, match.winner, match.sideA, match.sideB, match.live) : [];
-                    const openBracketResult = onEditResult && (match.live || (match.score && match.score !== 'Freilos' && match.score !== 'Beide Platz 3'))
+                    if (match.omitted) return <article key={match.id} className="bracket-match"><strong>Entfällt</strong></article>;
+                      const openBracketResult = onEditResult && match.score !== 'W.O.' && (match.live || (match.score && match.score !== 'Freilos' && match.score !== 'Beide Platz 3'))
                       ? () => onEditResult(match.id) : undefined;
                     return (
                       <article className={`bracket-match ${matchVisualClass(match.status)}${match.live ? ' is-live' : ''}`}
                           title={match.score === 'Freilos' ? 'Freilos – abgeschlossen' : matchVisualLabel(match.status)} key={match.id}>
                         <BracketLiveStatus live={match.live} />
                           {!match.live && <span className="bracket-match-status-line">{match.score === 'Freilos' ? 'Freilos' : matchVisualLabel(match.status)}</span>}
-                        {match.score === 'W.O.' && <span className="bracket-walkover-label" title="Kampflos entschiedene Partie (Walkover, z. B. bei Rückzug)">Kampflos</span>}
+                        {match.decidesTitle && <span className="bracket-walkover-label">Entscheidend für Platz 1 und 2</span>}
+                        {match.bothWithdrawn && <span className="bracket-walkover-label">Beidseitiger Rückzug · Kein Sieger</span>}
+                        {match.score === 'W.O.' && !match.bothWithdrawn && <span className="bracket-walkover-label" title="Kampflos entschiedene Partie (Walkover, z. B. bei Rückzug)">Kampflos</span>}
                         {match.score === 'Beide Platz 3' && <span className="bracket-walkover-label">Gemeinsamer 3. Platz · nicht ausgetragen</span>}
                         <BracketStageHeader stages={scoreStages} />
                         {[match.sideA, match.sideB].map((side, sideIndex) => {
@@ -479,21 +485,25 @@ function StageCompetitionView({
                     <h4>Spiel um Platz 3</h4>
                     {thirdPlaceRound.matches.map((match) => {
                       const scoreStages = scoreSport ? getBracketScoreStages(match.sets, match.decision, match.extraTimeProgress, match.winner, match.sideA, match.sideB, match.live) : [];
-                      const openBracketResult = onEditResult && (match.live || (match.score && match.score !== 'Freilos' && match.score !== 'Beide Platz 3'))
+                      if (match.omitted) return <article key={match.id} className="bracket-match"><strong>Entfällt</strong></article>;
+                      const openBracketResult = onEditResult && match.score !== 'W.O.' && (match.live || (match.score && match.score !== 'Freilos' && match.score !== 'Beide Platz 3'))
                         ? () => onEditResult(match.id) : undefined;
                       return (
                         <article className={`bracket-match ${matchVisualClass(match.status)}${match.live ? ' is-live' : ''}`}
                           title={match.score === 'Freilos' ? 'Freilos – abgeschlossen' : matchVisualLabel(match.status)} key={match.id}>
                           <BracketLiveStatus live={match.live} />
                           {!match.live && <span className="bracket-match-status-line">{match.score === 'Freilos' ? 'Freilos' : matchVisualLabel(match.status)}</span>}
+                          {match.bothWithdrawn && <span className="bracket-walkover-label">Beidseitiger Rückzug · Kein Sieger</span>}
+                          {match.score === 'W.O.' && !match.bothWithdrawn && <span className="bracket-walkover-label">Kampflos</span>}
                           {match.score === 'Beide Platz 3' && <span className="bracket-walkover-label">Gemeinsamer 3. Platz · nicht ausgetragen</span>}
                           <BracketStageHeader stages={scoreStages} />
                           {[match.sideA, match.sideB].map((side, sideIndex) => (
                             <div className={`${match.winner === side ? 'winner ' : ''}${!scoreSport && match.sets?.length ? 'bracket-set-row ' : ''}${scoreStages.length ? 'bracket-stage-row' : ''}`.trim()} key={`${match.id}-${sideIndex}`}>
-                              <span>{displayMatchSlot(side)}</span>
+                              <span>{match.score === 'W.O.' && getStageWithdrawalLabel(tournament, side, stage.id) ? `Rückzug (${displayMatchSlot(side)})` : displayMatchSlot(side)}
+                                {previousFinishLabels[side] && <small className="participant-origin">{previousFinishLabels[side]}</small>}</span>
                               {scoreStages.length ? <BracketStageValues stages={scoreStages} sideIndex={sideIndex as 0 | 1} onOpenResult={openBracketResult} /> : <BracketScoreCells onOpenResult={openBracketResult}>
                                 {!scoreSport && <BracketSetScores sets={match.sets ?? []} sideIndex={sideIndex as 0 | 1} />}
-                                <strong>{match.score === 'Beide Platz 3' ? '3.' : match.score && match.score !== 'Freilos' ? match.score.split(':')[sideIndex] : ''}</strong>
+                                <strong>{match.score === 'W.O.' ? (match.winner === side ? '✓' : '–') : match.score === 'Beide Platz 3' ? '3.' : match.score && match.score !== 'Freilos' ? match.score.split(':')[sideIndex] : ''}</strong>
                               </BracketScoreCells>}
                             </div>
                           ))}
@@ -699,7 +709,7 @@ export function TournamentControlPage() {
   );
   const auditEntries = useMemo(() => getMockAudit(runtimeSource.tournament.id), [runtimeSource]);
   const allTournamentMatches = useMemo(() => phaseClockSource.tournament.stages.filter((stage) => isStageStarted(phaseClockSource.tournament, stage)).flatMap((stage) => [
-    ...getMockStageMatches(phaseClockSource.tournament, stage),
+    ...getMockStageMatches(phaseClockSource.tournament, stage), ...getTieMatches(phaseClockSource.tournament, stage),
     ...(stage.type === 'SWISS' ? [
       ...getSwissRoundRobinMatches(phaseClockSource.tournament, stage),
       ...getSwissCutoffSetMatches(phaseClockSource.tournament, stage),
@@ -718,15 +728,15 @@ export function TournamentControlPage() {
   const pendingPrestartRecommendationWarning = pendingWithdrawal && !tournament.hasStarted
     ? getFirstPhaseRecommendationWarning(tournament, activePrestartParticipants - 1)
     : null;
+  const finalStandings = useMemo(() => getMockConfirmedFinalStandings(standingsSource.tournament), [standingsSource]);
   const participantProgress = useMemo(() => participants.map((name) => ({
     name,
-    progress: getMockParticipantProgress(progressSource.tournament, name),
-  })), [participants, progressSource]);
+    progress: getMockParticipantProgress(progressSource.tournament, name, finalStandings),
+  })), [participants, progressSource, finalStandings]);
   const participantStatistics = useMemo(() => summarizeParticipantStatuses(
     participantProgress.map(({ progress }) => progress.status),
   ), [participantProgress]);
   const anyCompletedPhase = tournament.stages.some((stage) => isStageCompleted(tournament, stage));
-  const finalStandings = useMemo(() => getMockConfirmedFinalStandings(standingsSource.tournament), [standingsSource]);
   const nextMatches = matches.filter((match) => match.status === 'WAITING');
   const assignableWaitingMatches = nextMatches.filter((match) => (queueAssignableTables.get(match.id)?.length ?? 0) > 0);
   const assignableWaitingIds = new Set(assignableWaitingMatches.map((match) => match.id));
@@ -762,8 +772,7 @@ export function TournamentControlPage() {
   const freeTables = Array.from({length:displayedTableCount},(_,index)=>'Tisch '+(index+1)).filter(table=>!matchesByTable.has(table)&&!blockedTables.has(table));
   const activeStage = useMemo(() => getActiveStage(phaseSource.tournament), [phaseSource]);
   const pendingApproval = useMemo(() => getPendingMockApproval(phaseRuntimeSource.tournament), [phaseRuntimeSource]);
-  const pendingGroupCutoff = useMemo(() => getPendingGroupCutoff(phaseRuntimeSource.tournament), [phaseRuntimeSource]);
-  const editableGroupCutoffs = useMemo(() => getEditableGroupCutoffs(phaseRuntimeSource.tournament), [phaseRuntimeSource]);
+  const editableGroupCutoffs = useMemo(() => getEditableGroupCutoffs(phaseRuntimeSource.tournament).filter(item=>!activeRounds(item.decision).length || item.decision?.method==='LOT'), [phaseRuntimeSource]);
   const editableGroupCutoff = editableGroupCutoffs.find((item) => item.signature === editingGroupCutoffSignature)
     ?? editableGroupCutoffs[0] ?? null;
   const activeBreak = activeStage?.type === 'BREAK' ? activeStage : null;
@@ -786,6 +795,9 @@ export function TournamentControlPage() {
   const pendingSwissCutoff = useMemo(() => getPendingSwissCutoff(phaseRuntimeSource.tournament), [phaseRuntimeSource]);
   // Intermediate round-robin fixtures run on the ordinary tournament tables;
   // the choice dialog only reappears if all playoff games remain deadlocked.
+  const request = useMemo(()=>pendingDecision(phaseRuntimeSource.tournament),[phaseRuntimeSource]);
+  const options = request && tieOptions(phaseRuntimeSource.tournament,request);
+  const modalRequest = request ?? editableGroupCutoff;
   const activeRoundRobinPlayoff = Boolean(pendingSwissCutoff?.decision?.extraRounds?.some(
     (round) => round.kind === 'ROUND_ROBIN' && round.matches.some((match) => match.pointsA === undefined),
   ));
@@ -820,7 +832,7 @@ export function TournamentControlPage() {
       completed: isStageCompleted(phaseRuntimeSource.tournament, stage),
     })),
     activeStage?.id ?? null,
-    activeStage ? getMockStageMatches(phaseRuntimeSource.tournament, activeStage) : [],
+    activeStage ? getMockStageMatches(phaseRuntimeSource.tournament, activeStage).concat(getTieMatches(phaseRuntimeSource.tournament,activeStage)) : [],
   ), [phaseRuntimeSource, activeStage]);
   const refreshRuntime = useCallback(() => {
     setTournament(getMockTournament(tournament.id));
@@ -1387,7 +1399,9 @@ export function TournamentControlPage() {
             <p>Rückzüge prüfen. Falls niemand weiterspielen kann, das Turnier ohne Sieger abbrechen.</p></div>
         </div>
       )}
-      {!pendingGroupCutoff && editableGroupCutoff && (
+      {tab === 'flow' && <TieHistory tournament={tournament} includeArchived />}
+      {tab !== 'flow' && options?.last && <TieHistory tournament={tournament} stageId={request?.stageId} />}
+      {!request && editableGroupCutoff && (
         <div className="control-review-alert no-print" role="status">
           <div><strong>{editableGroupCutoff.scope === 'title' ? 'Siegerlos dokumentiert' : 'Qualifikations-Stichentscheid dokumentiert'}</strong>
             <p>{editableGroupCutoff.scope === 'title' ? 'Bis zur Abschlussfreigabe' : 'Bis zum Start der nächsten Spielphase'} kannst du die Entscheidung korrigieren. Die Korrektur wird protokolliert.</p>
@@ -1404,15 +1418,23 @@ export function TournamentControlPage() {
           </div>
         </div>
       )}
-      {pendingGroupCutoff && (
+      {request && options && (
         <div className="control-review-alert no-print" role="status">
           <div>
-            <strong>{pendingGroupCutoff.scope === 'title' ? 'Losentscheid um den Turniersieg' : 'Sportlicher Gleichstand an der Qualifikationsgrenze'}</strong>
-            <p>Die Phase kann erst freigegeben werden, wenn das Entscheidungsergebnis dokumentiert ist. Alphabetische Namen entscheiden nicht.</p>
+            <strong>{options.pending && options.last ? tieLabel(options.last) :
+              request.scope === 'title' ? 'Gleichstand um den Turniersieg' : 'Gleichstand an der Qualifikationsgrenze'}</strong>
+            <p>{options.pending ? 'Die Entscheidungsspiele stehen in der Spielübersicht bereit.' :
+              options.last ? 'Erneuter Gleichstand. Bitte nur über die verbleibenden Plätze entscheiden.' :
+              'Vor der Freigabe bitte auslosen oder eine sportliche Entscheidung ansetzen.'}</p>
+            <p>{options.players.join(' · ')}</p>
           </div>
-          <button className="btn primary" type="button" onClick={() => setGroupCutoffModalOpen(true)}>
-            {pendingGroupCutoff.scope === 'title' ? 'Losentscheid dokumentieren' : 'Stichentscheid dokumentieren'}
-          </button>
+          {options.pending && options.last ? !roundStarted(options.last) &&
+            <button className="btn" type="button" onClick={()=>{
+              const error = resetTieRound(tournament,options.last!.id);
+              if (error) window.alert(error);
+              refreshRuntime();
+            }}>Entscheidung zurücksetzen</button>
+            : <button className="btn primary" type="button" onClick={() => setGroupCutoffModalOpen(true)}>Entscheidungsverfahren wählen</button>}
         </div>
       )}
       {pendingApproval && <div className="control-review-alert no-print" role="status">
@@ -2235,11 +2257,16 @@ export function TournamentControlPage() {
           </section>
         </div>
       )}
-      {(pendingGroupCutoff || editableGroupCutoff) && groupCutoffModalOpen && (
-        <GroupCutoffDecisionModal key={(pendingGroupCutoff ?? editableGroupCutoff)!.signature} status={(pendingGroupCutoff ?? editableGroupCutoff)!}
+      {modalRequest && groupCutoffModalOpen && !options?.pending && (
+        <GroupCutoffDecisionModal key={modalRequest.signature} status={modalRequest} tournament={tournament}
+          onSchedule={(kind,bestOf) => {
+            const error = kind==='ROUND' ? beginSwissCutoffPlayoff(tournament,'ROUND') : startTieRound(tournament,modalRequest,kind,bestOf);
+            if (!error) { setGroupCutoffModalOpen(false); refreshRuntime(); setTab('overview'); }
+            return error;
+          }}
           onClose={() => { setGroupCutoffModalOpen(false); setEditingGroupCutoffSignature(null); }}
           onResolve={(winners, method, explanation) => {
-            const error = resolveGroupCutoff(tournament, winners, method, explanation, editingGroupCutoffSignature ?? undefined);
+            const error = resolveGroupCutoff(tournament, winners, method, explanation, modalRequest.signature);
             if (!error) {
               setGroupCutoffModalOpen(false);
               setEditingGroupCutoffSignature(null);
@@ -2248,7 +2275,7 @@ export function TournamentControlPage() {
             return error;
           }} />
       )}
-      {pendingSwissCutoff && !pendingApproval?.awaitingCutoff && !activeRoundRobinPlayoff && !activeCutoffSetMatch && <SwissCutoffDecisionModal
+      {pendingSwissCutoff?.decision && !pendingApproval?.awaitingCutoff && !activeRoundRobinPlayoff && !activeCutoffSetMatch && <SwissCutoffDecisionModal
         status={pendingSwissCutoff}
         tournament={tournament}
         onBeginSet={() => {

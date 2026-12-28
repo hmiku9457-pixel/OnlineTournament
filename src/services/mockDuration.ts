@@ -4,7 +4,7 @@ import type { DemoTournament } from '@/data/demoTournaments';
 import type { TournamentStage } from '@/domain/types';
 import { planningMinutesPerSet } from '@/domain/sports';
 import { getBreakResumeAt, getStageEntrants, isStageCompleted, isStageStarted } from '@/services/mockPhaseLifecycle';
-import { getMockStageBaseMatches, getMockStoredResult, getTotalSwissRoundCount, getSwissRoundRobinMatches, getSwissCutoffSetMatches } from '@/services/mockRuntime';
+import { getTieMatches, getMockStageBaseMatches, getMockStoredResult, getTotalSwissRoundCount, getSwissRoundRobinMatches, getSwissCutoffSetMatches } from '@/services/mockRuntime';
 import { isParticipantWithdrawn } from '@/services/mockWithdrawals';
 
 import { getBlockedMockTables } from '@/services/mockTableLocks';
@@ -47,6 +47,8 @@ function remainingStageJobs(tournament: DemoTournament, stage: TournamentStage):
   const entrants = configuredEntrants(stage, tournament);
   const started = isStageStarted(tournament, stage);
 
+  const tieGames = started ? getTieMatches(tournament, stage).filter(m => m.status !== 'FINISHED' && m.status !== 'CANCELLED') : [];
+  if (tieGames.length) return tieGames.map(m => ({ round: 1, remainingMinutes: remainingMinutesForMatch(m.bestOf,m.sets?.length ?? 0,planningMinutesPerSet(tournament.sport)) }));
   if (stage.type === 'SWISS') {
     // Hypothetical extra rounds remain excluded; explicitly scheduled
     // extra rounds count from the moment the director adds them.
@@ -94,7 +96,7 @@ function remainingStageJobs(tournament: DemoTournament, stage: TournamentStage):
   // GROUPS, ROUND_ROBIN and started knockout stages: use the real fixture IDs.
   // K.-o. includes future matches with TBD sides, but excludes automatic byes.
   return getMockStageBaseMatches(tournament, stage)
-    .filter((match) => !match.autoWinner && match.sideA !== BYE_SLOT && match.sideB !== BYE_SLOT)
+    .filter((match) => !match.omitted && !match.autoWinner && match.sideA !== BYE_SLOT && match.sideB !== BYE_SLOT)
     .flatMap((match) => {
       const result = started ? getMockStoredResult(match.id) : undefined;
       if (result?.status === 'FINISHED') return [];

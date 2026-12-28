@@ -175,6 +175,17 @@ function planIssue(tournament: DemoTournament, stage: TournamentStage, count: nu
     // Empty groups are compacted at start. The actual draw is checked separately.
     phases[0].groupCount = new Set(Object.values(getGroupAssignments(tournament, stage))).size;
   }
+  let available = count;
+  for (const [index, phase] of phases.entries()) {
+    if (phase.type === 'BREAK') continue;
+    const label = 'Phase ' + (index + 1 + getStageIndex(tournament, stage)) + ' · ' + phase.label;
+    if (phase.entrantCount > available) return label + ': Geplant sind ' + phase.entrantCount + ' Teilnehmer. Verfügbar sind nur ' + available + '. Bitte die Phasenplanung anpassen oder Teilnehmer wieder aufnehmen.';
+    available = phase.entrantCount;
+    if (phase.type === 'GROUPS' && phase.groupCount > Math.floor(available / 2))
+      return label + ': Geplant sind ' + phase.groupCount + ' Gruppen. Bei ' + available + ' Teilnehmern sind höchstens ' + Math.floor(available / 2) + ' Gruppen möglich. Bitte die Gruppenanzahl anpassen.';
+    if (phase.type === 'SWISS' && phase.swissRounds > available - 1)
+      return label + ': Geplant sind ' + phase.swissRounds + ' Runden. Bei ' + available + ' Teilnehmern sind höchstens ' + (available - 1) + ' Runden möglich. Bitte die Rundenzahl anpassen.';
+  }
   const issues = validatePrestartPhases(phases, count, true);
   return issues[0] ?? (first ? getPrestartScheduleIssues(tournament)[0] : null) ?? null;
 }
@@ -231,7 +242,7 @@ export function getStageStartIssue(tournament: DemoTournament, stage: Tournament
     || Number(stage.settings.rounds) > entrants.length - 1)) {
     return entrants.length < 3
       ? 'Für das Schweizer System müssen mindestens drei aktive Teilnehmer vorhanden sein.'
-      : `Bei ${entrants.length} aktiven Teilnehmern sind höchstens ${entrants.length - 1} Schweizer Runden zulässig. Bitte die Phasenplanung vor dem Start korrigieren.`;
+      : `${stage.name}: Geplant sind ${stage.settings.rounds} Runden. Bei ${entrants.length} aktiven Teilnehmern sind höchstens ${entrants.length - 1} Schweizer Runden zulässig. Bitte die Phasenplanung vor dem Start korrigieren.`;
   }
   if (stage.type === 'GROUPS') {
     const assignments = getGroupAssignments(tournament, stage);

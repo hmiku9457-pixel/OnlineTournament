@@ -65,7 +65,7 @@ describe('Teilnehmerstatus und K.-o.-Spiel um Platz 3', () => {
     expect(getMockParticipantProgress(tournament, eliminated!.name).status).toBe('Nicht für Phase K.-o. qualifiziert');
     expect(startStage(tournament, second)).toBe(true);
     expect(getMockParticipantProgress(tournament, eliminated!.name)).toEqual({
-      status: 'Ausgeschieden', placement: 'Gruppe A · Platz 2–4',
+      status: 'Ausgeschieden', placement: 'Platz 3–4 · 2. Platz Gruppe A',
     });
   });
 

@@ -7,6 +7,8 @@ import {confirmed} from '@/services/syncEngine'
 import {pack,validatePortable,independentCopy} from '@/services/eventBackup'
 import {configureWorkspace,initializeLocalTournamentStorage,workspaceSnapshot,flushPendingLocalTournamentWrites as flush} from '@/services/localTournamentStorage'
 import {createMockTournamentAtomic,updateMockTournamentStatus} from '@/services/mockTournamentStore'
+import {completeMockMatch,getMockStageMatches,getMockRuntimeMatches,pendingDecision,startTieRound,assignMockMatchToTable,withdrawMockParticipant} from '@/services/mockRuntime'
+import {reviewAll} from './reviewAll'
 import {startFirstStage} from '@/services/mockPhaseLifecycle'
 import {saveEvent,moveMember} from '@/domain/eventStore'
 import {books} from '@/services/workspaceState'
@@ -92,7 +94,46 @@ it('persistiert echte Gruppenspiele und veranstaltungsübergreifende Offline-Än
  const backup=await validatePortable(await pack(docs,log,[b.id]))
  expect(backup.payload.documents).toHaveLength(2)
  expect(independentCopy(docs)[0].book.id).not.toEqual(docs[0].book.id)
- if(process.env.WORKSPACE_FIXTURE)writeFileSync(process.env.WORKSPACE_FIXTURE,JSON.stringify({owner,operations:log.pending}))
+
+ // Send the complete IndexedDB journal to the same V2 RPC used by the online client.
+ const score = [{number:1,sideAScore:11,sideBScore:5}]
+ for (const type of ['GROUPS','KNOCKOUT'] as const) {
+  const cup=await createMockTournamentAtomic({
+   name:'EP31 '+type,sport:'table_tennis',discipline:'SINGLES',tables:2,minimumMatches:1,estimatedDurationMinutes:60,
+   participantNames:['Anton','Ben','Clara','Dora'],
+   phases:[{type,label:type,bestOf:1,entrantCount:4,groupCount:2,swissRounds:2,knockoutBestOf:[1,1]}]
+  })
+  expect(startFirstStage(cup)).toBe(true)
+  updateMockTournamentStatus(cup.id,'RUNNING')
+  await flush()
+  const [left,right]=getMockStageMatches(cup,cup.stages[0])
+  completeMockMatch(right.id,score)
+  await flush()
+  if(type==='GROUPS'){
+   completeMockMatch(left.id,score)
+   await flush()
+   expect(startTieRound(cup,pendingDecision(cup)!,'MATCH',3)).toBeNull()
+   await flush()
+   const [decider]=getMockRuntimeMatches(cup)
+   expect(decider.matchNumber).toBe('00003')
+   expect(assignMockMatchToTable(cup,decider.id,'Tisch 1')).toBe(true)
+   await flush()
+   completeMockMatch(decider.id,[...score,{...score[0],number:2}])
+  }else{
+   expect(withdrawMockParticipant(cup,left.sideA)).toBe(true)
+   await flush()
+   expect(withdrawMockParticipant(cup,left.sideB)).toBe(true)
+  }
+  await flush()
+  expect(reviewAll(cup)?.kind).toBe('STAGE')
+  await flush()
+ }
+ const finalDocs=documents(workspaceSnapshot())
+ const pending=journal(owner)
+ expect((await validatePortable(await pack(finalDocs,pending,finalDocs.map(d=>d.book.id)))).payload.documents).toHaveLength(4)
+ const numbers=books().reduce((n,b)=>n+b.assignments.length,0)
+ expect(numbers).toBe(19)
+ if(process.env.WORKSPACE_FIXTURE)writeFileSync(process.env.WORKSPACE_FIXTURE,JSON.stringify({owner,operations:pending.pending,numbers}))
  }finally{vi.unstubAllGlobals()}
 })
 

@@ -4,7 +4,7 @@ import type {EventControlState} from './eventControlState'
 import {arrangeBooks,reconcilePairs,displayNumber,type NumberBook} from '@/domain/matchNumbering'
 import {localTournamentStorage as store} from './localTournamentStorage'
 import {getAllMockTournaments} from './mockTournamentStore'
-import {getMockStageMatches,getSwissRoundRobinMatches,getSwissCutoffSetMatches} from './mockRuntime'
+import {getTieMatches,getMockStageMatches,getSwissRoundRobinMatches,getSwissCutoffSetMatches} from './mockRuntime'
 import {isStageStarted} from './mockPhaseLifecycle'
 import type {TournamentEvent} from '@/domain/eventStore'
 export const EVENTS='online-tournament:events:v2', BOOKS='online-tournament:books:v2', CONTROL='online-tournament:event-control:v1'
@@ -47,7 +47,7 @@ export function prepareNumbers(){
   const result=next.map(b=>reconcilePairs(b,b.members.flatMap(id=>{
     const t=byId.get(id)!
     return t.stages.filter(s=>s.type!=='BREAK'&&isStageStarted(t,s)).flatMap(s=>[
-      ...getMockStageMatches(t,s),
+      ...getMockStageMatches(t,s), ...getTieMatches(t,s),
       ...(s.type==='SWISS'?[...getSwissRoundRobinMatches(t,s),...getSwissCutoffSetMatches(t,s)]:[])
     ]).flatMap(m=>{
       const a=t.participantIds?.[m.sideA],c=t.participantIds?.[m.sideB]

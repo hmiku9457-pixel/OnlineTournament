@@ -210,15 +210,15 @@ try {
       .every(m => getMockStoredResult(m.id)?.reviewConfirmed);
   }, t);
   console.log('[scenario] EP3 / championship lot, final review and recovery');
-  const cup = await p.evaluate(async () => {
+  const createCup = (groups=2) => p.evaluate(async groups => {
     const {createMockTournamentAtomic,updateMockTournamentStatus} = await import('/src/services/mockTournamentStore.ts');
     const {startFirstStage} = await import('/src/services/mockPhaseLifecycle.ts');
     const {getMockStageMatches,completeMockMatch} = await import('/src/services/mockRuntime.ts');
     const {flushPendingLocalTournamentWrites} = await import('/src/services/localTournamentStorage.ts');
     const entry = await createMockTournamentAtomic({
       name:'Siegerlos', sport:'table_tennis', discipline:'SINGLES', tables:2, minimumMatches:1,
-      estimatedDurationMinutes:60, participantNames:['Anton','Ben','Clara','Dora'],
-      phases:[{type:'GROUPS',label:'Gruppen',entrantCount:4,groupCount:2,bestOf:1,swissRounds:2,knockoutBestOf:[]}],
+      estimatedDurationMinutes:60, participantNames:['Anton','Ben','Clara','Dora','Emma','Felix'].slice(0,groups*2),
+      phases:[{type:'GROUPS',label:'Gruppen',entrantCount:groups*2,groupCount:groups,bestOf:1,swissRounds:2,knockoutBestOf:[]}],
     });
     if (!startFirstStage(entry)) throw new Error('EP3 start');
     updateMockTournamentStatus(entry.id,'RUNNING');
@@ -227,11 +227,13 @@ try {
     }
     await flushPendingLocalTournamentWrites();
     return entry.id;
-  });
+  },groups);
+  const cup = await createCup();
   await p.goto(base + '#/tournaments/' + cup + '/control');
-  await button('Losentscheid dokumentieren').click();
+  await button('Entscheidungsverfahren wählen').click();
   assert.equal(await button('Ergebnisse prüfen und freigeben').count(), 0);
-  assert.equal(await p.locator('#group-cutoff-method option').count(), 1);
+  assert.equal(await p.locator('#group-cutoff-method option').count(), 3);
+  assert.equal(await p.locator('#group-cutoff-method').inputValue(), 'LOT');
   const choices = p.locator('.group-cutoff-choice label');
   assert.equal(await choices.count(), 2);
   const winner = await choices.last().innerText();
@@ -251,9 +253,101 @@ try {
     const current = getMockTournament(id);
     return current.status === 'FINISHED' && getMockFinalStandings(current)[0].name === name;
   }, [cup, winner.trim()]);
+  console.log('[scenario] EP3.1 / choose SET, reset, change BO, reload, play, review');
+  const sportCup = await createCup();
+  await p.goto(base + '#/tournaments/' + sportCup + '/control');
+  await button('Entscheidungsverfahren wählen').click();
+  await p.locator('#group-cutoff-method').selectOption('SET');
+  await button('Entscheidung ansetzen').click();
+  await button('Entscheidung zurücksetzen').click();
+  await button('Entscheidungsverfahren wählen').click();
+  await p.locator('#group-cutoff-method').selectOption('MATCH');
+  await p.locator('#tie-format').selectOption('3');
+  await button('Entscheidung ansetzen').click();
+  await button('Entscheidung zurücksetzen').waitFor();
+  await p.evaluate(async () => (await import('/src/services/localTournamentStorage.ts')).flushPendingLocalTournamentWrites());
+  await p.reload();
+  await button('Turnierleitung').click();
+  await button('Zuweisen').first().click();
+  await button('Tisch 1').first().click();
+  await p.locator('.overview-table-card.busy').first().click();
+  await quick.fill('7 -5 9');
+  await quick.press('Enter');
+  await p.locator('.quick-score-preview').waitFor();
+  await quick.press('Enter');
+  await button('Ergebnisse prüfen und freigeben').click();
+  await count(p, checks, 3);
+  await all.click();
+  await confirm.getByRole('button', {name:'Verbindlich alle bestätigen'}).click();
+  await p.waitForFunction(async id => {
+    const {getMockTournament} = await import('/src/services/mockTournamentStore.ts');
+    const {getTieMatches} = await import('/src/services/mockRuntime.ts');
+    const {getMockConfirmedFinalStandings} = await import('/src/services/mockParticipantProgress.ts');
+    const current = getMockTournament(id);
+    const [game] = getTieMatches(current,current.stages[0]);
+    return current.status === 'FINISHED' && game.bestOf===3 && game.sets.length===3 &&
+      getMockConfirmedFinalStandings(current)[0].name === game.sideA;
+  },sportCup);
+  console.log('[scenario] EP3.1 / three groups, league table and event hall');
+  const league=await createCup(3);
+  await p.goto(base+'#/tournaments/'+league+'/control');
+  await button('Entscheidungsverfahren wählen').click();
+  assert.deepEqual(await p.locator('#group-cutoff-method option').evaluateAll(nodes=>nodes.map(o=>o.value)),['LOT','LEAGUE']);
+  await p.locator('#group-cutoff-method').selectOption('LEAGUE');
+  await button('Entscheidung ansetzen').click();
+  await p.getByText('Gruppen · 0 von 3 Spielen abgeschlossen',{exact:true}).waitFor();
+  const hall=await p.evaluate(async id=>{
+    const {saveEvent} = await import('/src/domain/eventStore.ts');
+    const {createEventVenue} = await import('/src/domain/eventVenue.ts');
+    const {activateEventControl,autoAssignEvent} = await import('/src/services/eventControl.ts');
+    const {flushPendingLocalTournamentWrites:flush} = await import('/src/services/localTournamentStorage.ts');
+    await flush();
+    const event=await saveEvent({name:'Entscheidungsrunde',members:[id],source:'local',capacity:2,venue:createEventVenue(2)},null);
+    await activateEventControl(event);
+    await autoAssignEvent(event.id);
+    await flush();
+    return event.id;
+  },league);
+  await p.goto(base+'#/events/schedule?event='+hall+'&view=hall');
+  await count(p,tables,1);
+  await p.locator(tables).first().click();
+  await quick.fill('7');
+  await quick.press('Enter');
+  await p.locator('.quick-score-preview').waitFor();
+  await quick.press('Enter');
+  await count(p,tables,0);
+  await single.goto(base+'#/live/'+league);
+  await single.getByText('Gruppen · 1 von 3 Spielen abgeschlossen',{exact:true}).waitFor({timeout:5000});
+  console.log('[scenario] EP3.1 / vacant semifinal in director and spectator brackets');
+  const knockout = await p.evaluate(async () => {
+    const {createMockTournamentAtomic,updateMockTournamentStatus} = await import('/src/services/mockTournamentStore.ts');
+    const {startFirstStage} = await import('/src/services/mockPhaseLifecycle.ts');
+    const {getMockStageMatches,completeMockMatch,withdrawMockParticipant} = await import('/src/services/mockRuntime.ts');
+    const {flushPendingLocalTournamentWrites:flush} = await import('/src/services/localTournamentStorage.ts');
+    const t = await createMockTournamentAtomic({
+      name:'Doppelrückzug',sport:'table_tennis',discipline:'SINGLES',tables:2,minimumMatches:1,estimatedDurationMinutes:60,
+      participantNames:['Anton','Ben','Clara','Dora'],
+      phases:[{type:'KNOCKOUT',label:'Endrunde',entrantCount:4,groupCount:1,bestOf:1,swissRounds:2,knockoutBestOf:[1,1]}],
+    });
+    startFirstStage(t);
+    updateMockTournamentStatus(t.id,'RUNNING');
+    const [left,right]=getMockStageMatches(t,t.stages[0]);
+    completeMockMatch(right.id,[{number:1,sideAScore:11,sideBScore:5}]);
+    for(const n of [left.sideA,left.sideB]) { withdrawMockParticipant(t,n); await flush(); }
+    return t.id;
+  });
+  await p.goto(base+'#/tournaments/'+knockout+'/control');
+  await button('Turnierverlauf').click();
+  await single.goto(base+'#/live/'+knockout);
+  for(const view of [p,single]){
+    await view.getByText('Entscheidend für Platz 1 und 2',{exact:true}).waitFor({timeout:5000});
+    assert.equal(await view.getByText('Beidseitiger Rückzug · Kein Sieger',{exact:true}).count(),1);
+    assert.equal(await view.getByText('Entfällt',{exact:true}).count(),2);
+    assert.equal(await view.getByText('Freilos',{exact:true}).count(),0);
+  }
   assert.deepEqual(errors, []);
   console.log(
-    'EP 1.7/1.8 browser passed: hall, offline projectors, explicit quick-score confirmation, correction, individual and bulk reviews',
+    'EP 1.7–3.1 browser passed: hall, offline projectors, result correction, reviews, lot, deciding game, league and KO withdrawals',
   );
 } catch (e) {
   console.error(

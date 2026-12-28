@@ -19,6 +19,7 @@ done
 if test -f supabase/tests/event_workspaces.sql; then sql supabase/tests/event_workspaces.sql; fi
 sql supabase/tests/ep2_hall.sql
 sql supabase/tests/ep3_sport.sql
+sql supabase/tests/ep31_tie_rounds.sql
 
 echo "[scenario] V2 journal fixture generation and replay"
 node scripts/test-run.mjs unit tests/workspace.test.ts

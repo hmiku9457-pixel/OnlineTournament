@@ -1,18 +1,26 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import type { GroupCutoffStatus } from '@/services/mockRuntime';
+import type { DemoTournament } from '@/data/demoTournaments';
+import type { TieRound } from '@/services/mockGroupCutoffStore';
+import { sportScoring } from '@/domain/sportScoring';
+import { canExtendSwiss, tieOptions, type GroupCutoffStatus } from '@/services/mockRuntime';
 
 /** A sporting tie at the qualification boundary must be explicitly resolved
  * by the director. No alphabetical tiebreak is applied. */
-export function GroupCutoffDecisionModal({ status, onResolve, onClose }: {
+export function GroupCutoffDecisionModal({ tournament, status, onSchedule, onResolve, onClose }: {
+  tournament: DemoTournament;
+  onSchedule: (kind: TieRound['kind'] | 'ROUND', bestOf: number) => string | null;
   status: GroupCutoffStatus;
   onResolve: (winners: string[], method: 'PLAYOFF' | 'LOT', explanation: string) => string | null;
   onClose: () => void;
 }) {
   const title = useId();
   const championship = status.scope === 'title';
+  const {players, slots, secured, last} = tieOptions(tournament,status);
+  const score = sportScoring(tournament.sport).mode === 'score';
+  const [bo,setBo] = useState<number>(last?.bestOf ?? tournament.stages.find(s=>s.id===status.stageId)?.bestOf ?? 3);
   const first = useRef<HTMLSelectElement>(null);
-  const [chosen, setChosen] = useState<string[]>(status.decision?.winners ?? []);
-  const [method, setMethod] = useState<'PLAYOFF' | 'LOT'>(status.decision?.method ?? (championship ? 'LOT' : 'PLAYOFF'));
+  const [chosen, setChosen] = useState<string[]>(status.decision?.winners.filter(p=>players.includes(p)) ?? []);
+  const [method, setMethod] = useState<TieRound['kind'] | 'ROUND' | 'PLAYOFF' | 'LOT'>(status.decision?.method ?? 'LOT');
   const [explanation, setExplanation] = useState(status.decision?.explanation ?? '');
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -40,33 +48,35 @@ export function GroupCutoffDecisionModal({ status, onResolve, onClose }: {
   function toggle(name: string) {
     setError(null);
     setChosen((old) => old.includes(name) ? old.filter((entry) => entry !== name)
-      : old.length < status.tie.slots ? [...old, name] : old);
+      : old.length < slots ? [...old, name] : old);
   }
   return (
     <div className="prototype-modal-backdrop group-cutoff-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section className="prototype-modal group-cutoff-dialog" role="dialog" aria-modal="true" aria-labelledby={title} onKeyDown={trapFocus}>
-        {championship ? <>
-          <span className="badge">TURNIERSIEG</span>
-          <h2 id={title}>Losentscheid um Platz 1</h2>
-          <p>Ziehe das Los unter den gleichplatzierten Teilnehmern und bestätige den Gewinner. Die übrigen Plätze bleiben geteilt.</p>
-        </> : <>
-        <span className="badge">QUALIFIKATION ENTSCHEIDEN</span>
-        <h2 id={title}>{status.decision ? 'Qualifikations-Stichentscheid korrigieren' : 'Sportlicher Gleichstand am Qualifikationsplatz'}</h2>
-        <p>Die {status.scope === 'round-robin' ? 'Jeder-gegen-jeden-Phase' : 'Gruppenphase'} ist abgeschlossen. {status.tie.players.length} Teilnehmer sind in allen sportlichen Vergleichskriterien gleichauf. Für {status.tie.slots} {status.tie.slots === 1 ? 'freien Platz' : 'freie Plätze'} muss die Turnierleitung einen Stichentscheid dokumentieren.</p>
-        <p className="muted">{status.groupLabel ? `${status.groupLabel}: Gleichstand innerhalb dieser Gruppe. ` : ''}Alphabetische Sortierung entscheidet nicht über das Weiterkommen. Das gewöhnliche Ergebnis bleibt unverändert.</p>
-        </>}
+        <span className="badge">{status.stageName} {status.groupLabel}</span>
+        <h2 id={title}>{championship ? 'Turniersieg entscheiden' : 'Qualifikation entscheiden'}</h2>
+        <p>{players.join(' · ')} · {slots} {slots === 1 ? 'offener Platz' : 'offene Plätze'}</p>
+        {!!secured.length && <p>Bereits qualifiziert: {secured.join(', ')}</p>}
         <div className="field">
           <label htmlFor="group-cutoff-method">Entscheidungsverfahren</label>
-          <select ref={first} id="group-cutoff-method" value={method} onChange={(event) => setMethod(event.target.value as 'PLAYOFF' | 'LOT')}>
-            {!championship && <option value="PLAYOFF">Zusätzlich ausgetragener Stichentscheid</option>}
-            <option value="LOT">Losentscheid nach Turnierregel</option>
+          <select ref={first} id="group-cutoff-method" value={method} onChange={event => {
+            setMethod(event.target.value as typeof method); setError(null);
+          }}>
+            <option value="LOT">Losentscheid</option>
+            {status.decision?.method === 'PLAYOFF' && <option value="PLAYOFF">Dokumentierten Stichentscheid korrigieren</option>}
+            {!status.decision && players.length === 2 && !score && <option value="SET">Entscheidungssatz (BO1)</option>}
+            {!status.decision && players.length === 2 && <option value="MATCH">Entscheidungsspiel</option>}
+            {!status.decision && players.length > 2 && <option value="LEAGUE">Entscheidungsrunde · Jeder gegen jeden</option>}
+            {status.scope === 'swiss' && !last && players.length >= 3 && canExtendSwiss(tournament,status.stageId)
+              && <option value="ROUND">Zusätzliche Schweizer Runde für alle</option>}
           </select>
         </div>
+        {method === 'LOT' || method === 'PLAYOFF' ? <>
         <fieldset className="group-cutoff-choice">
-          <legend>{championship ? 'Turniersieger auswählen' : 'Qualifizierte auswählen'} ({chosen.length}/{status.tie.slots})</legend>
-          {status.tie.players.map((player) => (
+          <legend>{championship ? 'Turniersieger auswählen' : 'Qualifizierte auswählen'} ({chosen.length}/{slots})</legend>
+          {players.map((player) => (
             <label key={player}>
-              <input type="checkbox" checked={chosen.includes(player)} disabled={!chosen.includes(player) && chosen.length >= status.tie.slots}
+              <input type="checkbox" checked={chosen.includes(player)} disabled={!chosen.includes(player) && chosen.length >= slots}
                 onChange={() => toggle(player)}/>
               <span>{player}</span>
             </label>
@@ -79,13 +89,25 @@ export function GroupCutoffDecisionModal({ status, onResolve, onClose }: {
             onChange={(event) => { setExplanation(event.target.value); setError(null); }} />
         </div>
         <p className="muted">Der Stichentscheid wird als Entscheidung der Turnierleitung im Protokoll festgehalten und ist bei späteren Ergebniskorrekturen erneut zu prüfen.</p>
+        </> : <>
+          {method === 'ROUND' ? <p>Alle aktiven Teilnehmer spielen eine weitere reguläre Runde. Sie zählt für die Schweizer Tabelle.</p>
+            : <p>{players.length * (players.length - 1) / 2} {players.length === 2 ? 'Spiel' : 'Spiele'} mit Tischzuweisung und Ergebniskontrolle. Die ursprüngliche Tabelle bleibt unverändert.</p>}
+          {!score && (method === 'MATCH' || method === 'LEAGUE') && <div className="field">
+            <label htmlFor="tie-format">Spielformat</label>
+            <select id="tie-format" value={bo} onChange={event=>setBo(Number(event.target.value))}>
+              {[1,3,5,7].map(n=><option key={n} value={n}>Best of {n}</option>)}
+            </select>
+          </div>}
+        </>}
         {error && <p className="field-error" role="alert">{error}</p>}
         <div className="actions">
-          <button className="btn primary" type="button"
-            disabled={chosen.length !== status.tie.slots || explanation.trim().length < 3}
+          {method !== 'PLAYOFF' && method !== 'LOT'
+            ? <button className="btn primary" type="button" onClick={()=>setError(onSchedule(method, score || method==='SET' ? 1 : bo))}>Entscheidung ansetzen</button>
+            : <button className="btn primary"  type="button"
+            disabled={chosen.length !== slots || explanation.trim().length < 3}
             onClick={() => setError(onResolve(chosen, method, explanation))}>
             {championship ? 'Losentscheid bestätigen' : status.decision ? 'Korrektur speichern und Qualifikation aktualisieren' : 'Entscheidung dokumentieren und Qualifikation freigeben'}
-          </button>
+          </button>}
           <button className="btn" type="button" onClick={onClose}>Später entscheiden</button>
         </div>
       </section>

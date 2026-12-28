@@ -10,7 +10,7 @@ import { decodeMatchSlot } from '@/domain/matchSlots';
 import { buildMockBracket, buildMockGroups, buildRoundRobinStandings, buildSwissStandings, type MockStanding } from '@/services/mockCompetitionViews';
 import { getMockConfirmedFinalStandings } from '@/services/mockParticipantProgress';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
-import { getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getMockRuntimeMatches, getMockRecordedFinishTimes, canEditMockMatch, completeMockMatch } from '@/services/mockRuntime';
+import { getTieMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getMockRuntimeMatches, getMockRecordedFinishTimes, canEditMockMatch, completeMockMatch } from '@/services/mockRuntime';
 import { isStageStarted } from '@/services/mockPhaseLifecycle';
 import { persistOnlineOperation, removeOnlineOperation, listPendingOnlineOperations, type PendingOnlineOperation } from '@/services/onlineOutbox';
 import { supabase } from '@/lib/supabase';
@@ -336,7 +336,7 @@ async function publishSpectatorDetails(start:NonNullable<typeof workspaceRevisio
     const roster=new Set(tournament.participantNames);
     if(plan.player||plan.matches) {
     const rows=tournament.stages.filter(s=>isStageStarted(tournament,s)).flatMap(s=>[
-      ...getMockStageMatches(tournament,s),
+      ...getMockStageMatches(tournament,s), ...getTieMatches(tournament,s),
       ...(s.type==='SWISS'?[...getSwissRoundRobinMatches(tournament,s),...getSwissCutoffSetMatches(tournament,s)]:[])
     ]).filter(m=>roster.has(m.sideA)&&roster.has(m.sideB)&&m.sideA!==m.sideB);
     const rank=(status:string)=>['LIVE','READY','CONFIRMATION'].includes(status)?0:status==='FINISHED'?1:2;

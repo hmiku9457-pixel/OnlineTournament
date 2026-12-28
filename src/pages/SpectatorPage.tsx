@@ -1,3 +1,4 @@
+import { TieHistory } from '@/components/TieHistory';
 import {displayTable} from '@/domain/displayTable';
 import {useEventLiveRefresh} from '@/components/EventForecastPanel'
 import { displayMatchSlot, isByeSlot } from '@/domain/matchSlots';
@@ -69,6 +70,7 @@ export function SpectatorPage() {
         </div>
       </section>
 
+      <TieHistory tournament={tournament} />
       <section className="spectator-competition-overview">
         <div className="spectator-section-head"><h2>Turnierstand</h2><span className="muted">Tabellen & Turnierbäume</span></div>
         {tournament.stages.map((stage) => {
@@ -109,10 +111,13 @@ export function SpectatorPage() {
             const thirdPlaceRound = allRounds.find((round) => round.label === 'Spiel um Platz 3');
             type BracketMatch = (typeof allRounds)[number]['matches'][number];
             const renderMatch = (match: BracketMatch) => {
+              if (match.omitted) return <article key={match.id} className="bracket-match"><strong>Entfällt</strong></article>;
               const scoreStages = scoreSport ? getBracketScoreStages(match.sets, match.decision, match.extraTimeProgress, match.winner, match.sideA, match.sideB, match.live) : [];
               return (
                 <article className="bracket-match" key={match.id}>
-                  {match.score === 'W.O.' && <span className="bracket-walkover-label" title="Kampflos entschiedene Partie (Walkover)">Kampflos</span>}
+                  {match.decidesTitle && <span className="bracket-walkover-label">Entscheidend für Platz 1 und 2</span>}
+                        {match.bothWithdrawn && <span className="bracket-walkover-label">Beidseitiger Rückzug · Kein Sieger</span>}
+                        {match.score === 'W.O.' && !match.bothWithdrawn && <span className="bracket-walkover-label" title="Kampflos entschiedene Partie (Walkover)">Kampflos</span>}
                   {match.score === 'Beide Platz 3' && <span className="bracket-walkover-label">Gemeinsamer 3. Platz</span>}
                   <BracketStageHeader stages={scoreStages} />
                   {[match.sideA, match.sideB].map((side, sideIndex) => (

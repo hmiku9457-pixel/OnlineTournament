@@ -10,7 +10,7 @@ export interface SwissCutoffSetDecision {
 
 export interface StoredSwissCutoffDecision {
   signature: string;
-  mode: 'SET' | 'LOT' | 'ROUND' | 'ROUND_ROBIN';
+  mode: 'SET' | 'LOT' | 'ROUND' | 'ROUND_ROBIN' | 'SPORT';
   extraRounds?: PlayoffRound[];
   /** Number of qualifying places in the intermediate phase. */
   qualificationSlots?: number;

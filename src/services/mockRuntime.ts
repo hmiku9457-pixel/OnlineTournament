@@ -22,7 +22,7 @@ import { getBlockedMockTables, isMockTableBlocked } from '@/services/mockTableLo
 import { getMockAudit, recordMockAudit } from '@/services/mockAudit';
 import { rankStandings, type RankedParticipant } from '@/domain/standingRankings';
 import { discardedGroupOpponents, needsGroupStreichungsregel } from '@/domain/groupQualification';
-import { getGroupCutoffDecision, saveGroupCutoffDecision, type GroupCutoffDecision } from '@/services/mockGroupCutoffStore';
+import { activeRounds, roundOutcome, tieRecord, tieRecords, type TieRound, getGroupCutoffDecision, saveGroupCutoffDecision, type GroupCutoffDecision } from '@/services/mockGroupCutoffStore';
 import { compareRankingRows, resultScore, resultWinnerSide, scoreWithDecision, sportScoring, validateCompleteResult, validateScoreDecision, type ExtraTimeProgress, type ScoreDecision, type WinnerSide } from '@/domain/sportScoring';
 import { getWithdrawalAwardSets } from '@/domain/withdrawalScoring';
 import { newPlayoffRound, playoffBoundaryTie, playoffQualified, playoffRoundFinished, type PlayoffMode } from '@/domain/swissCutoffPlayoff';
@@ -94,6 +94,8 @@ interface StoredMatchRuntime {
 }
 
 interface BaseStageMatch {
+  omitted?: boolean;
+  decidesTitle?: boolean;
   id: string;
   sideA: string;
   sideB: string;
@@ -217,6 +219,9 @@ export function canEditMockMatch(tournament: DemoTournament, matchId: string) {
   // A future KO result cannot be entered through direct score APIs while
   // the round-boundary break is still pending or running.
   if (blocksInlineBreakRound(latestTournament, stage, matchId)) return false;
+  if (!canChangeTieSource(latestTournament,stage,matchId)) return false;
+  if (matchId.startsWith(stage.id+'-tie-')) return true;
+  if (stage.type === 'KNOCKOUT' && getMockStageBaseMatches(tournament,stage).some(m=>m.id===matchId && m.omitted)) return false;
   const cutoffIndex = Number(matchId.match(/-sw-cutoff-set-m(\d+)$/)?.[1] ?? 0);
   if (stage.type === 'SWISS' && cutoffIndex > 0) {
     const prefix = `${stage.id}-sw-cutoff-set-m`;
@@ -407,6 +412,15 @@ function knockoutMatches(tournament: DemoTournament, stage: TournamentStage, res
   if (stage.type === 'KNOCKOUT' && slots.filter((name) => name !== BYE_SLOT).length >= 4) {
     const semiFinals = rounds.filter((match) => match.round === 'Halbfinale');
     if (semiFinals.length === 2) {
+      // A vacant semifinal leaves only one playable path to the title.
+      // Keep the bracket and its original match IDs for history and online validation.
+      const emptySemis = semiFinals.filter(m => results.some(r => r.matchId === m.id && r.forcedWinner === UNCLAIMED_WINNER)
+        || (m.sideA === BYE_SLOT && m.sideB === BYE_SLOT));
+      if (emptySemis.length) {
+        const remaining = semiFinals.find(m => !emptySemis.includes(m));
+        if (remaining && remaining.sideA !== BYE_SLOT && remaining.sideB !== BYE_SLOT) remaining.decidesTitle = true;
+        rounds.find(m => m.round === 'Finale')!.omitted = true;
+      }
       const losers = semiFinals.map((match) => {
         const winner = match.autoWinner ?? resultWinner(results.find((item) => item.matchId === match.id), match.sideA, match.sideB, tournament.sport);
         if (!winner) return results.some(item => item.matchId === match.id && item.forcedWinner === UNCLAIMED_WINNER)
@@ -415,6 +429,7 @@ function knockoutMatches(tournament: DemoTournament, stage: TournamentStage, res
       });
       rounds.push({
         id: `${stage.id}-third-place`,
+        omitted: emptySemis.length > 0,
         sideA: losers[0],
         sideB: losers[1],
         autoWinner: losers.includes(BYE_SLOT) ? losers.find(side => side !== BYE_SLOT && side !== PENDING_SLOT) : undefined,
@@ -566,7 +581,8 @@ function getLatestFinishedTimes(tournament: DemoTournament, results: StoredMatch
   const finalResults = new Map(results.filter((item) => item.status === 'FINISHED' && item.finishedAt).map((item) => [item.matchId, item]));
   if (!finalResults.size) return timestamps;
   for (const stage of tournament.stages) {
-    for (const match of baseStageMatches(tournament, stage, results)) {
+    const extra = tieRecords(tournament,stage.id).flatMap(row => row.rounds?.flatMap(r => r.games) ?? []);
+    for (const match of [...baseStageMatches(tournament, stage, results), ...extra]) {
       const result = finalResults.get(match.id);
       if (!result?.finishedAt || result.forcedWinner) continue;
       for (const participant of [match.sideA, match.sideB]) {
@@ -737,6 +753,7 @@ export function getSwissCutoffSetMatches(tournament: DemoTournament, stage: Tour
  * free table and displays the normal, compact game-entry card. */
 export function beginSwissCutoffSetMatch(tournament: DemoTournament): string | null {
   const current = getPendingSwissCutoff(tournament);
+  if (current && tieOptions(tournament,current).last) return 'Eine sportliche Entscheidung läuft bereits.';
   if (!current) return 'Kein offener Stichentscheid vorhanden.';
   if (current.decision?.mode && current.decision.mode !== 'SET') return 'Ein anderes Entscheidungsverfahren wurde bereits begonnen.';
   if (current.decision?.mode === 'SET') return null;
@@ -750,9 +767,127 @@ export function beginSwissCutoffSetMatch(tournament: DemoTournament): string | n
   return null;
 }
 
+export type TieRequest = Pick<GroupCutoffStatus, 'stageId'|'signature'|'tie'|'scope'>;
+
+export function tieOptions(t: DemoTournament, request: TieRequest) {
+  const record = tieRecord(t, request.stageId, request.signature);
+  const last = activeRounds(record).at(-1);
+  const outcome = last && roundOutcome(t, last);
+  return { last, pending: Boolean(last && !outcome), secured: outcome?.secured ?? [],
+    players: outcome?.players ?? request.tie.players, slots: outcome?.slots ?? request.tie.slots };
+}
+
+export function pendingDecision(t: DemoTournament): GroupCutoffStatus | null {
+  const group = getPendingGroupCutoff(t);
+  if (group) return group;
+  const swiss = getPendingSwissCutoff(t);
+  if (!swiss || swiss.decision || getPendingMockApproval(t)?.awaitingCutoff) return null;
+  return {...swiss, scope:'swiss', stageName:t.stages.find(s=>s.id===swiss.stageId)!.name, decision:null};
+}
+
+function openTie(t: DemoTournament) {
+  return getPendingGroupCutoff(t) ?? getPendingSwissCutoff(t);
+}
+
+function auditTie(t: DemoTournament, description: string) {
+  recordMockAudit({ tournamentId: t.id, actor: 'Turnierleitung', action: 'TIE_ROUND', description });
+}
+
+export function startTieRound(tournament: DemoTournament, request: TieRequest, kind: TieRound['kind'], bestOf: number) {
+  const t = getAllMockTournaments().find(x => x.id === tournament.id);
+  if (!t || t.status !== 'RUNNING') return 'Bitte das Turnier zuerst fortsetzen.';
+  const current = openTie(t);
+  if (!current || current.signature !== request.signature || current.stageId !== request.stageId)
+    return 'Die Entscheidungsgrundlage hat sich geändert. Bitte erneut prüfen.';
+  if (getPendingMockApproval(t)?.awaitingCutoff || current.decision) return 'Bitte die bisherige Entscheidung oder Abschlusskontrolle zuerst abschließen.';
+  const {pending, players, slots, secured} = tieOptions(t, current);
+  if (pending || slots < 1 || slots >= players.length) return 'Es läuft bereits eine Entscheidung.';
+  if (!['SET','MATCH','LEAGUE'].includes(kind) || (kind === 'LEAGUE') !== (players.length > 2))
+    return 'Ungeeignetes Verfahren für diese Teilnehmerzahl.';
+  const score = sportScoring(t.sport).mode === 'score';
+  if ((kind === 'SET' && score) || ((score || kind === 'SET') && bestOf !== 1)
+    || ![1,3,5,7].includes(bestOf)) return 'Bitte ein gültiges Spielformat wählen.';
+  const id = current.stageId + '-tie-' + crypto.randomUUID();
+  const games = roundRobinSchedule(players).flat().map(([sideA,sideB],i) => ({id:id+'-m'+(i+1),sideA,sideB}));
+  const title = 'scope' in current && current.scope === 'title';
+  const round = {id,kind,players,slots,secured,bestOf,title,games};
+  const record = tieRecord(t, current.stageId, current.signature);
+  const explanation = tieLabel(round) + ' · BO' + bestOf;
+  saveGroupCutoffDecision({tournamentId:t.id,stageId:current.stageId,signature:current.signature,
+    winners:[],method:'PLAYOFF',explanation,rounds:[...record?.rounds ?? [],round]});
+  auditTie(t, explanation + ' angesetzt für ' + players.join(', '));
+  return null;
+}
+
+export function tieLabel(r: TieRound) {
+  const label = r.kind === 'SET' ? 'Entscheidungssatz' : r.kind === 'MATCH' ? 'Entscheidungsspiel' : 'Entscheidungsrunde';
+  return label + (r.title ? ' um den Turniersieg' : ' um die Qualifikation');
+}
+
+export function roundStarted(r: TieRound) {
+  const ids = new Set(r.games.map(g => g.id));
+  return readRuntime().some(row => ids.has(row.matchId) && row.startedAt)
+    || readResults().some(row => ids.has(row.matchId) && (row.status === 'FINISHED' || row.sets.length > 0));
+}
+
+export function resetTieRound(tournament: DemoTournament, id: string) {
+  const t = getAllMockTournaments().find(x => x.id === tournament.id);
+  const request = t && openTie(t);
+  if (!t || t.status !== 'RUNNING' || !request) return 'Keine laufende Entscheidung.';
+  const row = tieRecord(t,request.stageId,request.signature);
+  const last = activeRounds(row).at(-1);
+  if (!row || !last || last.id !== id || roundStarted(last)) return 'Begonnene Entscheidungen können nicht zurückgesetzt werden.';
+  last.retired = true;
+  saveGroupCutoffDecision({...row,winners:[]});
+  auditTie(t,tieLabel(last)+' vor der ersten Zuweisung zurückgesetzt');
+  return null;
+}
+
+export function getTieMatches(t: DemoTournament, stage: TournamentStage): MockRuntimeMatch[] {
+  const rounds = tieRecords(t,stage.id).flatMap(activeRounds);
+  if (!rounds.length) return [];
+  const results = readResults();
+  const scores = new Map(results.map(r => [r.matchId,r]));
+  const runtime = new Map(readRuntime().map(r => [r.matchId,r]));
+  const times = getLatestFinishedTimes(t,results);
+  return rounds.flatMap(round => round.games.map(game => {
+    const label = tieLabel(round);
+    const match = applyStoredState({...game, stageId:stage.id, phase:stage.name, round:label, bestOf:round.bestOf,
+      sport:t.sport, requiresWinner:true, status:'WAITING', table:'Noch offen', score:'–',
+      pauseA:getElapsedRestMinutes(times.get(game.sideA),Date.now()), pauseB:getElapsedRestMinutes(times.get(game.sideB),Date.now())},scores,runtime);
+    return t.status === 'ABORTED' && match.status !== 'FINISHED' ? {...match,status:'CANCELLED' as const} : match;
+  }));
+}
+
+// A correction invalidates dependent selections, while archived rounds retain IDs and results.
+function invalidateTieRounds(t: DemoTournament, stage: TournamentStage, corrected?: string) {
+  let dependent = !corrected?.startsWith(stage.id+'-tie-');
+  for (const row of tieRecords(t,stage.id)) {
+    const rounds = activeRounds(row);
+    if (!rounds.length) continue;
+    const index = rounds.findIndex(r => r.games.some(g => g.id === corrected));
+    if (index >= 0) dependent = true;
+    if (!dependent) continue;
+    for (const r of rounds.slice(index+1)) r.retired = true;
+    saveGroupCutoffDecision({...row,winners:[],method:'PLAYOFF'});
+    auditTie(t,'Entscheidung nach Änderung der Grundlage neu geprüft. Bisherige Spielergebnisse bleiben im Verlauf erhalten.');
+  }
+}
+
+function canChangeTieSource(t: DemoTournament, stage: TournamentStage, matchId: string) {
+  const rounds = tieRecords(t,stage.id).flatMap(activeRounds);
+  if (!matchId.startsWith(stage.id+'-tie-')) {
+    return !rounds.some(r => !roundOutcome(t,r) && roundStarted(r));
+  }
+  const i = rounds.findIndex(r => r.games.some(g => g.id === matchId));
+  return i >= 0 && !rounds.slice(i+1).some(roundStarted);
+}
+
 export function getMockRuntimeMatches(tournament: DemoTournament): MockRuntimeMatch[] {
   const currentStage = getActiveStage(tournament);
   if (!currentStage) return [];
+  const playoffs = getTieMatches(tournament,currentStage);
+  if (playoffs.some(m => m.status !== 'FINISHED')) return playoffs;
   if (currentStage.type === 'SWISS') {
     const pending = getPendingSwissCutoff(tournament);
     const decision = pending?.decision;
@@ -761,7 +896,7 @@ export function getMockRuntimeMatches(tournament: DemoTournament): MockRuntimeMa
       return getSwissRoundRobinMatches(tournament, currentStage);
     }
   }
-  return getMockStageMatches(tournament, currentStage);
+  return getMockStageMatches(tournament, currentStage).concat(playoffs);
 }
 
 export function getMockStoredResult(matchId: string) {
@@ -1041,7 +1176,14 @@ function settleWithdrawnMatches(tournament: DemoTournament) {
       if (!row?.forcedWinner || row.forcedWinner === UNCLAIMED_WINNER
         || !isMockParticipantWithdrawn(tournament, match.sideA) || !isMockParticipantWithdrawn(tournament, match.sideB)) continue;
       const round = competitionRoundIndex(tournament, active, match.id);
-      if (round !== null && nextRoundAlreadyStarted(tournament, active, round)) continue;
+      if (round !== null) {
+        const later = (id: string) => (competitionRoundIndex(tournament,active,id) ?? 0) > round;
+        if (readRuntime().some(x => later(x.matchId) && x.startedAt)
+          || saved.some(x => later(x.matchId) && (!x.matchId.endsWith('-third-place') || !x.forcedWinner || x.sets.length || x.reviewConfirmed))) continue;
+        // The first withdrawal can provisionally award bronze. With no
+        // actual play or review downstream, rebuild those walkovers.
+        for (let i=saved.length-1;i>=0;i--) if (later(saved[i].matchId)) saved.splice(i,1);
+      }
       row.forcedWinner = UNCLAIMED_WINNER;
       row.reviewConfirmed = row.adminConfirmed = false;
       changed = true;
@@ -1088,6 +1230,8 @@ export function canWithdrawMockParticipant(tournament: DemoTournament, name: str
   const currentTournament = getAllMockTournaments().find((item) => item.id === tournament.id);
   if (['ABORTED', 'FINISHED'].includes(currentTournament?.status ?? tournament.status)) return false;
   if (!getRuntimeParticipantNames(tournament).includes(name) || isMockParticipantWithdrawn(tournament, name)) return false;
+  const liveStage = getActiveStage(tournament);
+  if (liveStage && !canChangeTieSource(tournament,liveStage,'')) return false;
   const started = tournament.stages.filter((stage) => isStageStarted(tournament, stage));
   const latest = started[started.length - 1];
   const mostRecentCompleted = [...tournament.stages].reverse().find((stage) =>
@@ -1102,7 +1246,9 @@ export function canWithdrawMockParticipant(tournament: DemoTournament, name: str
     if (stage.type !== 'KNOCKOUT' || !isStageStarted(tournament, stage)) continue;
     const matches = getMockStageBaseMatches(tournament, stage);
     const bronze = matches.find((match) => match.round === 'Spiel um Platz 3');
-    const bronzePending = bronze && getMockStoredResult(bronze.id)?.status !== 'FINISHED';
+    const bronzeResult = bronze && getMockStoredResult(bronze.id);
+    const bronzePending = bronze && !bronze.omitted && (bronzeResult?.status !== 'FINISHED'
+      || (bronzeResult.forcedWinner === name && !bronzeResult.reviewConfirmed));
     for (const match of matches) {
       if (match.sideA !== name && match.sideB !== name) continue;
       const result = getMockStoredResult(match.id);
@@ -1138,6 +1284,7 @@ export function withdrawMockParticipant(tournament: DemoTournament, name: string
     : latestCompleted ? { kind: 'AFTER_PHASE', stageId: latestCompleted.id }
       : { kind: 'BEFORE_TOURNAMENT', stageId: null };
   saveWithdrawalTiming(tournament.id, name, withdrawalTiming);
+  if (activeAtWithdrawal && !isSchedulingBreak) invalidateTieRounds(tournament, activeAtWithdrawal);
   saveParticipantWithdrawal(tournament, name);
   if (!tournament.hasStarted && !tournament.stages.some((stage) => isStageStarted(tournament, stage))) {
     // Eine zurückgezogene Person wird vor dem Turnierbeginn ersatzlos aus
@@ -1274,8 +1421,11 @@ function swissCutoffStatus(tournament: DemoTournament, stage: TournamentStage, r
       return [match.id, match.sideA, match.sideB, match.autoWinner, result?.status, result?.sets, result?.forcedWinner, result?.decisionSide];
     }),
   });
-  return { stageId: stage.id, tie, signature,
-    decision: readSwissCutoffDecision(tournament.id, stage.id, signature) };
+  const extra = getGroupCutoffDecision(tournament.id,stage.id,signature);
+  const decision: StoredSwissCutoffDecision | null = extra && extra.winners.length === tie.slots
+    ? {signature,mode:'SPORT',sets:[],winners:extra.winners,eliminated:tie.players.filter(p => !extra.winners.includes(p))}
+    : readSwissCutoffDecision(tournament.id, stage.id, signature);
+  return { stageId:stage.id,tie,signature,decision };
 }
 
 /** Available immediately after the last regular round; restored after page reload. */
@@ -1335,6 +1485,7 @@ export function getSwissCutoffPair(status: SwissCutoffStatus): [string, string] 
 
 export function recordSwissCutoffSet(tournament: DemoTournament, sideAScore: number, sideBScore: number): string | null {
   const current = getPendingSwissCutoff(tournament);
+  if (current && tieOptions(tournament,current).last) return 'Eine sportliche Entscheidung läuft bereits.';
   if (!current) return 'Kein offener Stichentscheid vorhanden.';
   if (current.decision?.mode === 'LOT') return 'Ein Losentscheid wurde bereits festgelegt.';
   const remaining = current.tie.players.filter((name) => !current.decision?.eliminated.includes(name));
@@ -1368,6 +1519,7 @@ export function recordSwissCutoffSet(tournament: DemoTournament, sideAScore: num
  * and the qualification cut is still tied. */
 export function beginSwissCutoffPlayoff(tournament: DemoTournament, kind: PlayoffMode): string | null {
   const current = getPendingSwissCutoff(tournament);
+  if (current && tieOptions(tournament,current).last) return 'Eine sportliche Entscheidung läuft bereits.';
   if (!current) return 'Kein offener Stichentscheid vorhanden.';
   if (current.tie.players.length < 3) return 'Bei zwei Spielern genügt ein Entscheidungssatz.';
   if (current.decision?.mode === 'LOT' || current.decision?.sets.length) return 'Ein anderer Stichentscheid wurde bereits begonnen.';
@@ -1466,6 +1618,7 @@ function syncSwissPlayoffFromStoredMatch(
 
 export function recordSwissCutoffLot(tournament: DemoTournament, winners: string[]): string | null {
   const current = getPendingSwissCutoff(tournament);
+  if (current && tieOptions(tournament,current).last) return 'Eine sportliche Entscheidung läuft bereits.';
   if (!current) return 'Kein offener Losentscheid vorhanden.';
   if (current.decision?.sets.length) return 'Bereits erfasste Entscheidungssätze müssen zuerst zurückgesetzt werden.';
   if (current.decision?.extraRounds?.some((round) => !playoffRoundFinished(round))) {
@@ -1515,7 +1668,7 @@ export interface GroupCutoffStatus {
   tie: { players: string[]; slots: number; firstRank: number };
   signature: string;
   decision: GroupCutoffDecision | null;
-  scope?: 'intra' | 'cross' | 'round-robin' | 'title';
+  scope?: 'intra' | 'cross' | 'round-robin' | 'title' | 'swiss';
   groupLabel?: string;
 }
 
@@ -1702,7 +1855,7 @@ export function titleDecision(tournament: DemoTournament, stage: TournamentStage
     return [m.id, m.sideA, m.sideB, m.autoWinner, r?.sets, r?.forcedWinner, r?.decisionSide];
   }) });
   const saved = getGroupCutoffDecision(tournament.id, stage.id, signature);
-  const decision = saved?.method === 'LOT' && saved.winners.length === 1 && players.includes(saved.winners[0]) ? saved : null;
+  const decision = saved && (saved.method === 'LOT' || activeRounds(saved).length > 0) && saved.winners.length === 1 && players.includes(saved.winners[0]) ? saved : null;
   return { stageId: stage.id, stageName: stage.name, scope: 'title', signature, tie, decision };
 }
 
@@ -1744,11 +1897,19 @@ export function getEditableGroupCutoff(tournament: DemoTournament): GroupCutoffS
 export function resolveGroupCutoff(tournament: DemoTournament,
   winners: string[], method: 'PLAYOFF' | 'LOT', explanation: string,
   correctionSignature?: string): string | null {
-  const current = getPendingGroupCutoff(tournament)
+  const current = pendingDecision(tournament)
     ?? (correctionSignature ? getEditableGroupCutoffs(tournament).find((item) => item.signature === correctionSignature) ?? null
       : getEditableGroupCutoff(tournament));
   if (!current) return 'Kein offener oder korrigierbarer Stichentscheid vorhanden.';
-  if (current.scope === 'title' && method !== 'LOT') return 'Der Turniersieg erfordert einen Losentscheid.';
+  const options = tieOptions(tournament,current);
+  if (options.pending) return 'Bitte zuerst die Entscheidungsspiele beenden.';
+  if (correctionSignature && correctionSignature !== current.signature) return 'Die Entscheidungsgrundlage hat sich geändert. Bitte erneut prüfen.';
+  if (options.last && (!options.slots || method !== 'LOT')) return 'Bitte gespielte Ergebnisse direkt korrigieren.';
+  if ((current.scope === 'title' || current.scope === 'swiss') && method !== 'LOT') return 'Bitte das Entscheidungsspiel ansetzen oder den Losentscheid dokumentieren.';
+  if (options.last) {
+    if (winners.length !== options.slots || winners.some(name => !options.players.includes(name))) return 'Ungültiges Los.';
+    winners = [...options.secured,...winners];
+  }
   if (new Set(winners).size !== current.tie.slots || winners.length !== current.tie.slots
     || winners.some((name) => !current.tie.players.includes(name))) {
     return `Bitte genau ${current.tie.slots} der betroffenen Teilnehmer auswählen.`;
@@ -1760,7 +1921,7 @@ export function resolveGroupCutoff(tournament: DemoTournament,
     winners, method, explanation: explanation.trim(),
   });
   recordMockAudit({ tournamentId: tournament.id, actor: 'Turnierleitung (lokal)', action: 'GROUP_TIE_RESOLVED',
-    description: `${current.scope === 'title' ? 'Turniersieg' : 'Gruppen-Qualifikationsgleichstand'} durch ${method === 'PLAYOFF' ? 'Stichentscheid' : 'Losentscheid'} gelöst: ${winners.join(', ')}. ${explanation.trim()}` });
+    description: `${current.scope === 'title' ? 'Turniersieg' : 'Qualifikationsgleichstand'} durch ${method === 'PLAYOFF' ? 'Stichentscheid' : 'Losentscheid'} gelöst: ${winners.join(', ')}. ${explanation.trim()}` });
   if (priorDecision) {
     recordMockAudit({ tournamentId: tournament.id, actor: 'Turnierleitung (lokal)', action: 'GROUP_TIE_RESOLVED',
       description: 'Qualifikations-Stichentscheid korrigiert',
@@ -1846,12 +2007,12 @@ export function getPendingMockApproval(tournament: DemoTournament): MockProgress
   if (tournament.status === 'ABORTED' || tournament.status === 'FINISHED') return null;
   const stage = getActiveStage(tournament);
   if (!stage) return null;
-  const matches = getMockStageMatches(tournament, stage);
+  const matches = getMockStageMatches(tournament, stage).concat(getTieMatches(tournament,stage));
   if (matches.some((match) => match.status !== 'FINISHED')) return null;
   if (stage.type === 'KNOCKOUT') {
     const final = getMockStageBaseMatches(tournament, stage).find(match => match.round === 'Finale');
     const winner = final && (final.autoWinner ?? resultWinner(getMockStoredResult(final.id), final.sideA, final.sideB, tournament.sport));
-    if (!winner || isMockParticipantWithdrawn(tournament, winner)) return null;
+    if (!winner || winner === BYE_SLOT || winner === PENDING_SLOT || isMockParticipantWithdrawn(tournament, winner)) return null;
   }
   const swissFixtures = stage.type === 'SWISS' ? getMockStageBaseMatches(tournament, stage) : [];
   const allBye = stage.type === 'SWISS' && swissFixtures.some((match) => match.autoWinner && match.sideB === BYE_SLOT);
@@ -1886,7 +2047,7 @@ export function getMockApprovalReviewMatches(tournament: DemoTournament): MockRu
   if (!pending) return [];
   const stage = tournament.stages.find((item) => item.id === pending.stageId);
   if (!stage) return [];
-  return getMockStageMatches(tournament, stage).filter((match) => pending.awaitingCutoff || pending.kind === 'STAGE'
+  return getMockStageMatches(tournament, stage).concat(getTieMatches(tournament,stage)).filter((match) => pending.awaitingCutoff || pending.kind === 'STAGE'
     || Number(match.id.match(/-sw-r(\d+)-m\d+$/)?.[1] ?? 0) === pending.round);
 }
 
@@ -2027,7 +2188,7 @@ export function abortMockTournament(tournament: DemoTournament, reason: string):
   const results = readResults();
   const states = readRuntime();
   const ids = new Set(states.map((entry) => entry.matchId));
-  const cancelled = stages.flatMap((stage) => getMockStageMatches(latest, stage))
+  const cancelled = stages.flatMap((stage) => getMockStageMatches(latest, stage).concat(getTieMatches(latest,stage)))
     .filter((match) => match.status !== 'FINISHED')
     .map((match) => ({ matchId: match.id, table: 'Noch offen', status: 'CANCELLED' as const }));
   writeRuntime([...states.map((entry) => prefixes.some((prefix) => entry.matchId.startsWith(prefix))
@@ -2087,9 +2248,10 @@ export function completeMockMatch(matchId: string, sets: MatchSet[], status: Moc
   }
   const stage = tournament?.stages.find((item) => matchId.startsWith(`${item.id}-`));
   if (tournament && stage && status === 'FINISHED') {
-    const bestOf = matchId.includes('-sw-playoff-') || matchId.includes('-sw-cutoff-set-') ? 1
+    const tie = matchId.startsWith(stage.id+'-tie-') ? getTieMatches(tournament,stage).find(m => m.id === matchId) : undefined;
+    const bestOf = tie ? tie.bestOf : matchId.includes('-sw-playoff-') || matchId.includes('-sw-cutoff-set-') ? 1
       : getMockStageMatches(tournament, stage).find((match) => match.id === matchId)?.bestOf ?? stage.bestOf;
-    const isKnockout = ['KNOCKOUT', 'DOUBLE_ELIMINATION', 'PLACEMENT'].includes(stage.type)
+    const isKnockout = Boolean(tie) || ['KNOCKOUT', 'DOUBLE_ELIMINATION', 'PLACEMENT'].includes(stage.type)
       || (stage.type === 'SWISS' && !sportScoring(tournament.sport).allowsDraw)
       || matchId.includes('-sw-cutoff-set-') || matchId.includes('-sw-playoff-');
     const validationError = validateCompleteResult(tournament.sport, bestOf, sets, isKnockout, decisionSide);
@@ -2113,6 +2275,7 @@ export function completeMockMatch(matchId: string, sets: MatchSet[], status: Moc
   )) {
     const stageForCorrection = tournament.stages.find((item) => matchId.startsWith(`${item.id}-`));
     if (stageForCorrection) {
+      invalidateTieRounds(tournament,stageForCorrection,matchId);
       invalidateUnstartedLaterRounds(tournament, stageForCorrection, matchId);
       if (stageForCorrection.type === 'SWISS' && matchId.includes('-sw-cutoff-set-')) {
         syncCorrectedSwissCutoffSet(tournament, stageForCorrection, matchId, sets);
@@ -2140,6 +2303,13 @@ export function completeMockMatch(matchId: string, sets: MatchSet[], status: Moc
       return value?.decisionSide ? `${scores} · Sieger ${value.decisionSide}` : scores;
     };
     recordMockAudit({ tournamentId: tournament.id, matchId, actor: previousFinal ? 'Turnierleitung (lokal)' : 'Ergebniseingabe (lokal)', action: previousFinal ? 'RESULT_CORRECTED' : 'RESULT_RECORDED', description: previousFinal ? 'Endergebnis nachträglich korrigiert' : 'Endergebnis eingetragen', before: resultText(previous), after: resultText(next), beforeSets: previousFinal ? previous?.sets : undefined, afterSets: previousFinal ? sets : undefined, beforeDecisionSide: previousFinal ? previous?.decisionSide : undefined, afterDecisionSide: previousFinal ? decisionSide : undefined, beforeDecision: previousFinal ? previous?.decision : undefined, afterDecision: previousFinal ? decision : undefined });
+  }
+  if (tournament && stage && status === 'FINISHED' && matchId.startsWith(stage.id+'-tie-')) {
+    const round = tieRecords(tournament,stage.id).flatMap(activeRounds).find(r=>r.games.some(g=>g.id===matchId));
+    const outcome = round && roundOutcome(tournament,round);
+    if (round && outcome) auditTie(tournament,tieLabel(round) + (outcome.slots
+      ? ' · Erneuter Gleichstand zwischen ' + outcome.players.join(', ')
+      : ' · Entschieden für ' + outcome.secured.join(', ')));
   }
   if (tournament && adminPhaseConfirmation) {
     recordMockAudit({ tournamentId: tournament.id, matchId, actor: 'Turnierleitung (lokal)', action: 'RESULT_CONFIRMED', description: 'Phasen-Endergebnis ausdrücklich durch die Turnierleitung bestätigt' });
@@ -2189,6 +2359,7 @@ export function restoreMockCorrectedResult(tournament: DemoTournament, auditId: 
   writeResults([restored, ...current.filter((item) => item.matchId !== event.matchId)]);
   const stage = tournament.stages.find((item) => event.matchId!.startsWith(`${item.id}-`));
   if (stage) {
+    invalidateTieRounds(tournament,stage,event.matchId);
     invalidateUnstartedLaterRounds(tournament, stage, event.matchId);
     if (stage.type === 'SWISS' && event.matchId.includes('-sw-cutoff-set-')) {
       syncCorrectedSwissCutoffSet(tournament, stage, event.matchId, event.beforeSets);
@@ -2208,7 +2379,7 @@ export function skipMockThirdPlaceMatch(tournament: DemoTournament, matchId: str
   const stage = tournament.stages.find((item) => `${item.id}-third-place` === matchId);
   if (!stage || stage.type !== 'KNOCKOUT' || !isStageStarted(tournament, stage)
     || blocksInlineBreakRound(latest ?? tournament, stage, matchId)) return false;
-  const match = getMockStageMatches(tournament, stage).find((item) => item.id === matchId);
+  const match = getMockStageMatches(tournament, stage).concat(getTieMatches(tournament,stage)).find((item) => item.id === matchId);
   if (!match || !['WAITING', 'LIVE', 'READY'].includes(match.status)) return false;
   const existing = readResults().find((item) => item.matchId === matchId);
   if (existing?.sets.length || existing?.status === 'FINISHED') return false;
@@ -2258,7 +2429,7 @@ export function adminConfirmMockMatch(tournament: DemoTournament, matchId: strin
   const latest = getAllMockTournaments().find((item) => item.id === tournament.id);
   if (['ABORTED', 'FINISHED'].includes(latest?.status ?? tournament.status)) return false;
   const stage = tournament.stages.find((item) => matchId.startsWith(`${item.id}-`)) ?? tournament.stages[0];
-  const found = getMockStageMatches(tournament, stage).find((item) => item.id === matchId)
+  const found = getMockStageMatches(tournament, stage).concat(getTieMatches(tournament,stage)).find((item) => item.id === matchId)
     ?? (stage.type === 'SWISS' ? [
       ...getSwissRoundRobinMatches(tournament, stage),
       ...getSwissCutoffSetMatches(tournament, stage),
@@ -2331,7 +2502,7 @@ export function findMockRuntimeMatch(matchId?: string) {
   if (!matchId) return undefined;
   for (const tournament of getAllMockTournaments()) {
     for (const stage of tournament.stages) {
-      const match = getMockStageMatches(tournament, stage).find((item) => item.id === matchId)
+      const match = getMockStageMatches(tournament, stage).concat(getTieMatches(tournament,stage)).find((item) => item.id === matchId)
         ?? (stage.type === 'SWISS' ? [
           ...getSwissRoundRobinMatches(tournament, stage),
           ...getSwissCutoffSetMatches(tournament, stage),

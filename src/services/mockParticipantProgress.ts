@@ -24,9 +24,19 @@ function winnerFor(matchId: string, sideA: string, sideB: string, sport: string,
 
 function knockoutPlacement(tournament: DemoTournament, stage: TournamentStage, name: string): string | undefined {
   const matches = getMockStageBaseMatches(tournament, stage);
+  const deciding = matches.find(m => m.decidesTitle);
+  if (deciding) {
+    if (deciding.sideA === name || deciding.sideB === name) {
+      const winner = winnerFor(deciding.id, deciding.sideA, deciding.sideB, tournament.sport, deciding.autoWinner);
+      return winner ? (winner === name ? 'Platz 1' : 'Platz 2') : undefined;
+    }
+    if (matches.some(m => m.round === 'Halbfinale' && (m.sideA === name || m.sideB === name)
+      && getMockStoredResult(m.id)?.forcedWinner === UNCLAIMED_WINNER)) return 'Platz 3–4';
+  }
   const bronze = matches.find((match) => match.round === 'Spiel um Platz 3');
   const bronzeResult = bronze && getMockStoredResult(bronze.id);
-  if (bronze && (bronze.sideA === name || bronze.sideB === name) && (bronzeResult?.status === 'FINISHED' || bronze.autoWinner === name)) {
+  if (bronze && !bronze.omitted && bronzeResult?.forcedWinner === UNCLAIMED_WINNER && (bronze.sideA === name || bronze.sideB === name)) return 'Platz 3–4';
+  if (bronze && !bronze.omitted && (bronze.sideA === name || bronze.sideB === name) && (bronzeResult?.status === 'FINISHED' || bronze.autoWinner === name)) {
     if (bronze.autoWinner === name || bronzeResult?.thirdPlaceSkipped) return 'Platz 3';
     return winnerFor(bronze.id, bronze.sideA, bronze.sideB, tournament.sport) === name ? 'Platz 3' : 'Platz 4';
   }
@@ -88,7 +98,13 @@ function placementInStage(tournament: DemoTournament, stage: TournamentStage, na
   return undefined;
 }
 
-export function getMockParticipantProgress(tournament: DemoTournament, name: string): MockParticipantProgress {
+export function getMockParticipantProgress(tournament: DemoTournament, name: string,
+  confirmed = getMockConfirmedFinalStandings(tournament)): MockParticipantProgress {
+  const standing = confirmed.find(row => row.name === name);
+  return standing ? { status: standing.status, placement: standing.placement } : stageProgress(tournament, name);
+}
+
+function stageProgress(tournament: DemoTournament, name: string): MockParticipantProgress {
   const withdrawn = isMockParticipantWithdrawn(tournament, name);
   const started = tournament.stages.filter((stage) => isStageStarted(tournament, stage));
   if (!started.length) return { status: withdrawn ? 'Zurückgezogen' : 'Aktiv' };
@@ -151,7 +167,7 @@ export function getMockParticipantProgress(tournament: DemoTournament, name: str
  */
 export function getMockFinalStandings(tournament: DemoTournament) {
   const rows = getRuntimeParticipantNames(tournament).map((name) => {
-    const progress = getMockParticipantProgress(tournament, name);
+    const progress = stageProgress(tournament, name);
     const stageIndex = tournament.stages.reduce((latest, stage, index) =>
       stage.type !== 'BREAK' && isStageStarted(tournament, stage) && getStageEntrants(tournament, stage).includes(name) ? index : latest, -1);
     return { name, ...progress, stageIndex, placementNumber: Number.MAX_SAFE_INTEGER };
