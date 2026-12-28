@@ -71,6 +71,13 @@ try {
   await screen.getByRole('heading',{name:/^Hallenplan/}).waitFor();
   await count(screen, tables, 2);
   await screen.getByRole('heading',{name:'Zeitplan',exact:true}).waitFor();
+  // Keep the director's compact table font out of the projected hall.
+  const projectedTable = screen.locator('.projection-hall .event-live-table.occupied').first();
+  assert.ok(await projectedTable.evaluate((table) => {
+    const title = getComputedStyle(table.querySelector(':scope > strong')).fontSize;
+    const names = [...table.querySelectorAll('.ep-name strong')];
+    return names.length === 2 && names.every((name) => getComputedStyle(name).fontSize === title);
+  }));
   assert.equal(await screen.locator('.ep-clock,.paper-lookup,.quick-score,.projection-sport progress').count(),0);
   assert.equal(await p.locator('.event-live-table.occupied .ep-clock').count(),2);
   await button('Karten').click();

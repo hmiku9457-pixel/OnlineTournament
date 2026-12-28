@@ -1240,6 +1240,7 @@ button:disabled {
 body:has(.projection) .app-build-version {
   display: none;
 }
+.projection .projection-hall .event-live-table > span,
 .projection .projection-hall .event-live-table strong {
   font-size: 1em;
 }
