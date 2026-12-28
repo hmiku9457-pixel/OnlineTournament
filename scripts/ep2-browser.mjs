@@ -87,6 +87,10 @@ export async function rehearsal({browser,connect,sql}) {
     await waitSync(a);
     console.log('EP2 six active tables saved');
     console.log('[scenario] EP4 / unavailable result commit with working network');
+    // The test prepared the event directly in the engine, outside the UI.
+    await a.goto(base+'#/events/schedule?event='+id+'&view=hall');
+    await a.reload();
+    await waitSync(a);
     faults.rejectCommit=true;
     await a.locator('.event-live-table.occupied').first().click();
     await a.locator('.event-live-dialog .played-set-result').first().click();
