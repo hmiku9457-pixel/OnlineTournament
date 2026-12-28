@@ -256,15 +256,23 @@ button:disabled {
 }
 .wizard-side-summary .wizard-side-basic-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(116px, 48%)), 1fr));
   gap: 4px;
 }
+.wizard-workspace .wizard-side-summary .wizard-side-basic-fields {
+  padding-inline: 0;
+}
 .wizard-side-summary .wizard-summary-field {
-  padding: 5px;
+  gap: 2px;
+  padding: 5px 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.wizard-side-summary .wizard-summary-field:is(:first-child, :last-child) {
+.wizard-side-summary .wizard-summary-field > span[aria-hidden] {
+  font-size: 0.75rem;
+}
+.wizard-side-summary .wizard-side-basic-fields > span,
+.wizard-side-summary .wizard-summary-field:is(:first-of-type, :last-child) {
   grid-column: 1/-1;
 }
 .wizard-side-summary .wizard-side-phase-list li {

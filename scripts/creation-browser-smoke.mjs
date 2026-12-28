@@ -23,6 +23,20 @@ try {
   assert.ok(versionBox && versionBox.x < 30 && versionBox.y + versionBox.height > 930,
     'build label is anchored at the bottom left');
   console.log('[scenario] creation / layout and wizard basics');
+  // Field pairs stay aligned. The heading and the tournament name each span both columns.
+  const summary = page.locator('.wizard-side-basic-fields');
+  const sides = await summary.locator('.wizard-summary-field').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width } = button.getBoundingClientRect();
+      return { x, y, width };
+    }),
+  );
+  assert.equal(sides.length, 8);
+  assert.ok(sides[0].width > sides[1].width);
+  for (const i of [1, 3, 5]) {
+    assert.equal(sides[i].y, sides[i + 1].y);
+    assert.ok(sides[i].x < sides[i + 1].x);
+  }
   // Check the creation wizard is centered within the content area at
   // ultra-wide widths, while the main navigation stays at the far left.
   await page.setViewportSize({ width: 2560, height: 960 });
