@@ -1,3 +1,4 @@
+import {commitResult} from '@/services/paperResult';
 import {QuickScore} from './QuickScore'
 import { useEffect, useMemo, useState } from 'react';
 import type { MatchSet } from '@/domain/types';
@@ -65,7 +66,7 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
     setCorrectionError(null);
   }, [match.id, storedSetsKey]);
 
-  function confirmSet() {
+  async function confirmSet() {
     if (alreadyFinished) return;
     if (!parsedCurrent) {
       setError(rules.shortSetEntry ? 'Bitte ein gültiges Satzergebnis eingeben, z. B. 7 oder -7.' : `Bitte ein gültiges Satzergebnis eingeben, z. B. ${target}:18.`);
@@ -75,39 +76,30 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
     const nextSets = [...playedSets, parsedCurrent];
     const nextFinalization = getMatchFinalization(match.bestOf, nextSets);
 
-    setPlayedSets(nextSets);
-    setCurrentValue('');
-    setError(null);
-    // Best-of-1 is unambiguous and finishes after its single confirmed set.
-    if (nextFinalization === 'AUTO_FINISH' && !swissAdminEntry) {
-      try {
-        completeMockMatch(match.id, nextSets, 'FINISHED', directorEntry);
+    const finish = nextFinalization === 'AUTO_FINISH' && !swissAdminEntry;
+    try {
+      if (finish || !editingFinished) {
+        await commitResult(match, () => finish
+          ? completeMockMatch(match.id, nextSets, 'FINISHED', directorEntry)
+          : saveMockMatchSets(match.id, nextSets, 'LIVE'));
+        onSaved?.();
+      }
+      setPlayedSets(nextSets);
+      setCurrentValue('');
+      setError(null);
+      if (finish) {
         setEditingFinished(false);
-        onSaved?.();
         onCompleted?.(nextSets);
-      } catch (cause) {
-        setPlayedSets(playedSets);
-        setError(cause instanceof Error ? cause.message : 'Ergebnis konnte nicht gespeichert werden.');
       }
-      return;
-    }
-    // With BO3/BO5/BO7 the winning set is saved only as a *live draft*.
-    // The table stays occupied until the separate final result confirmation.
-    if (!editingFinished) {
-      try {
-        saveMockMatchSets(match.id, nextSets, 'LIVE');
-        onSaved?.();
-      } catch (cause) {
-        setPlayedSets(playedSets);
-        setError(cause instanceof Error ? cause.message : 'Satz konnte nicht gespeichert werden.');
-      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Satz konnte nicht gespeichert werden.');
     }
   }
 
-  function finalizeResult() {
+  async function finalizeResult() {
     if (!needsFinalApproval) return;
     try {
-      completeMockMatch(match.id, playedSets, 'FINISHED', directorEntry);
+      await commitResult(match, () => completeMockMatch(match.id, playedSets, 'FINISHED', directorEntry));
       setEditingFinished(false);
       setError(null);
       onSaved?.();
@@ -124,7 +116,7 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
     setCorrectionOpen(true);
   }
 
-  function saveCorrection() {
+  async function saveCorrection() {
     const validSets = rules.shortSetEntry
       ? applySetCorrections(playedSets, correctionValues)
       : correctionValues.map((value, index) => value.trim() ? parseSportSet(match.sport, match.bestOf, index, value) : playedSets[index]).filter((value): value is MatchSet => Boolean(value));
@@ -146,21 +138,20 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
       setCorrectionError('Nach einem entscheidenden Satz dürfen keine weiteren Sätze stehen. Bitte den letzten Satz entfernen.');
       return;
     }
+    if (!editingFinished) {
+      try {
+        await commitResult(match, () => saveMockMatchSets(match.id, validSets, 'LIVE'));
+        onSaved?.();
+      } catch (cause) {
+        setCorrectionError(cause instanceof Error ? cause.message : 'Sätze konnten nicht gespeichert werden.');
+        return;
+      }
+    }
     setPlayedSets(validSets);
     setCurrentValue('');
     setError(null);
     setCorrectionOpen(false);
     setCorrectionError(null);
-    // Während einer abgeschlossenen Ergebniskorrektur bleibt das Original
-    // unverändert, bis das vollständige neue Endergebnis bestätigt wird.
-    if (!editingFinished) {
-      try {
-        saveMockMatchSets(match.id, validSets, 'LIVE');
-        onSaved?.();
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Sätze konnten nicht gespeichert werden.');
-      }
-    }
   }
 
   function cancelFinishedCorrection() {

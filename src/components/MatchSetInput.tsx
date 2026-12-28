@@ -22,7 +22,7 @@ export function MatchSetInput({ sport, bestOf, setIndex, value, onChange, onConf
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
-    if (parsed) onConfirm();
+    if (parsed && !event.repeat && !event.nativeEvent.isComposing) onConfirm();
   }
 
   return <div className="current-set-entry-group">

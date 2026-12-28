@@ -1,3 +1,4 @@
+import {isResultPending,getTournamentStorageError} from '@/services/localTournamentStorage';
 import { ask } from './ask';
 import { WorkspaceTools } from './workspaceView';
 import { readInstead, takeOver } from '@/services/syncEngine';
@@ -51,6 +52,17 @@ function LeaseCountdown({end}:{end?:number}){
 }
 
 export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
+  const [saving,setSaving]=useState(isResultPending);
+  useEffect(()=>{
+    const refresh=()=>setSaving(isResultPending());
+    const protect=(event:BeforeUnloadEvent)=>{if(isResultPending())event.preventDefault();};
+    window.addEventListener('result-saving',refresh);
+    window.addEventListener('beforeunload',protect);
+    return ()=>{
+      window.removeEventListener('result-saving',refresh);
+      window.removeEventListener('beforeunload',protect);
+    };
+  },[]);
   const route = useLocation();
   const tournament = route.pathname.match(/^\/tournaments\/([^/]+)\/control/)?.[1];
   const [reports, setReports] = useState(false),
@@ -146,7 +158,11 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
       {pending > 0 && <span>{pending} ausstehend</span>}
       {!offlineReady && <span>Offline-Neustart noch nicht bereit</span>}
       {mode === 'offline' && <span>Änderungen bleiben bis zum Abgleich auf diesem Gerät.</span>}
-      {mode === 'disconnected' && !state.reading && (
+      {mode === 'disconnected' && pending>0 && !saving && !getTournamentStorageError() && <>
+        <span>Lokal gespeichert · Synchronisierung ausstehend</span>
+        <button className="btn small" onClick={()=>run(synchronize)}>Speicherung erneut versuchen</button>
+      </>}
+      {mode === 'disconnected' && !state.reading && !saving && !getTournamentStorageError() && (
         <button className="btn small primary" onClick={() => offline()}>
           Offline weiterarbeiten
         </button>
@@ -232,6 +248,7 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
   );
   return (
     <>
+      {saving&&<WorkspaceBlock><span role="status">Ergebnis wird gespeichert …</span></WorkspaceBlock>}
       {message && !blocked && (
         <div className="workspace-toast" role="alert">
           {message}{' '}

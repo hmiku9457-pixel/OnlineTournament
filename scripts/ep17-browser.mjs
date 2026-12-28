@@ -1,3 +1,4 @@
+import {paperPrint,paperRecovery} from './ep4-browser.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 const browser = await chromium.launch({
@@ -64,6 +65,7 @@ try {
   await p.goto(url + '&view=hall');
   await p.locator('.event-live-queue').waitFor();
   await count(p, tables, 2);
+  await paperPrint(p);
   const screen = await ctx.newPage();
   await screen.goto(base + '#/live/event/' + id);
   await button('Hallenanzeige', screen).click();
@@ -72,6 +74,12 @@ try {
   await single.goto(base + '#/live/' + t);
   await single.locator('.spectator-shell').waitFor();
   const initial = await single.locator('.spectator-shell').innerText();
+  const number=await p.locator(tables).first().locator('small').innerText();
+  const search=p.getByRole('textbox',{name:'Spielnummer',exact:true});
+  await search.fill(number.split(' ')[0]);
+  await search.press('Enter');
+  await p.locator('.paper-result .quick-score input').waitFor();
+  await p.locator('.paper-result').getByText('Schließen').click();
   await ctx.setOffline(true);
   const quick = p.locator('.quick-score input');
   for (let n = 1; n >= 0; n--) {
@@ -95,7 +103,28 @@ try {
       await quick.fill('7 -5 10');
       await quick.press('Enter');
     }
+    if(n===1) {
+      // Hold a real transaction in front of the result, so the pending state is observable.
+      await p.evaluate(async()=>{
+        const db=await new Promise((ok,fail)=>{
+          const request=indexedDB.open('online-tournament:workspace:v2');
+          request.onsuccess=()=>ok(request.result);
+          request.onerror=()=>fail(request.error);
+        });
+        const tx=db.transaction(['values'],'readwrite');
+        let hold=true;
+        const read=()=>{if(hold)tx.objectStore('values').get('probe').onsuccess=read;};
+        read();
+        window.releaseTestWrite=()=>{hold=false;db.close();};
+      });
+    }
     await quick.press('Enter');
+    if(n===1){
+      await p.getByText('Ergebnis wird gespeichert …').waitFor();
+      assert.equal(await p.locator(tables).count(),2);
+      assert.equal(await screen.locator(tables).count(),2);
+      await p.evaluate(()=>window.releaseTestWrite());
+    }
     await count(p, tables, n);
     await count(screen, tables, n);
   }
@@ -345,6 +374,7 @@ try {
     assert.equal(await view.getByText('Entfällt',{exact:true}).count(),2);
     assert.equal(await view.getByText('Freilos',{exact:true}).count(),0);
   }
+  await paperRecovery(p,base);
   assert.deepEqual(errors, []);
   console.log(
     'EP 1.7–3.1 browser passed: hall, offline projectors, result correction, reviews, lot, deciding game, league and KO withdrawals',

@@ -323,7 +323,7 @@ export async function initializeLocalTournamentStorage(): Promise<void> {
   }
 }
 
-async function commitChanges(snapshot: Array<{ key: string; value: string | null }>): Promise<void> {
+async function commitChanges(snapshot: Array<{ key: string; value: string | null }>, staged?: Snapshot): Promise<void> {
   if (!snapshot.length) return;
   const db = await openDatabase();
   try {
@@ -342,6 +342,7 @@ async function commitChanges(snapshot: Array<{ key: string; value: string | null
       };
     });
     revision = nextVersion;
+    if(staged) workingValues=staged;
     channel?.postMessage({ revision });
     hooks?.after();
     if(snapshot.some(row=>row.key==='online-tournament:books:v2'))window.dispatchEvent(new Event('mock-runtime-change'));
@@ -355,6 +356,10 @@ async function commitChanges(snapshot: Array<{ key: string; value: string | null
 }
 
 export function flushPendingLocalTournamentWrites(): Promise<void> {
+  return flushChanges();
+}
+
+function flushChanges(visibleUntilCommit?: Snapshot): Promise<void> {
   if (!ready || pendingChanges.size === 0) return writeTail;
   if(!remote&&hooks){
     if(preparing)return writeTail
@@ -373,13 +378,15 @@ export function flushPendingLocalTournamentWrites(): Promise<void> {
   // Capture each tab's own mutations. Sampling shared localStorage later could
   // accidentally commit a competing tab's uncommitted value instead.
   const snapshot = [...pendingChanges].map(([key, value]) => ({ key, value }));
+  const staged = visibleUntilCommit ? workingValues : undefined;
+  if(visibleUntilCommit) workingValues=visibleUntilCommit;
   const target = remote;
   const captured = target ? new Map(workingValues) : null;
   pendingChanges.clear();
   outstandingCommits += 1;
   if (target) window.dispatchEvent(new Event('tournament-storage-integrity-change'));
   writeTail = writeTail.then(async () => {
-    if (!target || !captured) return commitChanges(snapshot);
+    if (!target || !captured) return commitChanges(snapshot, staged);
     if (currentError) throw new Error(currentError);
     let attempted: TournamentBackup | undefined;
     try {
@@ -586,7 +593,39 @@ export function markRemoteWorkspaceStale(): boolean {
   remote.stale = true;
   return true;
 }
+let resultPending=false;
+export function isResultPending(){return resultPending;}
+function resultState(pending:boolean){
+  resultPending=pending;
+  window.dispatchEvent(new Event('result-saving'));
+}
+
+// Keep the last durable view visible while IndexedDB writes the entire result,
+// its audit records, numbering changes and the workspace journal in one CAS.
+export async function commitResultBatch<T>(action:()=>T):Promise<T>{
+  if(resultPending)throw Error('Ergebnis wird bereits gespeichert.');
+  if(!ready)return action();
+  const before=new Map(workingValues);
+  const value=remote?runRemoteTournamentBatch(action):runLocalEventBatch(action);
+  const commit=flushChanges(remote?undefined:before);
+  resultState(true);
+  try{
+    await commit;
+    if(currentError)throw Error(currentError);
+    return value;
+  }catch(error){
+    if(currentError)throw Error(currentError,{cause:error});
+    throw error;
+  }finally{
+    resultState(false);
+    window.dispatchEvent(new Event('mock-runtime-change'));
+    window.dispatchEvent(new Event('mock-phase-change'));
+    window.dispatchEvent(new Event('mock-audit-change'));
+  }
+}
+
 function requireWritableStorage(): void {
+  if(resultPending)throw Error('Bitte die Ergebnisspeicherung abwarten.');
   if(!remote)hooks?.assertWrite();
   if (currentError) throw new Error(currentError);
   if (remote?.stale) throw new Error('Ein neuerer Datenbankstand ist vorhanden. Bitte neu laden.');

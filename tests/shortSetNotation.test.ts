@@ -45,3 +45,11 @@ describe('Satzkorrektur im Modal', () => {
     expect(applySetCorrections(previousSets, ['', ''])).toEqual(previousSets.slice(0, 2));
   });
 });
+
+it('weist fehlerhafte Satznotation auch bei Korrekturen ohne Umdeutung zurück', () => {
+  for (const raw of ['11:', ':11', '11:7:2', '11.5:7', '1e1:12', '0xB:3', '-1:11', '9007199254740991']) {
+    expect(parseShortSet(raw, 1)).toBeNull();
+    expect(applySetCorrections([{number:1,sideAScore:11,sideBScore:7}], [raw])).toBeNull();
+  }
+  expect(parseShortSet(' 13 : 11 ', 2)).toEqual({number:2,sideAScore:13,sideBScore:11});
+});

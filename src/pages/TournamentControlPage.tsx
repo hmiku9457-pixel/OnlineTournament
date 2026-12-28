@@ -1,3 +1,5 @@
+import {PaperSearch,ResultAccess} from '@/components/PaperAccess'
+import {SlipPrint} from '@/components/SlipPrint'
 import { TieHistory } from '@/components/TieHistory';
 import {displayTable} from '@/domain/displayTable';
 import { ConfirmAllReviews } from '@/components/ConfirmAllReviews';
@@ -1315,6 +1317,7 @@ export function TournamentControlPage() {
           </div>
           <div className="control-header-tools no-print">
             <div className="actions control-primary-actions">
+            {tournament.hasStarted&&<PaperSearch scope={{tournamentId:tournament.id}}/>}<SlipPrint/>
             {editableStage && ['GROUPS', 'SWISS', 'KNOCKOUT', 'DOUBLE_ELIMINATION'].includes(editableStage.type) && (
               <button className={tab === 'flow' ? 'btn control-edit-phase-active' : 'btn'} type="button" aria-current={tab === 'flow' ? 'page' : undefined} onClick={() => setTab('flow')}>Aktuelle Phase bearbeiten</button>
             )}
@@ -2096,12 +2099,8 @@ export function TournamentControlPage() {
                 <div><span className="badge">TURNIERLEITUNG</span><h2>{found.match.status === 'FINISHED' && !canEditMockMatch(tournament, found.match.id) ? 'Ergebnis anzeigen' : 'Spiel bearbeiten / Ergebnis anzeigen'}</h2></div>
                 <button className="btn small" type="button" onClick={closeAdminMatchEditor}>Schließen</button>
               </div>
-              <p className="muted">{found.match.sideA} gegen {found.match.sideB} · {found.match.round}{sportScoring(found.match.sport).mode === 'sets' ? ` · Best-of-${found.match.bestOf}` : ''}</p>
-              <SportResultEntry
-                match={found.match}
-                swissAdminEntry={stage?.type === 'SWISS' || stage?.type === 'KNOCKOUT'}
-                directorEntry
-                allowEditFinished={canEditMockMatch(tournament, found.match.id)}
+              <ResultAccess key={found.match.id+String(found.match.status==='FINISHED')} match={found.match} tournament={tournament} correction={returnToApprovalAfterEdit}
+                canChange={found.match.status!=='CANCELLED'&&(found.match.status==='FINISHED'||tournament.status==='RUNNING'&&getMockRuntimeMatches(tournament).some(m=>m.id===found.match.id))}
                 onSaved={refreshRuntime}
                 onCompleted={() => {
                   if (stage) refreshCompletedStageQualifiers(tournament, stage);

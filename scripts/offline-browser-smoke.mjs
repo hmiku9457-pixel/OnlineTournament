@@ -79,7 +79,7 @@ try {
       if (req.url().includes('/auth/v1/logout')) return route.fulfill({ status: 204, headers });
       if (req.url().endsWith('/user')) return send(user);
       if (!req.url().includes('/rpc/event_workspace_v2')) return send([]);
-      if (client === context && unavailable)
+      if ((client === context && unavailable) || (faults.rejectCommit && req.postDataJSON().p_action === 'commit'))
         return route.fulfill({
           status: 503,
           headers,

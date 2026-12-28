@@ -907,7 +907,7 @@ export function getMockStageBaseMatches(tournament: DemoTournament, stage: Tourn
   return baseStageMatches(tournament, stage, readResults());
 }
 
-function isActiveTableMatch(match: MockRuntimeMatch) {
+export function isActiveTableMatch(match: MockRuntimeMatch) {
   return ['LIVE', 'READY', 'CONFIRMATION'].includes(match.status) && match.table.startsWith('Tisch ');
 }
 

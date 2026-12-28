@@ -435,3 +435,61 @@ describe('EP2 · Identitäten und Belegung', () => {
     expect((await boot(w.db)).snapshot()).toEqual(before);
   });
 });
+
+describe('EP4 · Papierbetrieb', () => {
+  it('löst nur den richtigen Nummernkreis auf und unterscheidet Storno, Ersatz und 00000', async () => {
+    const w=await boot();
+    const event=await w.live();
+    const {lookupAssignment,resolvePaperMatch}=await import('@/services/paperResult');
+    const scope={eventId:event.id};
+    const b=w.book(), a=b.assignments[0];
+    const before=w.storage.workspaceSnapshot();
+    for(const n of ['#1','1','00001','#00001']) expect(resolvePaperMatch(scope,n).match.id).toBe(a.fixture);
+    for(const n of ['','000','100000','abc','1#','-1','1.0','0','##1']) expect(()=>resolvePaperMatch(scope,n)).toThrow();
+    expect(()=>resolvePaperMatch({eventId:'fremd'},'1')).toThrow(/unbekannt/);
+    expect(()=>resolvePaperMatch({tournamentId:event.members[1]},'1')).toThrow(/unbekannt/);
+    expect(resolvePaperMatch({tournamentId:a.tournamentId},'1').active).toBe(true);
+    expect(w.storage.workspaceSnapshot()).toEqual(before);
+    const assigned=[{...a,cancelled:true},{...a,a:a.b,b:a.a,number:2,matchId:a.fixture+'@2'}];
+    assigned[99999]={...a,number:100000,matchId:a.fixture+'@100000'};
+    const books=[{...b,assignments:assigned}];
+    expect(()=>lookupAssignment(books,scope,'1')).toThrow(/storniert/);
+    expect(lookupAssignment(books,scope,'2').a).toBe(a.b);
+    expect(lookupAssignment(books,scope,'00000').number).toBe(100000);
+  });
+  it('hält den bisherigen Tischstand bis zum Commit und verhindert zweite Ergebnisaktionen',async()=>{
+    const w=await boot();
+    const event=await w.live();
+    const {commitResult,resolvePaperMatch}=await import('@/services/paperResult');
+    const get=()=>resolvePaperMatch({eventId:event.id},'1');
+    const {match}=get();
+    const save=()=>commitResult(match,()=>w.runtime.completeMockMatch(match.id,[{number:1,sideAScore:11,sideBScore:7}],'FINISHED',true));
+    const pending=save();
+    expect(w.storage.isResultPending()).toBe(true);
+    expect(get().active).toBe(true);
+    expect(()=>w.storage.runLocalEventBatch(()=>{})).toThrow(/abwarten/);
+    await expect(save()).rejects.toThrow(/bereits/);
+    await pending;
+    expect(get().finished).toBe(true);
+    expect(get().active).toBe(false);
+    const after=w.storage.workspaceSnapshot();
+    await expect(save()).rejects.toThrow(/geändert/);
+    expect(w.storage.workspaceSnapshot()).toEqual(after);
+    const restarted=await boot(w.db);
+    expect(restarted.runtime.getMockStoredResult(match.id)?.status).toBe('FINISHED');
+  });
+  it('behält bei lokaler Ablehnung die ursprüngliche Paarung einschließlich Belegung',async()=>{
+    const w=await boot();
+    const event=await w.live();
+    const {commitResult,resolvePaperMatch}=await import('@/services/paperResult');
+    const {match}=resolvePaperMatch({eventId:event.id},'1');
+    const before=w.storage.workspaceSnapshot();
+    await expect(commitResult(match,()=>{
+      w.runtime.completeMockMatch(match.id,[{number:1,sideAScore:11,sideBScore:7}],'FINISHED',true);
+      throw Error('Abbruch');
+    })).rejects.toThrow(/Abbruch/);
+    await w.flush();
+    expect(w.storage.workspaceSnapshot()).toEqual(before);
+    expect(resolvePaperMatch({eventId:event.id},'1').active).toBe(true);
+  });
+});

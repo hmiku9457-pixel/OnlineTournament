@@ -1,3 +1,4 @@
+import {commitResult} from '@/services/paperResult';
 import { useEffect, useRef, useState } from 'react';
 import type { MatchSet } from '@/domain/types';
 import { scoreDecisionSuffix, sportScoring, validateCompleteResult, type ScoreDecision, type WinnerSide } from '@/domain/sportScoring';
@@ -83,11 +84,11 @@ export function ScoreMatchEntry({ match, onSaved, onCompleted, allowEditFinished
     clearSaved();
   }
 
-  function saveProgress() {
+  async function saveProgress() {
     if (!scoreValid || finished || editingFinished) return;
     if (!validExtraTime) { setError('Tore aus der regulären Spielzeit dürfen in der Verlängerung nicht abgezogen werden.'); return; }
     try {
-      const saved = saveMockMatchSets(match.id, draft, 'LIVE', regulationScore ? { regulationScore } : undefined);
+      const saved = await commitResult(match, () => saveMockMatchSets(match.id, draft, 'LIVE', regulationScore ? { regulationScore } : undefined));
       if (!saved?.sets.length || saved.status !== 'LIVE' || formatted(saved.sets[0]) !== formatted(draft[0])) {
         setError('Zwischenstand konnte nicht gespeichert werden.');
         return;
@@ -99,9 +100,9 @@ export function ScoreMatchEntry({ match, onSaved, onCompleted, allowEditFinished
       setError(cause instanceof Error ? cause.message : 'Zwischenstand konnte nicht gespeichert werden.');
     }
   }
-  function finishWith(sets: MatchSet[], winner?: WinnerSide, decision?: ScoreDecision) {
+  async function finishWith(sets: MatchSet[], winner?: WinnerSide, decision?: ScoreDecision) {
     try {
-      const saved = completeMockMatch(match.id, sets, 'FINISHED', directorEntry, winner, decision);
+      const saved = await commitResult(match, () => completeMockMatch(match.id, sets, 'FINISHED', directorEntry, winner, decision));
       if (!saved || saved.status !== 'FINISHED' || JSON.stringify(saved.sets) !== JSON.stringify(sets)) {
         throw new Error('Ergebnis wurde nicht gespeichert.');
       }
@@ -128,14 +129,20 @@ export function ScoreMatchEntry({ match, onSaved, onCompleted, allowEditFinished
       finishWith(draft, undefined, regulationScore ? { type: 'EXTRA_TIME', regulationScore } : undefined);
     }
   }
-  function chooseExtraTime() {
+  async function chooseExtraTime() {
     const initial = draft[0];
     setRegulationScore(initial);
     setDecisionStep(null);
     setError('');
     // Die Verlängerung bleibt auch nach einem Neuladen als laufende Spielphase erkennbar.
     if (!editingFinished) {
-      saveMockMatchSets(match.id, draft, 'LIVE', { regulationScore: initial });
+      try {
+        await commitResult(match, () => saveMockMatchSets(match.id, draft, 'LIVE', { regulationScore: initial }));
+      } catch (cause) {
+        setRegulationScore(undefined);
+        setError(cause instanceof Error ? cause.message : 'Zwischenstand konnte nicht gespeichert werden.');
+        return;
+      }
       onSaved?.();
     }
   }

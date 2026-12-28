@@ -3,13 +3,10 @@ import { formatShortSet } from '@/domain/shortSetNotation';
 import { parseScoreLine } from '@/domain/scoreLine';
 import { resultScore } from '@/domain/sportScoring';
 import type { MatchSet } from '@/domain/types';
-import { completeMockMatch, findMockRuntimeMatch, getMockStoredResult, type MockRuntimeMatch } from '@/services/mockRuntime';
+import { completeMockMatch, findMockRuntimeMatch, getMockStoredResult } from '@/services/mockRuntime';
 import type { SportResultEntryProps } from './SportResultEntry';
 
-/** Only fields that describe the actual fixture/result, not clock/pause counters. */
-function fixtureSnapshot(match: MockRuntimeMatch) {
-  return JSON.stringify([match.id, match.sideA, match.sideB, match.status, match.bestOf, match.sport, match.score, match.sets ?? [], match.table, match.startedAt, match.eventId, match.physicalTable]);
-}
+import { commitResult, fixtureSnapshot } from '@/services/paperResult';
 
 export function QuickScore({ match, onSaved, onCompleted, onPreviewChange }: SportResultEntryProps & { onPreviewChange: (open: boolean) => void }) {
   const [value, setValue] = useState(() => (match.sets ?? []).map(formatShortSet).join(' '));
@@ -36,7 +33,7 @@ export function QuickScore({ match, onSaved, onCompleted, onPreviewChange }: Spo
     requestAnimationFrame(() => { input.current?.focus(); input.current?.select(); });
   }
 
-  function confirm() {
+  async function confirm() {
     if (!preview || committing.current) return;
     committing.current = true;
     try {
@@ -46,7 +43,7 @@ export function QuickScore({ match, onSaved, onCompleted, onPreviewChange }: Spo
         edit();
         throw new Error('Begegnung wurde inzwischen geändert. Bitte Ergebnis erneut prüfen.');
       }
-      completeMockMatch(match.id, preview.sets, 'FINISHED', true);
+      await commitResult(match,()=>completeMockMatch(match.id, preview.sets, 'FINISHED', true));
       setPreview(null);
       onPreviewChange(false);
       setError('');
