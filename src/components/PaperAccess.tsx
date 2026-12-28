@@ -90,21 +90,34 @@ export function ResultAccess({
   );
 }
 
-export function PaperSearch({ scope, disabled = false }: { scope: Circle; disabled?: boolean }) {
+export function PaperSearch({
+  scope,
+  disabled = false,
+  onSaved,
+}: {
+  scope: Circle;
+  disabled?: boolean;
+  onSaved?: () => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDialogElement>(null);
   const [error, warn] = useState('');
   const [entry, show] = useState<ReturnType<typeof resolvePaperMatch>>();
+  const refocus = useRef(false);
   function close() {
+    refocus.current = true;
     popup.current?.close();
     show(undefined);
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.select();
-    });
   }
   useEffect(() => {
-    if (!entry) return;
+    if (!entry) {
+      if (refocus.current) {
+        refocus.current = false;
+        input.current?.focus();
+        input.current?.select();
+      }
+      return;
+    }
     if (!popup.current?.open) popup.current?.showModal();
     const refresh = () => {
       try {
@@ -174,6 +187,7 @@ export function PaperSearch({ scope, disabled = false }: { scope: Circle; disabl
             tournament={entry.tournament}
             canChange={entry.editable && (!disabled || !!getTournamentStorageError())}
             onSaved={() => {
+              onSaved?.();
               try {
                 show(resolvePaperMatch(scope, entry.match.matchNumber!));
               } catch {

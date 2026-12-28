@@ -594,6 +594,11 @@ export function markRemoteWorkspaceStale(): boolean {
   return true;
 }
 let resultPending=false;
+let resultEvents:Event[]|undefined;
+export function notifyTournament(event:Event){
+  if(resultEvents)resultEvents.push(event);
+  else window.dispatchEvent(event);
+}
 export function isResultPending(){return resultPending;}
 function resultState(pending:boolean){
   resultPending=pending;
@@ -606,21 +611,24 @@ export async function commitResultBatch<T>(action:()=>T):Promise<T>{
   if(resultPending)throw Error('Ergebnis wird bereits gespeichert.');
   if(!ready)return action();
   const before=new Map(workingValues);
-  const value=remote?runRemoteTournamentBatch(action):runLocalEventBatch(action);
+  const notifications:Event[]=[];
+  const apply=()=>{
+    resultEvents=notifications;
+    try{return action();}finally{resultEvents=undefined;}
+  };
+  const value=remote?runRemoteTournamentBatch(apply):runLocalEventBatch(apply);
   const commit=flushChanges(remote?undefined:before);
   resultState(true);
   try{
     await commit;
     if(currentError)throw Error(currentError);
+    for(const event of notifications)window.dispatchEvent(event);
     return value;
   }catch(error){
     if(currentError)throw Error(currentError,{cause:error});
     throw error;
   }finally{
     resultState(false);
-    window.dispatchEvent(new Event('mock-runtime-change'));
-    window.dispatchEvent(new Event('mock-phase-change'));
-    window.dispatchEvent(new Event('mock-audit-change'));
   }
 }
 

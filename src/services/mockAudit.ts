@@ -1,4 +1,4 @@
-import { localTournamentStorage } from '@/services/localTournamentStorage';
+import { notifyTournament, localTournamentStorage } from '@/services/localTournamentStorage';
 /** Local prototype audit trail. Not a substitute for server-side identity or tamper-proof logging. */
 import type { MatchSet } from '@/domain/types';
 import type { ScoreDecision } from '@/domain/sportScoring';
@@ -50,6 +50,6 @@ export function recordMockAudit(event: Omit<MockAuditEntry, 'id' | 'at'>) {
   } catch { /* clean invalid local test state */ }
   const entry: MockAuditEntry = { ...event, id: `audit-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`, at: Date.now() };
   localTournamentStorage.setItem(KEY, JSON.stringify([entry, ...old]));
-  window.dispatchEvent(new CustomEvent('mock-audit-change', { detail: entry }));
+  notifyTournament(new CustomEvent('mock-audit-change', { detail: entry }));
   return entry;
 }

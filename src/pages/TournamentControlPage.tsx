@@ -1317,7 +1317,7 @@ export function TournamentControlPage() {
           </div>
           <div className="control-header-tools no-print">
             <div className="actions control-primary-actions">
-            {tournament.hasStarted&&<PaperSearch scope={{tournamentId:tournament.id}}/>}<SlipPrint/>
+            {tournament.hasStarted&&<PaperSearch scope={{tournamentId:tournament.id}} onSaved={refreshRuntime}/>}<SlipPrint/>
             {editableStage && ['GROUPS', 'SWISS', 'KNOCKOUT', 'DOUBLE_ELIMINATION'].includes(editableStage.type) && (
               <button className={tab === 'flow' ? 'btn control-edit-phase-active' : 'btn'} type="button" aria-current={tab === 'flow' ? 'page' : undefined} onClick={() => setTab('flow')}>Aktuelle Phase bearbeiten</button>
             )}

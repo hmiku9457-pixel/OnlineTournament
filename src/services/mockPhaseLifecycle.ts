@@ -5,7 +5,7 @@ import { recordMockAudit } from './mockAudit';
 import { participantNameKey } from '@/domain/participantNames';
 import { participantId, participantName } from '@/domain/participantIdentity';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
-import { localTournamentStorage } from '@/services/localTournamentStorage';
+import { notifyTournament, localTournamentStorage } from '@/services/localTournamentStorage';
 import { groupLetter } from '@/domain/groupLabels';
 import type { DemoTournament } from '@/data/demoTournaments';
 import type { TournamentStage } from '@/domain/types';
@@ -63,7 +63,7 @@ function writeAll(states: PhaseLifecycleState[]) {
     };
   });
   localTournamentStorage.setItem(PHASE_KEY, JSON.stringify(persisted));
-  window.dispatchEvent(new CustomEvent('mock-phase-change'));
+  notifyTournament(new CustomEvent('mock-phase-change'));
 }
 
 function baseState(tournament: DemoTournament): PhaseLifecycleState {
@@ -395,7 +395,7 @@ export function completeStage(tournament: DemoTournament, stage: TournamentStage
   });
 
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('mock-phase-completed', {
+    notifyTournament(new CustomEvent('mock-phase-completed', {
       detail: { tournamentId: tournament.id, stageId: stage.id, nextStageId: nextStage?.id ?? null },
     }));
   }

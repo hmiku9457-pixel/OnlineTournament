@@ -116,6 +116,7 @@ export async function paperRecovery(p, base) {
   await quick.press('Enter');
   await modal.waitFor({ state: 'detached' });
   await p.waitForFunction(() => document.activeElement?.matches('.paper-lookup input'));
+  await p.getByText(/Liga: 1 von 6 derzeit angesetzten Partien abgeschlossen/).waitFor();
   await find('00001');
   await modal.getByText(/Gespeichert/).waitFor();
   assert.equal(await quick.count(), 0);

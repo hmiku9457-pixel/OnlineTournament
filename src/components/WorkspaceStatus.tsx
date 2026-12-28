@@ -5,7 +5,7 @@ import { readInstead, takeOver } from '@/services/syncEngine';
 import { useLocation } from 'react-router-dom';
 import { OnlineMatchCallPanel } from './OnlineMatchCallPanel';
 import { OnlineResultInbox } from './OnlineResultInbox';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { WorkspaceView, workspaceView } from './workspaceView';
 import {
   routeChanged,
@@ -24,7 +24,7 @@ import { getAllMockTournaments } from '@/services/mockTournamentStore';
 // hall table or result editor already has a modal open. Keep its draft mounted.
 function WorkspaceBlock({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     return () => dialog.close();

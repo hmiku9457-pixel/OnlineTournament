@@ -5,7 +5,7 @@ import { eventControlForTournament,eventControlState,type EventControlState } fr
 import { eventSidePeople,eventPersonConflict } from '@/domain/eventPeople';
 import { eligibleEventTables,eventTableLimit } from '@/domain/eventVenue';
 import { participantId, participantName } from '@/domain/participantIdentity';
-import { localTournamentStorage, isRemoteTournamentStorage, runLocalEventBatch, runRemoteTournamentBatch } from '@/services/localTournamentStorage';
+import { notifyTournament, localTournamentStorage, isRemoteTournamentStorage, runLocalEventBatch, runRemoteTournamentBatch } from '@/services/localTournamentStorage';
 import { groupLetter } from '@/domain/groupLabels';
 import { withdrewDuring, isParticipantWithdrawn, saveParticipantWithdrawal, removeParticipantWithdrawal, markWithdrawalRestoreEligibility, getWithdrawalRestoreEligibility, saveWithdrawalTiming, type WithdrawalTiming } from '@/services/mockWithdrawals';
 import { reconcilePrestartDraws, reconcileQualifiedDraw } from '@/services/mockDrawStore';
@@ -268,7 +268,7 @@ function writeResults(results: StoredMatchResult[]) {
     return tournament ? { ...entry, forcedWinner: participantId(tournament, entry.forcedWinner) } : entry;
   });
   localTournamentStorage.setItem(RESULT_KEY, JSON.stringify(persisted));
-  window.dispatchEvent(new CustomEvent('mock-runtime-change'));
+  notifyTournament(new CustomEvent('mock-runtime-change'));
 }
 
 function readRuntime(): StoredMatchRuntime[] {
@@ -284,7 +284,7 @@ function readRuntime(): StoredMatchRuntime[] {
 function writeRuntime(states: StoredMatchRuntime[]) {
   if (typeof window === 'undefined') return;
   localTournamentStorage.setItem(RUNTIME_KEY, JSON.stringify(states));
-  window.dispatchEvent(new CustomEvent('mock-runtime-change'));
+  notifyTournament(new CustomEvent('mock-runtime-change'));
 }
 
 function updateRuntime(matchId: string, update: Omit<StoredMatchRuntime, 'matchId'>) {
@@ -1312,7 +1312,7 @@ export function withdrawMockParticipant(tournament: DemoTournament, name: string
   }
   recordMockAudit({ tournamentId: tournament.id, actor: 'Turnierleitung (lokal)',
     action: 'PARTICIPANT_WITHDRAWN', description: `${name} zurückgezogen (${withdrawalTiming.kind}).`, after: name });
-  window.dispatchEvent(new CustomEvent('mock-runtime-change'));
+  notifyTournament(new CustomEvent('mock-runtime-change'));
   return true;
 }
 
@@ -1360,7 +1360,7 @@ export function restoreMockParticipant(tournament: DemoTournament, name: string)
     }
   }
   recordMockAudit({ tournamentId: tournament.id, actor: 'Turnierleitung (lokal)', action: 'PARTICIPANT_RESTORED', description: `${name}: Rückzug vor Phasenstart rückgängig gemacht` });
-  window.dispatchEvent(new CustomEvent('mock-runtime-change'));
+  notifyTournament(new CustomEvent('mock-runtime-change'));
   return true;
 }
 
