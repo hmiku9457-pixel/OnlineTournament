@@ -12,7 +12,7 @@ import { MatchResultDetails } from '@/components/MatchResultDetails';
 import { BracketStageHeader, BracketStageValues } from '@/components/BracketScoreStages';
 import { BracketRoundViewport } from '@/components/BracketRoundViewport';
 import { getBracketScoreStages } from '@/domain/bracketScoreStages';
-import { scoreDecisionSuffix, sportScoring } from '@/domain/sportScoring';
+import { sportScoring } from '@/domain/sportScoring';
 import { PlayerGameOutcome } from '@/components/PlayerGameOutcome';
 import { resultForMatchParticipant } from '@/services/matchPresentation';
 import { getMockTournament } from '@/services/mockTournamentStore';
@@ -20,7 +20,48 @@ import { displayVenueMessage, getVenueTerminology } from '@/domain/venueTerminol
 import { getActiveSwissRecordLookup } from '@/services/activeSwissRecords';
 
 
-export function SpectatorPage() {
+import {Projection,type HallEntry} from '@/components/Projection'
+import {createVenueLayout} from '@/domain/venueLayout'
+import {getBlockedMockTables} from '@/services/mockTableLocks'
+import {getActiveStage,isStageCompleted} from '@/services/mockPhaseLifecycle'
+import {eventTime} from '@/domain/eventDisplay'
+import {useSearchParams} from 'react-router-dom'
+import {getAllMockTournaments} from '@/services/mockTournamentStore'
+import {estimateRemainingTournamentMinutes} from '@/services/mockDuration'
+
+function forecastTime(minutes:number){return eventTime(Date.now()+minutes*60000)}
+
+export function SpectatorPage(){
+ const {tournamentId}=useParams()
+ const [params]=useSearchParams()
+ useEventLiveRefresh()
+ const t=getAllMockTournaments().find(t=>t.id===tournamentId)
+ if(!t)return <main className="spectator-shell">Warte auf Turnierdaten …</main>
+ if(params.has('details'))return <SpectatorDetails/>
+ const entries=new Map<number,HallEntry>()
+ const matches=getMockRuntimeMatches(t)
+ let valid=true
+ for(const m of matches){
+  if(!['LIVE','READY','CONFIRMATION'].includes(m.status)||!m.table.startsWith('Tisch '))continue
+  const n=Number(m.table.slice(6))
+  if(entries.has(n)||!Number.isInteger(n))valid=false
+  entries.set(n,{id:t.id,name:m.round,number:m.matchNumber,pair:m.sideA+' – '+m.sideB})
+ }
+ const active=getActiveStage(t)
+ const remaining=t.status==='RUNNING'?estimateRemainingTournamentMinutes(t):null
+ const plan=t.stages.map((s,i)=>{
+  const at=t.plannedSchedule?.find(x=>x.id==='phase-'+(i+1))?.at??(i===0?t.scheduledStart:undefined)
+  const status=isStageCompleted(t,s)?'Beendet':active===s?s.type==='BREAK'||t.status==='PAUSED'?'Pause':'Aktiv':'Geplant'
+  return {id:t.id,title:s.name,status,time:at?'Plan '+eventTime(Date.parse(at)):''}
+ })
+ const awards=t.plannedSchedule?.find(x=>x.id==='award-ceremony')
+ if(awards)plan.push({id:t.id,title:'Siegerehrung',time:'Plan '+eventTime(Date.parse(awards.at)),status:'Siegerehrung'})
+ if(remaining!==null&&remaining>0)plan.unshift({id:t.id,title:'Voraussichtliches Turnierende',status:'Prognose',time:forecastTime(remaining)})
+ return <Projection name={t.name} ids={[t.id]} competitions={[t]} entries={entries} blocked={new Set(getBlockedMockTables(t).map(s=>Number(s.slice(6))))}
+  layout={t.venueLayout??createVenueLayout(t.tables)} plan={plan} valid={valid} awards={params.has('awards')}/>
+}
+
+export function SpectatorDetails() {
   const { tournamentId } = useParams();
   const navigate = useNavigate();
   const [selectedSwiss, setSelectedSwiss] = useState<{ name: string; stageId: string } | null>(null);
@@ -45,8 +86,8 @@ export function SpectatorPage() {
           <p className="muted">{tournament.phasesLabel} · {tournament.participants} Teilnehmer</p>
         </div>
         <div className="actions">
-          <span className="badge live">● LIVE</span>
-          <Link className="btn" to={`/tournaments/${tournament.id}`}>Turnierinfo</Link>
+          <span className="badge">Lokale Anzeige</span>
+          <Link className="btn" to={`/live/${tournament.id}`}>Zur Projektion</Link>
         </div>
       </header>
 
@@ -63,7 +104,7 @@ export function SpectatorPage() {
               <div className="spectator-match-head"><span className="badge live">LIVE</span><strong>{venueName(displayTable(match))}</strong></div>
               <span className="muted">{match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</span>
               <div className="spectator-team">{match.sideA}{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>}</div>
-              <div className="spectator-score">{match.score} {match.extraTimeProgress ? 'n.V. · LIVE' : scoreDecisionSuffix(match.decision)}</div>
+              <div className="spectator-score">Läuft</div>
               <div className="spectator-team">{match.sideB}{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>}</div>
             </article>
           ))}
@@ -106,7 +147,7 @@ export function SpectatorPage() {
           }
 
           if (stage.type === 'KNOCKOUT' || stage.type === 'DOUBLE_ELIMINATION' || stage.type === 'PLACEMENT') {
-            const allRounds = buildMockBracket(tournament, stage);
+            const allRounds = buildMockBracket(tournament, stage).map(r=>({...r,matches:r.matches.map(m=>m.status==='FINISHED'?m:{...m,score:undefined,sets:undefined,decision:undefined,extraTimeProgress:undefined})}));
             const rounds = allRounds.filter((round) => round.label !== 'Spiel um Platz 3');
             const thirdPlaceRound = allRounds.find((round) => round.label === 'Spiel um Platz 3');
             type BracketMatch = (typeof allRounds)[number]['matches'][number];
@@ -170,7 +211,7 @@ export function SpectatorPage() {
           <section className="prototype-modal player-games-modal" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
             <div className="player-games-modal-head"><h2>{selectedSwiss.name} · Partien</h2><button className="btn small" type="button" onClick={() => setSelectedSwiss(null)}>Schließen</button></div>
             <div className="player-games-list swiss-history-list"><div className="swiss-history-head" aria-hidden="true"><span>Runde</span><span>Gegner · Bilanz vor Runde / Aktuelle Bilanz</span><span>Ausgang</span><span>Ergebnis</span></div>{ownMatches.map((match) => {
-              const result = resultForMatchParticipant({ ...match, score: match.status === 'FINISHED' ? match.score : '–' }, selectedSwiss.name);
+              const result = resultForMatchParticipant(match.status==='FINISHED'?match:{...match,score:'–',sets:[],decision:undefined,decisionSide:undefined}, selectedSwiss.name);
               const opponent = match.sideA === selectedSwiss.name ? match.sideB : match.sideA;
               const roundNumber = Number(match.round.match(/\d+/)?.[0]) || 1;
               const opponentRecord = getSwissRecordBeforeRound(tournament, stage, opponent, roundNumber);

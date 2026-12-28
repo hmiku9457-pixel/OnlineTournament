@@ -1,3 +1,4 @@
+import {ParticipantName} from './Operations'
 import { useRef, useState } from 'react';
 import { formatShortSet } from '@/domain/shortSetNotation';
 import { parseScoreLine } from '@/domain/scoreLine';
@@ -59,7 +60,7 @@ export function QuickScore({ match, onSaved, onCompleted, onPreviewChange }: Spo
   return (
     <div className="quick-score">
       <label className="field">
-        Gesamtergebnis · aus Sicht von {match.sideA}
+        <span className="ep-perspective">Gesamtergebnis · aus Sicht von <ParticipantName name={match.sideA}/></span>
         <input
           ref={input}
           placeholder="z. B. 7 -8 10"

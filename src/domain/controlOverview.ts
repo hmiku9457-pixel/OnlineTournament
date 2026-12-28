@@ -8,6 +8,7 @@ export interface ControlMatchFilters {
 }
 
 interface FilterableMatch {
+  matchNumber?:string;
   id: string;
   status: string;
   phase: string;
@@ -24,7 +25,8 @@ export function filterControlMatches<T extends FilterableMatch>(
   return matches.filter((match) => {
     if (filters.phase && match.phase !== filters.phase) return false;
     if (filters.table && match.table !== filters.table) return false;
-    if (query && !`${match.sideA} ${match.sideB}`.toLocaleLowerCase('de-DE').includes(query)) return false;
+    const number=/^#?([0-9]{1,5})$/.exec(query)?.[1]?.padStart(5,'0')
+    if(query && !(number&&number===match.matchNumber) && (query.startsWith('#')||!`${match.sideA} ${match.sideB}`.toLocaleLowerCase('de-DE').includes(query))) return false;
     switch (filters.status) {
       case 'waiting': return match.status === 'WAITING';
       case 'live': return ['LIVE', 'READY', 'CONFIRMATION'].includes(match.status);

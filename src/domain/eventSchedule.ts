@@ -4,7 +4,7 @@ import type { Discipline } from '@/domain/types';
 import { initialPrestartPhases, hasStartedAnyStage } from '@/domain/prestartPhasePlanning';
 import { estimatePhaseMetrics, estimateKnockoutRoundMinutes, estimateRoundRobinRoundMinutes, type TournamentDurationPhaseInput } from '@/domain/tournamentCreation';
 import { sportScoring } from '@/domain/sportScoring';
-import { planningMinutesPerSet } from '@/domain/sports';
+import { configuredSetMinutes } from '@/domain/sports';
 import { buildPlannedTimeline, parseLocalDateTime, toLocalDateTime, validatePlannedSchedule, plannedTimelineConflicts, playingDayOverflowWarnings, plannedActiveBreakMinutes, type SchedulePhaseProposal } from '@/domain/tournamentSchedule';
 import { nextTournamentCalendarDate } from '@/domain/tournamentLocalTime';
 import { playingRounds } from '@/domain/playingDays';
@@ -26,7 +26,7 @@ interface PlanInput {
 function timelineFor(input:PlanInput){
  const timing=sportScoring(input.sport).mode==='score'
   ?{matchDurationMinutes:input.matchMinutes,venueTurnoverMinutes:input.turnover}
-  :{minutesPerSet:planningMinutesPerSet(input.sport)};
+  :{minutesPerSet:configuredSetMinutes(input.sport,input.matchMinutes)};
  return buildPlannedTimeline(input.scheduledStart,input.phases.map(p=>({
   ...p,estimatedMinutes:estimatePhaseMetrics(p,input.tables,timing).estimatedDurationMinutes,
   roundCount:playingRounds(p)||undefined,
@@ -58,7 +58,7 @@ function makePlan(input:PlanInput):EventPlan {
 function tournamentInput(t:DemoTournament,source:'local'|'online'):PlanInput{
  const ceremony=t.plannedSchedule?.find(x=>x.id==='award-ceremony');
  return {id:t.id,source,name:t.name,sport:t.sport,discipline:t.discipline,participants:t.participants,tables:t.tables,
-  scheduledStart:t.scheduledStart??'',phases:initialPrestartPhases(t),matchMinutes:t.matchDurationMinutes??15,turnover:t.venueTurnoverMinutes??0,
+  scheduledStart:t.scheduledStart??'',phases:initialPrestartPhases(t),matchMinutes:t.matchDurationMinutes??(sportScoring(t.sport).mode==='score'?15:configuredSetMinutes(t.sport)),turnover:t.venueTurnoverMinutes??0,
   ceremony:ceremony?.at??null,autoCeremony:ceremony?.autoTime===true,
   warnings:t.hasStarted?['Bereits gestartet: nur rechnerischer Plan, keine Live-Prognose.']:[]};
 }
@@ -66,7 +66,7 @@ export function eventPlanFromTournament(t:DemoTournament,source:'local'|'online'
 export function eventPlanFromDraft(item:SavedCreationDraft):EventPlan{
  const d=item.draft;
  return makePlan({id:item.id,source:'draft',name:d.name,sport:d.sport,discipline:d.discipline,participants:d.participants.length,tables:d.tables,
-  scheduledStart:d.scheduledDate+'T'+d.scheduledTime,phases:d.phaseDrafts,matchMinutes:Number(d.timedMatchMinutes)||15,turnover:Number(d.venueTurnoverMinutes)||0,
+  scheduledStart:d.scheduledDate+'T'+d.scheduledTime,phases:d.phaseDrafts,matchMinutes:sportScoring(d.sport).mode==='score'?Number(d.timedMatchMinutes)||15:configuredSetMinutes(d.sport,Number(d.ttMinutes)),turnover:Number(d.venueTurnoverMinutes)||0,
   ceremony:d.awardsEnabled?d.awardsAtOverride:null,autoCeremony:d.awardsEnabled&&!d.awardsAtOverride,
   warnings:['Gespeicherter Entwurf – noch kein steuerbares Turnier.',...(d.step<4||d.pendingDependentChange||d.rosterReviewRequired||d.reviewRequiredPhaseIds?.length?['Planung noch nicht vollständig geprüft.']:[])]});
 }
@@ -131,7 +131,7 @@ export function rescheduleEventTournament(t:DemoTournament,newStart:string,start
  const plannedSchedule=[...timeline.items,...other].sort((a,b)=>a.at.localeCompare(b.at));
  warnings.push(...validatePlannedSchedule(plannedSchedule));
  if(warnings.length)throw new Error(warnings[0]);
- const timing=sportScoring(t.sport).mode==='score'?{matchDurationMinutes:t.matchDurationMinutes??15,venueTurnoverMinutes:t.venueTurnoverMinutes??0}:{minutesPerSet:planningMinutesPerSet(t.sport)};
+ const timing=sportScoring(t.sport).mode==='score'?{matchDurationMinutes:t.matchDurationMinutes??15,venueTurnoverMinutes:t.venueTurnoverMinutes??0}:{minutesPerSet:configuredSetMinutes(t.sport,t.matchDurationMinutes)};
  const mins=phases.reduce((sum,p)=>sum+(p.type==='BREAK'?0:estimatePhaseMetrics(p,t.tables,timing).estimatedDurationMinutes),0)+plannedActiveBreakMinutes(timeline);
  const h=Math.floor(mins/60),m=mins%60;
  return {...t,scheduledStart:newStart,plannedSchedule,estimatedDuration:'ca. '+(h?h+'h'+(m?' '+m+'min':''):m+'min')};

@@ -899,6 +899,10 @@ export function getMockRuntimeMatches(tournament: DemoTournament): MockRuntimeMa
   return getMockStageMatches(tournament, currentStage).concat(playoffs);
 }
 
+export function storedResultIndex(){
+  return new Map(readResults().map(r=>[r.matchId,r]))
+}
+
 export function getMockStoredResult(matchId: string) {
   return readResults().find((item) => item.matchId === matchId);
 }

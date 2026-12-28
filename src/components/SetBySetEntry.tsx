@@ -1,3 +1,4 @@
+import {ParticipantName} from './Operations'
 import {commitResult} from '@/services/paperResult';
 import {QuickScore} from './QuickScore'
 import { useEffect, useMemo, useState } from 'react';
@@ -169,9 +170,9 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
       {quickOpen && <QuickScore key={quickKey} match={match} onSaved={onSaved} onCompleted={onCompleted} onPreviewChange={open => setQuickPreviewKey(open ? quickKey : '')}/>}
       {!quickPreview && <>
       <div className="set-entry-scoreline">
-        <span>{match.sideA}{sideARecord && <em className="swiss-record">{sideARecord}</em>}</span>
+        <span><ParticipantName name={match.sideA}/>{sideARecord && <em className="swiss-record">{sideARecord}</em>}</span>
         <strong>{alreadyFinished && match.score === 'W.O.' ? 'W.O.' : `${wins.a}:${wins.b}`}</strong>
-        <span>{match.sideB}{sideBRecord && <em className="swiss-record">{sideBRecord}</em>}</span>
+        <span><ParticipantName name={match.sideB}/>{sideBRecord && <em className="swiss-record">{sideBRecord}</em>}</span>
       </div>
 
       {playedSets.length > 0 && (
@@ -191,7 +192,7 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
       )}
 
       {!alreadyFinished && !needsFinalApproval && currentSetNumber <= match.bestOf && (
-        <MatchSetInput
+        <>{quickOpen&&<small>Einzelne Sätze erfassen</small>}<MatchSetInput
           sport={match.sport}
           bestOf={match.bestOf}
           setIndex={playedSets.length}
@@ -199,7 +200,7 @@ export function SetBySetEntry({ match, onSaved, onCompleted, compact = false, si
           onChange={setCurrentValue}
           onConfirm={confirmSet}
           compact={compact}
-        />
+        /></>
       )}
 
 

@@ -751,12 +751,15 @@ try {
     'removing the selected format deselects its card');
   const beforeManualContinuation = await recPage.locator('.wizard-side-summary').innerText();
   await recPage.getByRole('button',{name:/Individuell konfigurieren/}).click();
+  assert.equal(await recPage.locator(".format-settings-panel").count(),0);
+  await recPage.locator(".wizard-continue-button").click();
   await recPage.locator('.phase-wizard-step').waitFor();
   assert.equal(await recPage.getByRole('alertdialog', { name: 'Übernahme der Empfehlung bestätigen?' }).count(), 0);
   assert.ok(await recPage.locator('.phase-config').count() >= 1,
     'proceeding without a selection retains the existing manual phase plan');
   assert.ok(beforeManualContinuation.length > 0);
   await recPage.locator('.wizard-step').nth(2).click();
+  await recPage.getByRole('button',{name:'Planungsassistent',exact:true}).click();
   await recPage.locator('.format-toggle-group').getByLabel('K.-o.-Phase').check();
   // Make a chosen suggestion infeasible by requesting more days than it has
   // rounds. Its previously saved ID must not silently survive.
@@ -1874,6 +1877,7 @@ try {
   await folderToggle.click();
   assert.equal(await folder.locator('.sidebar-event-members .sidebar-live-item').count(),0);
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
+  await eventPage.getByRole('button',{name:'Zeitplanung',exact:true}).click();
   assert.equal(await chart.locator('.event-phase-bar').count(),6);
   await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
   const eventIndex=eventPage.getByRole('region',{name:'Gespeicherte Veranstaltungen',exact:true});
@@ -1890,6 +1894,7 @@ try {
   await eventPage.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
   assert.equal(await eventPage.getByLabel('Veranstaltung',{exact:true}).count(),0,'no event dropdown in detail');
   const eventToolbar=eventPage.getByRole('region',{name:'Veranstaltungen',exact:true});
+  await eventToolbar.getByRole('button',{name:'Veranstaltungsaktionen'}).click();
   await eventToolbar.getByRole('button',{name:'Veranstaltung bearbeiten',exact:true}).click();
   const editEvent=eventPage.getByRole('region',{name:'Veranstaltung bearbeiten',exact:true});
   await editEvent.waitFor();
@@ -2040,6 +2045,7 @@ try {
   console.log('[scenario] creation / independent test copy');
   // A test copy must be independently persisted, with remapped hall reservations.
   const sourceRecords=JSON.parse(await snapshot());
+  await eventPage.getByRole('button',{name:'Veranstaltungsaktionen'}).click();
   await eventPage.getByRole('button',{name:'Testkopie erstellen',exact:true}).click();
   const copyDialog=eventPage.getByRole('dialog',{name:'Veranstaltung kopieren',exact:true});
   await copyDialog.getByLabel('Name der Testkopie').fill('Ortsturnier Testlauf');
@@ -2116,6 +2122,7 @@ try {
   assert.equal(rejectedDuplicate,true,'store also rejects duplicate assignments');
   await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).click();
   await eventPage.getByRole('heading',{name:'Ortsturnier Testlauf',exact:true}).waitFor();
+  await eventToolbar.getByRole('button',{name:'Veranstaltungsaktionen'}).click();
   await eventToolbar.getByRole('button',{name:'Veranstaltung bearbeiten',exact:true}).click();
   await editEvent.waitFor();
   const ownChoices=editEvent.locator('.event-member-list input[type=checkbox]');
@@ -2195,7 +2202,7 @@ try {
   await central.locator('.event-live-table.occupied').first().waitFor();
   const [spectator]=await Promise.all([eventContext.waitForEvent('page'),eventPage.getByRole('link',{name:'Zuschaueransicht',exact:true}).click()]);
   await spectator.getByRole('heading',{name:'Ortsturnier 2030',exact:true}).waitFor();
-  await spectator.getByRole('button',{name:'Hallenanzeige',exact:true}).click();
+  await spectator.getByRole('heading',{name:/^Hallenplan/}).waitFor();
   assert.ok(await spectator.locator('.event-live-table.occupied').count()>0);
   assert.equal(await spectator.getByRole('button',{name:'Automatisch zuweisen',exact:true}).count(),0);
   await spectator.close();
@@ -2240,6 +2247,7 @@ try {
   // Permanent deletion requires typed confirmation and remains scoped.
   await eventPage.getByRole('link',{name:'Zurück zu Veranstaltungen',exact:true}).click();
   await eventIndex.getByRole('link',{name:'Ortsturnier Testlauf öffnen',exact:true}).click();
+  await eventPage.getByRole('button',{name:'Veranstaltungsaktionen'}).click();
   await eventPage.getByRole('button',{name:'Veranstaltung löschen',exact:true}).click();
   const deletion=eventPage.getByRole('dialog',{name:'Veranstaltung löschen?',exact:true});
   await deletion.waitFor();
@@ -2249,6 +2257,7 @@ try {
   assert.equal(await destructive.isDisabled(),true);
   await deletion.getByRole('button',{name:'Abbrechen',exact:true}).click();
   await deletion.waitFor({state:'hidden'});
+  await eventPage.getByRole('button',{name:'Veranstaltungsaktionen'}).click();
   await eventPage.getByRole('button',{name:'Veranstaltung löschen',exact:true}).click();
   await deletion.getByLabel('Auch alle zugeordneten Turniere und deren Ergebnisse löschen').check();
   await deletion.getByLabel('Bestätigung').fill('Löschen');
@@ -2262,6 +2271,7 @@ try {
   assert.ok(unassigned);
   await eventPage.getByRole('navigation',{name:'Turniernavigation'}).getByRole('link',{name:'Alle Turniere',exact:true}).click();
   const card=eventPage.locator('.dashboard-tournament-card').filter({has:eventPage.getByRole('link',{name:unassigned.name,exact:true})});
+  await card.getByRole('button',{name:'Weitere Turnieraktionen'}).click();
   await card.getByRole('button',{name:'Löschen',exact:true}).click();
   const deleteTournament=eventPage.getByRole('dialog',{name:'Turnier löschen?',exact:true});
   await deleteTournament.getByLabel('Bestätigung').fill('Löschen');

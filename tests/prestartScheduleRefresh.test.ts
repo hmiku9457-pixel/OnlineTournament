@@ -41,7 +41,7 @@ function sample(withBreak = false, manualCeremony = false) {
     breakMinutes: stage.type === 'BREAK' ? 15 : undefined,
   })));
   return createMockTournament({
-    name: 'Phasenprüfung', sport: 'table_tennis', discipline: 'SINGLES',
+    name: 'Phasenprüfung', sport: 'table_tennis', discipline: 'SINGLES', matchDurationMinutes: 5, // fixed historical timeline
     tables: 9, minimumMatches: 2, participantNames: Array.from({ length: 8 }, (_, i) => `Spieler ${i + 1}`),
     phases: stages, estimatedDurationMinutes: withBreak ? 40 : 25,
     scheduledStart: '2026-11-21T09:00',

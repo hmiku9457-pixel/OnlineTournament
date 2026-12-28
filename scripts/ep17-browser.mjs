@@ -68,19 +68,29 @@ try {
   await paperPrint(p);
   const screen = await ctx.newPage();
   await screen.goto(base + '#/live/event/' + id);
-  await button('Hallenanzeige', screen).click();
+  await screen.getByRole('heading',{name:/^Hallenplan/}).waitFor();
   await count(screen, tables, 2);
+  await screen.getByRole('heading',{name:'Zeitplan',exact:true}).waitFor();
+  assert.equal(await screen.locator('.ep-clock,.paper-lookup,.quick-score,.projection-sport progress').count(),0);
+  assert.equal(await p.locator('.event-live-table.occupied .ep-clock').count(),2);
+  await button('Karten').click();
+  assert.equal(await p.locator('.ep-floor .quick-score input').count(),2);
+  assert.equal(await p.locator('.ep-floor .current-set-entry-row input').count(),2);
+  await p.getByRole('button',{name:'Hallenplan darstellen'}).click();
+  await count(p,tables,2);
   const single = await ctx.newPage();
   await single.goto(base + '#/live/' + t);
   await single.locator('.spectator-shell').waitFor();
-  const initial = await single.locator('.spectator-shell').innerText();
-  const number=await p.locator(tables).first().locator('small').innerText();
+  const initial = await single.locator('.projection-sport').innerText();
+  const number=await p.locator(tables).first().locator('small').filter({hasText:/^#/}).innerText();
   const search=p.getByRole('textbox',{name:'Spielnummer',exact:true});
   await search.fill(number.split(' ')[0]);
   await search.press('Enter');
   await p.locator('.paper-result .quick-score input').waitFor();
   await p.locator('.paper-result').getByText('Schließen').click();
   await ctx.setOffline(true);
+  await screen.getByText(/Verbindung unterbrochen/).waitFor({timeout:5000});
+  await count(screen,tables,2);
   const quick = p.locator('.quick-score input');
   for (let n = 1; n >= 0; n--) {
     await p.locator(tables).first().click();
@@ -120,6 +130,7 @@ try {
     }
     await quick.press('Enter');
     if(n===1){
+      assert.equal(await p.getByText('Ergebnis wird gespeichert …').count(),0);
       await p.getByText('Ergebnis wird gespeichert …').waitFor();
       assert.equal(await p.locator(tables).count(),2);
       assert.equal(await screen.locator(tables).count(),2);
@@ -129,11 +140,12 @@ try {
     await count(screen, tables, n);
   }
   await single.waitForFunction(
-    (old) => document.querySelector('.spectator-shell').innerText !== old,
+    (old) => document.querySelector('.projection-sport').innerText !== old,
     initial,
     { timeout: 5000 },
   );
   await ctx.setOffline(false);
+  await screen.getByText(/Lokale Anzeige/).waitFor({timeout:5000});
   await button('Turnierleitung').click();
   await button('Abschlusskontrolle').click();
   const checks = '.control-approval-check';

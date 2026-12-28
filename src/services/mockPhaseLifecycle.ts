@@ -13,7 +13,7 @@ import { getRuntimeParticipantNames } from '@/services/mockParticipants';
 import { getGroupAssignments, compactStartedGroupAssignments, freezeKnockoutDraw } from '@/services/mockDrawStore';
 import { isParticipantWithdrawn } from '@/services/mockWithdrawals';
 import { estimatePhaseMetrics } from '@/domain/tournamentCreation';
-import { planningMinutesPerSet } from '@/domain/sports';
+import { configuredSetMinutes } from '@/domain/sports';
 import { sportScoring } from '@/domain/sportScoring';
 
 const PHASE_KEY = 'online-tournament:mock-phase-lifecycle:v1';
@@ -331,7 +331,7 @@ export function startStage(tournament: DemoTournament, stage: TournamentStage, p
     const timing = scoring.mode === 'score'
       ? { matchDurationMinutes: tournament.matchDurationMinutes ?? 15,
           venueTurnoverMinutes: tournament.venueTurnoverMinutes ?? 0 }
-      : { minutesPerSet: planningMinutesPerSet(tournament.sport) };
+      : { minutesPerSet: configuredSetMinutes(tournament.sport,tournament.matchDurationMinutes) };
     const baseline = estimatePhaseMetrics({
       type: 'GROUPS', entrantCount: entrants.length, groupCount: groups, bestOf: stage.bestOf,
     }, tournament.tables, timing).estimatedDurationMinutes;

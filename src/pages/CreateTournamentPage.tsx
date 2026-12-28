@@ -477,7 +477,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
         name: t.name, scheduledDate: t.scheduledStart?.slice(0, 10) ?? '',
         scheduledTime: t.scheduledStart?.slice(11, 16) ?? '09:00',
         useCurrentTime: false, sport: sportId, discipline: t.discipline,
-        timedMatchMinutes: String(t.matchDurationMinutes ?? 15),
+        ttMinutes:String(t.matchDurationMinutes??7), timedMatchMinutes: String(t.matchDurationMinutes ?? 15),
         venueTurnoverMinutes: String(t.venueTurnoverMinutes ?? 0),
         tables: t.tables, customTables: true, venueLayoutEnabled: Boolean(t.venueLayout),
         venueLayout: t.venueLayout ?? createVenueLayout(t.tables),
@@ -642,9 +642,11 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const timedSport = sportScoring(sport).mode === 'score';
   const [timedMatchMinutes, setTimedMatchMinutes] = useState(restoredDraft?.timedMatchMinutes ?? '');
   const [venueTurnoverMinutes, setVenueTurnoverMinutes] = useState(restoredDraft?.venueTurnoverMinutes ?? '');
-  const validMatchDuration = !timedSport || (timedMatchMinutes.trim() !== '' && Number.isInteger(Number(timedMatchMinutes)) && Number(timedMatchMinutes) > 0 && Number(timedMatchMinutes) <= 1440);
+  const [ttMinutes, setTtMinutes] = useState(restoredDraft?.ttMinutes ?? String(planningMinutesPerSet('table_tennis')));
+  const isTT=sport==='table_tennis';
+  const validMatchDuration = isTT ? Number.isSafeInteger(Number(ttMinutes)) && Number(ttMinutes)>0 && Number(ttMinutes)<=1440 : !timedSport || (timedMatchMinutes.trim() !== '' && Number.isInteger(Number(timedMatchMinutes)) && Number(timedMatchMinutes) > 0 && Number(timedMatchMinutes) <= 1440);
   const validTurnover = !timedSport || venueTurnoverMinutes.trim() === '' || (Number.isInteger(Number(venueTurnoverMinutes)) && Number(venueTurnoverMinutes) >= 0 && Number(venueTurnoverMinutes) <= 240);
-  const matchDurationMinutes = timedSport ? Number(timedMatchMinutes) || 15 : planningMinutesPerSet(sport);
+  const matchDurationMinutes = timedSport ? Number(timedMatchMinutes) || 15 : isTT ? Number(ttMinutes)||7 : planningMinutesPerSet(sport);
   const breakMinutes = timedSport ? Number(venueTurnoverMinutes) || 0 : 0;
   const [discipline, setDiscipline] = useState<Discipline>(restoredDraft?.discipline ?? 'SINGLES');
   const selectedDisciplineValid = availableDisciplines.some((option) => option.value === discipline);
@@ -786,6 +788,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const [editingParticipantId, setEditingParticipantId] = useState<string | null>(restoredDraft?.editingParticipantId ?? null);
   const [minimumMatches, setMinimumMatches] = useState(restoredDraft?.minimumMatches ?? 4);
   const [customMinimumMatches, setCustomMinimumMatches] = useState(restoredDraft?.customMinimumMatches ?? false);
+  const [assisted,setAssisted] = useState(restoredDraft?.assisted ?? true);
   const [selectedRecommendationId, setSelectedRecommendationId] = useState<string | null>(restoredDraft?.selectedRecommendationId ?? null);
   const [phaseDrafts, setPhaseDrafts] = useState<PhaseDraft[]>(restoredDraft?.phaseDrafts.map((phase) => ({
     ...phase, breakUntilDate: phase.breakUntilDate ?? '', inlineBreakUntilDate: phase.inlineBreakUntilDate ?? '', dayBreaks: phase.dayBreaks ?? [],
@@ -1049,7 +1052,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     sport, discipline, timedMatchMinutes, venueTurnoverMinutes, tables,
     customTables, venueLayoutEnabled, venueLayout, venueLayoutCustomized, participants, participantForm,
     editingParticipantId, rosterReviewRequired, minimumMatches, customMinimumMatches, phaseDrafts, reviewRequiredPhaseIds,
-    selectedRecommendationId, enabledSystems, maxGroups, maxSwissRounds,
+    ttMinutes, assisted, selectedRecommendationId, enabledSystems, maxGroups, maxSwissRounds,
     knockoutQualifierCount, preferredDurationMinutes, preferredEarlierDaysMinutes,
     preferredTimePriority, preferredFixedEndAt, tournamentMode, plannedDays, awardsEnabled,
     pendingDependentChange: pendingPhaseChange, timeValuesReviewRequired,
@@ -1059,7 +1062,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     sport, discipline, timedMatchMinutes, venueTurnoverMinutes, tables,
     customTables, venueLayoutEnabled, venueLayout, venueLayoutCustomized, participants, participantForm,
     editingParticipantId, rosterReviewRequired, minimumMatches, customMinimumMatches, phaseDrafts, reviewRequiredPhaseIds,
-    selectedRecommendationId, enabledSystems, maxGroups, maxSwissRounds,
+    ttMinutes, assisted, selectedRecommendationId, enabledSystems, maxGroups, maxSwissRounds,
     knockoutQualifierCount, preferredDurationMinutes, preferredEarlierDaysMinutes,
     preferredTimePriority, preferredFixedEndAt, tournamentMode, plannedDays, awardsEnabled, awardsAtOverride,
     pendingPhaseChange, timeValuesReviewRequired, prestartCeremonyAt, prestartManualCeremony,
@@ -1311,7 +1314,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       start: scheduledStart, days: tournamentMode === 'single' ? 1 : plannedDays,
       participants: participantCount, tableCount: tables,
       timing: timedSport ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes }
-        : { minutesPerSet: planningMinutesPerSet(sport) },
+        : { minutesPerSet: matchDurationMinutes },
       bestOfFor: (type) => phaseBestOfForSport(sport, type),
       awardsEnabled, awardsAtOverride,
     }),
@@ -1616,7 +1619,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     if (tournamentMode !== 'multi') return created;
     const timing = timedSport
       ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes }
-      : { minutesPerSet: planningMinutesPerSet(sport) };
+      : { minutesPerSet: matchDurationMinutes };
     const proposal = distributePlayingDays(created, plannedDays, scheduledDate, tables, timing,
       (entrants) => {
         const pause = phaseDraftFromTemplate(
@@ -1631,7 +1634,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const automaticDayPlan = useMemo(() => {
     if (tournamentMode !== 'multi' || !phaseDrafts.some((phase) => phase.type !== 'BREAK')) return null;
     const timing = timedSport ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes }
-      : { minutesPerSet: planningMinutesPerSet(sport) };
+      : { minutesPerSet: matchDurationMinutes };
     const source = phaseDrafts.find((phase) => phase.type !== 'BREAK')!;
     const ids = new Set(phaseDrafts.map((phase) => phase.id));
     let sequence = 0;
@@ -2413,7 +2416,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       breakMinutes: phase.breakMinutes,
     }, tables, timedSport
       ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes }
-      : { minutesPerSet: planningMinutesPerSet(sport) })),
+      : { minutesPerSet: matchDurationMinutes })),
     [phaseDrafts, tables, timedSport, matchDurationMinutes, breakMinutes, sport],
   );
 
@@ -2433,10 +2436,10 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     roundCount: playingRounds(phase) || undefined,
     roundDurationsMinutes: phase.type === 'KNOCKOUT'
       ? estimateKnockoutRoundMinutes(phase.entrantCount, tables, phase.bestOf, phase.knockoutBestOf,
-        timedSport ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes } : { minutesPerSet: planningMinutesPerSet(sport) })
+        timedSport ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes } : { minutesPerSet: matchDurationMinutes })
       : phase.type === 'GROUPS' || phase.type === 'ROUND_ROBIN'
         ? estimateRoundRobinRoundMinutes(phase.type, phase.entrantCount, phase.groupCount, tables, phase.bestOf,
-          timedSport ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes } : { minutesPerSet: planningMinutesPerSet(sport) })
+          timedSport ? { matchDurationMinutes, venueTurnoverMinutes: breakMinutes } : { minutesPerSet: matchDurationMinutes })
         : undefined,
     inlineBreakAfterRound: phase.inlineBreakAfterRound,
     inlineBreakKind: phase.inlineBreakKind,
@@ -2513,7 +2516,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       {!prestart ? <header className="page-head creation-page-head">
         <div className="creation-page-heading">
           <h1>{savedDraftId ? 'Turnierentwurf bearbeiten' : 'Turnier erstellen'}</h1>
-          <p className="muted">Schritt {step} von 5 · Einstellungen bleiben erhalten und können jederzeit über die bereits erreichten Schritte geändert werden.</p>
+          <button className="ep-info" type="button" popoverTarget="wizard-info" aria-label="Hinweise zur Schrittnavigation">i</button><div className="ep-hint" id="wizard-info" popover="auto">Einstellungen bleiben erhalten und können über die bereits erreichten Schritte geändert werden.</div>
           {draftSaveFailed && (
             <p className="creation-draft-error" role="alert">
               Temporäre Wiederherstellung im aktuellen Tab fehlgeschlagen. Bitte Browser-Speicher prüfen.
@@ -2657,46 +2660,6 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                       : 'Wähle zwischen Einzel und Doppel. Die Wettbewerbsart bestimmt, wie du Teilnehmer erfasst.'}
                 </span>
               </div>
-              <div className="field full" id="wizard-surface-count">
-                <label>Anzahl {sport ? venue.plural : 'Spielflächen'} <span className="wizard-required-mark" aria-hidden="true">*</span></label>
-                <NumberChoice
-                  ariaLabel={`Anzahl ${sport ? venue.plural : 'Spielflächen'} (Pflichtfeld)`}
-                  value={tables}
-                  presets={Array.from({ length: 12 }, (_, index) => index + 1)}
-                  custom={customTables}
-                  customMinimum={13}
-                  customMaximum={9999}
-                  onPreset={(value) => { setTables(value); setCustomTables(false); }}
-                  onCustom={() => { setCustomTables(true); setTables((current) => current > 12 ? current : 13); }}
-                  onCustomValue={setTables}
-                />
-                <span className="field-hint">Wie viele Spielflächen können gleichzeitig genutzt werden? Die Anzahl beeinflusst die geschätzte Turnierdauer.</span>
-              </div>
-            </div>
-            <div className="venue-optional wizard-venue-choice" id="wizard-venue-layout">
-              <div className="wizard-venue-choice-head">
-                <div>
-                  <h3>Eigenes Hallenlayout gestalten <span className="wizard-optional-tag">Optional</span></h3>
-                  <p className="muted">Ordne deine {venue.plural} individuell in einem grafischen Raster an. Kein Upload erforderlich. Ohne eigenes Layout werden die Spielflächen automatisch nummeriert und zugewiesen.</p>
-                </div>
-                <label className="format-toggle wizard-venue-toggle" title={venueLayoutEnabled ? 'Individuellen Spielflächenplan deaktivieren' : 'Individuellen Spielflächenplan aktivieren'}>
-                  <strong>{venueLayoutEnabled ? 'Aktiviert' : 'Aktivieren'}</strong>
-                  <input type="checkbox" role="switch" aria-label="Individueller Spielflächenplan" checked={venueLayoutEnabled} onChange={(event) => { setVenueLayoutEnabled(event.target.checked); if (event.target.checked) setVenueLayoutEditorOpen(true); }} />
-                </label>
-              </div>
-              {venueLayoutEnabled && (
-                <>
-                  <div className="wizard-venue-choice-actions">
-                    <span className="muted">{venue.plural}: {tables} · Raster: {venueLayout.columns} × {venueLayout.rows}</span>
-                    <button className="btn small" type="button" aria-expanded={venueLayoutEditorOpen}
-                      onClick={() => setVenueLayoutEditorOpen((current) => !current)}>
-                      {venueLayoutEditorOpen ? 'Plan einklappen' : 'Plan bearbeiten'}
-                    </button>
-                  </div>
-                  {venueLayoutEnabled && !venueLayoutValid && <p role="alert" className="field-error">{validateVenueLayout(venueLayout, tables).join(' ')}</p>}
-                  {venueLayoutEditorOpen && <VenueLayoutEditor layout={venueLayout} tableCount={tables} sport={sport} onChange={(next) => { setVenueLayout(next); setVenueLayoutCustomized(JSON.stringify(next) !== JSON.stringify(createVenueLayout(tables))); }} />}
-                </>
-              )}
             </div>
             <div className="wizard-game-settings" id="wizard-game-settings">
               <div className="wizard-game-settings-heading">
@@ -2721,8 +2684,8 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               </div>
               <div className="field match-timing-fields">
                 <label htmlFor="match-duration">{timedSport ? <>Spieldauer (Minuten) <span className="wizard-required-mark" aria-hidden="true">*</span></> : 'Satzdauer (Minuten)'}</label>
-                <input id="match-duration" type="number" min="1" step="1" required={timedSport} value={timedSport ? timedMatchMinutes : planningMinutesPerSet(sport)} disabled={!timedSport} placeholder={timedSport ? 'Pflichtfeld – z. B. 12' : undefined} onChange={(event) => setTimedMatchMinutes(event.target.value)} />
-                {!timedSport && <span className="field-hint">Automatischer Planungswert: {planningMinutesPerSet(sport)} Minuten pro Satz. Dieser Wert wird für die Dauerprognose verwendet.</span>}
+                <input id="match-duration" type="number" min="1" step="1" required={timedSport} value={timedSport ? timedMatchMinutes : isTT ? ttMinutes : matchDurationMinutes} disabled={!timedSport&&!isTT} placeholder={timedSport ? 'Pflichtfeld – z. B. 12' : undefined} onChange={(event) => isTT?setTtMinutes(event.target.value):setTimedMatchMinutes(event.target.value)} />
+                {!timedSport && <span className="field-hint">Planungswert: {matchDurationMinutes} Minuten pro Satz. Dieser Wert wird für die Dauerprognose verwendet.</span>}
                 {timedSport && <>
                   <span className="field-hint">Geplante Dauer eines Spiels in vollen Minuten. Sie wird für die Zeitprognose verwendet.</span>
                   <label htmlFor="venue-turnover">Wechselpuffer inklusive Freigabe der Spielfläche (Minuten) <span className="wizard-optional-tag">Optional</span></label>
@@ -2740,6 +2703,46 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </>}
               </div>
             </div>
+            </div>
+              <div className="field full" id="wizard-surface-count">
+                <label>Anzahl {sport ? venue.plural : 'Spielflächen'} <span className="wizard-required-mark" aria-hidden="true">*</span></label>
+                <NumberChoice
+                  ariaLabel={`Anzahl ${sport ? venue.plural : 'Spielflächen'} (Pflichtfeld)`}
+                  value={tables}
+                  presets={Array.from({ length: 12 }, (_, index) => index + 1)}
+                  custom={customTables}
+                  customMinimum={13}
+                  customMaximum={9999}
+                  onPreset={(value) => { setTables(value); setCustomTables(false); }}
+                  onCustom={() => { setCustomTables(true); setTables((current) => current > 12 ? current : 13); }}
+                  onCustomValue={setTables}
+                />
+                <span className="field-hint">Wie viele Spielflächen können gleichzeitig genutzt werden? Die Anzahl beeinflusst die geschätzte Turnierdauer.</span>
+              </div>
+                        <div className="venue-optional wizard-venue-choice" id="wizard-venue-layout">
+              <div className="wizard-venue-choice-head">
+                <div>
+                  <h3>Eigenes Hallenlayout gestalten <span className="wizard-optional-tag">Optional</span></h3>
+                  <p className="muted">Ordne deine {venue.plural} individuell in einem grafischen Raster an. Kein Upload erforderlich. Ohne eigenes Layout werden die Spielflächen automatisch nummeriert und zugewiesen.</p>
+                </div>
+                <label className="format-toggle wizard-venue-toggle" title={venueLayoutEnabled ? 'Individuellen Spielflächenplan deaktivieren' : 'Individuellen Spielflächenplan aktivieren'}>
+                  <strong>{venueLayoutEnabled ? 'Aktiviert' : 'Aktivieren'}</strong>
+                  <input type="checkbox" role="switch" aria-label="Individueller Spielflächenplan" checked={venueLayoutEnabled} onChange={(event) => { setVenueLayoutEnabled(event.target.checked); if (event.target.checked) setVenueLayoutEditorOpen(true); }} />
+                </label>
+              </div>
+              {venueLayoutEnabled && (
+                <>
+                  <div className="wizard-venue-choice-actions">
+                    <span className="muted">{venue.plural}: {tables} · Raster: {venueLayout.columns} × {venueLayout.rows}</span>
+                    <button className="btn small" type="button" aria-expanded={venueLayoutEditorOpen}
+                      onClick={() => setVenueLayoutEditorOpen((current) => !current)}>
+                      {venueLayoutEditorOpen ? 'Plan einklappen' : 'Plan bearbeiten'}
+                    </button>
+                  </div>
+                  {venueLayoutEnabled && !venueLayoutValid && <p role="alert" className="field-error">{validateVenueLayout(venueLayout, tables).join(' ')}</p>}
+                  {venueLayoutEditorOpen && <VenueLayoutEditor layout={venueLayout} tableCount={tables} sport={sport} onChange={(next) => { setVenueLayout(next); setVenueLayoutCustomized(JSON.stringify(next) !== JSON.stringify(createVenueLayout(tables))); }} />}
+                </>
+              )}
             </div>
           </section>
         )}
@@ -2950,10 +2953,16 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               <span className="format-info-tag" title="Dieser Planungswert wird zur Schätzung der Turnierdauer verwendet.">
                 {timedSport
                   ? `Planungswert: ${matchDurationMinutes} Min./Spiel${breakMinutes ? ` + ${breakMinutes} Min. Wechselzeit` : ''}`
-                  : `Planungswert: ${planningMinutesPerSet(sport)} Min./Satz`}
+                  : `Planungswert: ${matchDurationMinutes} Min./Satz`}
               </span>
             </div>
 
+            <div className="ep-switch" role="group" aria-label="Konfigurationsmodus">
+              <button type="button" aria-pressed={!assisted} onClick={()=>{setAssisted(false);setSelectedRecommendationId(null)}}>Individuell konfigurieren</button>
+              <button type="button" aria-pressed={assisted} onClick={()=>setAssisted(true)}>Planungsassistent</button>
+            </div>
+                <details className="wizard-system-guide"><summary>Turniersysteme erklärt – was bedeutet Schweizer System?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
+            {!assisted ? <p>Im nächsten Schritt legst du die Phasen und ihre Reihenfolge selbst fest.</p> :
             <div className="format-step-layout">
               <aside className="format-settings-panel">
                 <div className="format-settings-head">
@@ -3117,11 +3126,6 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </div>
               </aside>
               <div className="recommendation-list">
-                <button type="button" className="card wizard-manual-choice" onClick={()=>{setSelectedRecommendationId(null);applyStepNavigation(4,false,true);}}>
-                  <strong>Individuell konfigurieren →</strong><span>Turnierphasen selbst zusammenstellen – ohne Empfehlung.</span>
-                  {phaseDrafts.length>0&&<small>Dein bisheriger Phasenplan bleibt erhalten.</small>}
-                </button>
-                <details className="wizard-system-guide"><summary>Turniersysteme erklärt – was bedeutet Schweizer System?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
                 <h3 className="recommendation-section-title">Vorschläge (optional)</h3>
                 <p className="field-hint">Erneut klicken zum Abwählen. Die Vorlage wird erst beim Wechsel zu Schritt 4 übernommen.</p>
                 {recommendations.length === 0 && (
@@ -3213,7 +3217,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 })}
               </div>
 
-            </div>
+            </div>}
           </section>
         )}
 
@@ -3222,10 +3226,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             <h2>Phasen konfigurieren</h2>
             <p className="muted">Ordne deine Phasen an und öffne bei Bedarf die Einstellungen.</p>
             <details className="wizard-system-guide"><summary>Turniersysteme erklärt – was bedeutet Schweizer System?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
-            {!selectedRecommendation && <div className="callout" role="status">
-              Du stellst dein Turnier jetzt selbst zusammen. Füge unten die gewünschten Phasen hinzu oder gehe einen Schritt zurück, um eine Turnierempfehlung als Grundlage zu wählen.
-            </div>}
-            <p className="field-hint">Zeitplaneinträge: {countCreationScheduleEntries(phaseDrafts, awardsEnabled)} von {MAX_CREATION_SCHEDULE_ENTRIES} möglich (Pausen und Fortsetzungen eingeschlossen).</p>
+            {!selectedRecommendation && <span className="callout ep-individual" title="Alternativ kannst du im vorherigen Schritt eine Empfehlung wählen.">Du stellst dein Turnier jetzt selbst zusammen</span>}
             {phaseLimitError && <p className="field-error" role="alert">{phaseLimitError}</p>}
             {!prestart && !canCreate && (
               <div className="wizard-schedule-errors" role="alert">
@@ -3235,7 +3236,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                     ...(!phaseConfigurationValid ? ['Prüfe Phasentypen, Phasennamen, Runden und Pauseneinstellungen.'] : []),
                     ...(!phaseEntrantsValid ? ['Die Anzahl der Teilnehmer oder Qualifikationsplätze ist in mindestens einer Phase ungültig.'] : []),
                     ...(!overnightDatesValid ? ['Mindestens ein Fortsetzungsdatum muss nach dem Ende der vorherigen Phase liegen.'] : []),
-                    ...(reviewRequiredPhaseIds.length ? ['Bestätige die Prüfung aller automatisch angepassten Phasen.'] : []),
+                    ...(reviewRequiredPhaseIds.length ? ['Teilnehmerzahl geändert. Bitte die markierten Phasen einzeln prüfen und bestätigen.'] : []),
                     ...(!venueLayoutValid ? ['Der Spielflächenplan muss in den Grunddaten korrigiert werden.'] : []),
                     ...(!basicsValid ? ['Bitte die Grunddaten in Schritt 1 prüfen.'] : []),
                     ...(!participantsValid ? ['Bitte die Teilnehmerliste in Schritt 2 prüfen.'] : [])])]
@@ -3244,7 +3245,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               </div>
             )}
             {groupRecommendationNotice && <div className="callout" role="status">{groupRecommendationNotice} Die bisherige Einstellung bleibt erhalten; über „Empfehlung übernehmen“ kannst du sie ändern.</div>}
-            {reviewRequiredPhaseIds.length > 0 && <div className="callout" role="alert">
+            {(prestart || canCreate) && reviewRequiredPhaseIds.length > 0 && <div className="callout" role="alert">
               Einige Qualifikationswerte oder Rundeneinstellungen wurden nach einer Änderung der Teilnehmerzahl verkleinert. Bitte die markierten Phasen kontrollieren und einzeln als geprüft bestätigen.
             </div>}
 
@@ -3288,7 +3289,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
 
                 <div className="phase-add-panel phase-add-compact">
                   <div>
-                    <strong>{phaseDrafts.length ? 'Phasenreihenfolge' : 'Erste Phase hinzufügen'}</strong>
+                    <strong>{phaseDrafts.length ? 'Phasenreihenfolge' : 'Erste Phase hinzufügen'}</strong><small title="Pausen und Fortsetzungen eingeschlossen">{countCreationScheduleEntries(phaseDrafts, awardsEnabled)} / {MAX_CREATION_SCHEDULE_ENTRIES} Einträge</small>
                     <span className="muted">{phaseDrafts.length
                       ? 'Per Griff verschieben · Zwischen den Phasen über + einfügen · K.-o. bleibt zuletzt.'
                       : 'Wähle ein Turniersystem für die erste Phase.'}</span>
@@ -3941,15 +3942,9 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             <div className="creation-review-heading">
               <div>
                 <h2>Zusammenfassung</h2>
-                <p className="muted">Prüfe deine Turnierdaten. Über die bisherigen Schritte kannst du Angaben jederzeit korrigieren.</p>
+                {!legacyTest && <small className="creation-storage-selector">{cloud?'Automatischer Abgleich mit deinem Konto':'Auf diesem Gerät gespeichert'}</small>}
               </div>
               <div className="creation-review-toolbar">
-                <div className="creation-review-edit-actions" aria-label="Einstellungen bearbeiten">
-                  <button className="btn small" type="button" onClick={() => navigateToStep(1)}>Grunddaten</button>
-                  <button className="btn small" type="button" onClick={() => navigateToStep(2)}>Teilnehmer</button>
-                  <button className="btn small" type="button" onClick={() => navigateToStep(3)}>Turnierform</button>
-                  <button className="btn small" type="button" onClick={() => navigateToStep(4)}>Phasen</button>
-                </div>
                 <div className="creation-review-final-actions">
                   <button className="btn" type="button" onClick={goBack}>← Zurück</button>
                   <button className="btn primary wizard-create-button" type="button" onClick={() => { void submitTournament(); }}
@@ -3958,8 +3953,8 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </div>
               </div>
             </div>
-            <div className="creation-storage-selector">
-              {!legacyTest?<span className="creation-storage-hint">{cloud?'Automatischer Abgleich mit deinem Konto':'Auf diesem Gerät gespeichert'}</span>:<>
+            <div className={legacyTest?"creation-storage-selector":"ep-creation-status"}>
+              {!legacyTest?null:<>
               <div className="creation-storage-row">
                 <span className="creation-storage-label">Speicherort</span>
                 <div className="creation-storage-options" role="group" aria-label="Speicherort" aria-describedby="creation-storage-hint">
@@ -4001,24 +3996,21 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 <strong>{name.trim() || 'Turniername offen'}</strong>
                 <small>{sportOptions.find((option) => option.id === sport)?.label ?? 'Sportart offen'} · {disciplineLabel(discipline)}</small>
               </div>
+              <dl className="ep-metrics"><div><dt>Teilnehmer</dt><dd>{participantCount} {discipline === 'TEAMS' ? 'Mannschaften' : discipline === 'DOUBLES' ? 'Doppel' : 'Spieler'}</dd></div><div><dt>Geplante Spiele</dt><dd>{phaseEstimates.reduce((total, estimate) => total + estimate.estimatedMatches, 0)}</dd></div><div><dt>{venue.plural}</dt><dd>{tables}</dd></div><div><dt>Dauer inkl. Pausen</dt><dd>{formatDuration(estimatedTournamentDurationMinutes)}</dd></div></dl>
               <dl className="creation-review-facts">
-                <div><dt>Geplanter Beginn</dt><dd>{isValidLocalDateTime(scheduledStart) ? formatPlannedDateTime(scheduledStart) : 'Noch offen'}</dd></div>
-                <div><dt>Teilnehmer</dt><dd>{participantCount} {discipline === 'TEAMS' ? 'Mannschaften' : discipline === 'DOUBLES' ? 'Doppel' : 'Spieler'}</dd></div>
-                <div><dt>Spielflächen</dt><dd>{tables} {venue.plural} · {venueLayoutEnabled ? 'Individueller Plan' : 'Automatische Nummerierung'}</dd></div>
+                <div><dt>Hallenlayout</dt><dd>{venueLayoutEnabled ? 'Individueller Plan' : 'Automatische Nummerierung'}</dd></div>
                 {timedSport && <div><dt>Wechselpuffer</dt><dd>{breakMinutes} Min. pro Spielfläche</dd></div>}
                 <div><dt>Mindestspiele</dt><dd>{minimumMatches} pro Teilnehmer</dd></div>
                 <div><dt>Turniermodus</dt><dd>{tournamentMode === 'multi' ? `Mehrtägig · ${plannedDays} Spieltage` : 'Eintägig'}</dd></div>
                 {timedSport && <div><dt>Spielzeit je Begegnung</dt><dd>{matchDurationMinutes} Min.</dd></div>}
                 <div><dt>Turnierphasen</dt><dd>{phaseDrafts.filter((phase) => phase.type !== 'BREAK').length} Wettkampfphasen · {phaseDrafts.filter((phase) => phase.type === 'BREAK').length} {phaseDrafts.filter((phase) => phase.type === 'BREAK').length === 1 ? 'Pause' : 'Pausen'}</dd></div>
-                <div><dt>Geplante Spiele</dt><dd>{phaseEstimates.reduce((total, estimate) => total + estimate.estimatedMatches, 0)}</dd></div>
               </dl>
               <div className="creation-review-timing">
                 <div><span>Geplante Spieltage</span><strong>{configuredPlayingDays(phaseDrafts)} von {tournamentMode === 'multi' ? plannedDays : 1}</strong></div>
                 <div><span>Voraussichtliche Spielzeit</span><strong>ca. {formatDuration(estimatedPlayingMinutes)}</strong></div>
                 <div><span>Geplante Unterbrechungen</span><strong>{formatDuration(estimatedBreakMinutes)}</strong></div>
-                <div><span>Aktive Turnierdauer inkl. Pausen</span><strong>{formatDuration(estimatedTournamentDurationMinutes)}</strong></div>
-                <div><span>Voraussichtliches Ende</span><strong>{plannedTimeline.estimatedEnd ? formatPlannedDateTime(plannedTimeline.estimatedEnd) : 'Noch offen'}</strong></div>
               </div>
+              <div className="ep-axis"><div><span>Geplanter Beginn</span><strong>{isValidLocalDateTime(scheduledStart) ? formatPlannedDateTime(scheduledStart) : 'Noch offen'}</strong></div><div><span>Aktive Turnierdauer inkl. Pausen</span><strong>{formatDuration(estimatedTournamentDurationMinutes)}</strong></div><div><span>Voraussichtliches Ende</span><strong>{plannedTimeline.estimatedEnd ? formatPlannedDateTime(plannedTimeline.estimatedEnd) : 'Noch offen'}</strong></div></div>
             </div>
             <PlannedScheduleEditor
               scheduledStart={scheduledStart}
@@ -4152,7 +4144,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               {plannedTimeline.estimatedEnd && <span>Voraussichtliches Ende <strong>{formatPlannedDateTime(plannedTimeline.estimatedEnd)}</strong></span>}
             </div>
           )}
-          {phaseDrafts.length > 0 && <small>Unverbindliche Planung mit {timedSport ? `${matchDurationMinutes} Min. je Spiel` : `${planningMinutesPerSet(sport)} Min. je Satz`}. Zusätzliche Verzögerungen bei der Rundenfreigabe sind nicht enthalten.</small>}
+          {phaseDrafts.length > 0 && <small>Unverbindliche Planung mit {timedSport ? `${matchDurationMinutes} Min. je Spiel` : `${matchDurationMinutes} Min. je Satz`}. Zusätzliche Verzögerungen bei der Rundenfreigabe sind nicht enthalten.</small>}
           {plannedTimeline.warnings.length > 0 && <small>⚠ Die Pausenplanung enthält einen Zeitkonflikt, der vor Erstellung korrigiert werden muss.</small>}
         </div>
         {minimumMatchesShortfall > 0 && (

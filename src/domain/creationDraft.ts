@@ -49,6 +49,8 @@ export interface CreationDraft {
   useCurrentTime: boolean;
   sport: string;
   discipline: Discipline;
+  assisted?: boolean;
+  ttMinutes?: string;
   timedMatchMinutes: string;
   venueTurnoverMinutes: string;
   tables: number;
@@ -111,6 +113,8 @@ export function validDraft(value: unknown): value is CreationDraft {
     && typeof data.useCurrentTime === 'boolean'
     && typeof data.sport === 'string'
     && ['SINGLES', 'DOUBLES', 'TEAMS'].includes(String(data.discipline))
+    && (data.assisted === undefined || typeof data.assisted==='boolean')
+    && (data.ttMinutes===undefined || typeof data.ttMinutes==='string')
     && typeof data.timedMatchMinutes === 'string' && typeof data.venueTurnoverMinutes === 'string'
     && typeof data.tables === 'number' && Number.isInteger(data.tables) && data.tables >= 1 && data.tables <= 9999
     && typeof data.customTables === 'boolean' && typeof data.venueLayoutEnabled === 'boolean'

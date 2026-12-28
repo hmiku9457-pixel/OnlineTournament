@@ -15,7 +15,7 @@ import { isParticipantWithdrawn, removeParticipantWithdrawal } from '@/services/
 import { reconcilePrestartDraws, clearPrestartTournamentDraws } from '@/services/mockDrawStore';
 import type { VenueLayout } from '@/domain/venueLayout';
 import { validateTournamentCreation } from '@/domain/validateTournamentCreation';
-import { disciplineLabel, getSportLabel, planningMinutesPerSet } from '@/domain/sports';
+import { disciplineLabel, getSportLabel, configuredSetMinutes } from '@/domain/sports';
 import { sportScoring } from '@/domain/sportScoring';
 import { estimatePhaseMetrics, estimateKnockoutRoundMinutes } from '@/domain/tournamentCreation';
 import { playingRounds } from '@/domain/playingDays';
@@ -359,7 +359,7 @@ export function buildNewTournament(input: CreateMockTournamentInput): DemoTourna
     isLocalPrototype: true,
     hasStarted: false,
     venueLayout: input.venueLayout,
-    matchDurationMinutes: input.matchDurationMinutes ?? 15,
+    matchDurationMinutes: input.matchDurationMinutes ?? (sportScoring(input.sport).mode==='score'?15:configuredSetMinutes(input.sport)),
     venueTurnoverMinutes: input.venueTurnoverMinutes ?? 0,
     minimumMatches: input.minimumMatches,
     tournamentMode: input.tournamentMode ?? 'single',
@@ -419,7 +419,7 @@ function recalculatedPrestartPlan(tournament: DemoTournament, phases: PrestartPh
   const timed = scoring.mode === 'score';
   const timing = timed
     ? { matchDurationMinutes: tournament.matchDurationMinutes ?? 15, venueTurnoverMinutes: tournament.venueTurnoverMinutes ?? 0 }
-    : { minutesPerSet: planningMinutesPerSet(tournament.sport) };
+    : { minutesPerSet: configuredSetMinutes(tournament.sport,tournament.matchDurationMinutes) };
   const scheduleFor = (stages: PrestartPhaseDraft[]) => {
     // A saved baseline never changes just because a director drags players
     // between groups. Actual differences are applied on phase start in the

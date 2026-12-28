@@ -1,3 +1,4 @@
+import { ActionMenu } from '@/components/ActionMenu';
 import {cloud} from '@/services/syncEngine';
 import {DeviceEntries,SyncLabel} from '@/components/DeviceEntries';
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
@@ -57,10 +58,12 @@ function TournamentCard({ item,onDelete }: { item: DashboardTournament;onDelete:
       {notice && <div className="dashboard-tournament-notice"><span aria-hidden="true">!</span>{notice}</div>}
 
       <div className="dashboard-tournament-meta">
-        {tournament.scheduledStart && <span><strong>Termin:</strong> {formatPlannedDateTime(tournament.scheduledStart)}</span>}
+
         <span><strong>{tournament.tables}</strong> {getVenueTerminology(tournament.sport).plural}</span>
         <span><strong>{tournament.stages.length}</strong> Phasen</span>
-        {item.withdrawals > 0 && <span><strong>{item.withdrawals}</strong> zurückgezogen</span>}
+        <span><strong>{item.withdrawals}</strong> zurückgezogen</span></div>
+      <div className="ep-activity">
+        {tournament.scheduledStart && <span><strong>Termin:</strong> {formatPlannedDateTime(tournament.scheduledStart)}</span>}
         {item.runningMatches > 0 && <span className="dashboard-running"><strong>{item.runningMatches}</strong> laufende Spiele</span>}
         {item.waitingMatches > 0 && <span><strong>{item.waitingMatches}</strong> warten</span>}
       </div>
@@ -98,11 +101,11 @@ function TournamentCard({ item,onDelete }: { item: DashboardTournament;onDelete:
 
       <div className="dashboard-tournament-footer">
         <Link className="btn primary dashboard-tournament-open" to={open}>Turnierleitung öffnen</Link>
-        <div className="dashboard-tournament-secondary-actions">
+        <Link className="btn small" target="_blank" rel="noopener" to={`/live/${tournament.id}`} title="Zuschaueransicht öffnen">Zuschaueransicht</Link><ActionMenu label="Weitere Turnieraktionen">
           {cloud&&<Link to={`/tournaments/${tournament.id}/access`}>Freigaben und Verlauf</Link>}
           <Link to={`/player/${tournament.id}`} title="Spieleransicht öffnen">Spieleransicht</Link>
-          <Link target="_blank" rel="noopener" to={`/live/${tournament.id}`} title="Zuschaueransicht öffnen">Zuschaueransicht</Link><button className="btn small danger-outline" type="button" onClick={onDelete}>Löschen</button>
-        </div>
+          <button className="btn small danger-outline" type="button" onClick={onDelete}>Löschen</button>
+        </ActionMenu>
       </div>
     </article>
   );
@@ -111,7 +114,7 @@ function TournamentCard({ item,onDelete }: { item: DashboardTournament;onDelete:
 export function DashboardPage() {
   const [tournaments, setTournaments] = useState(getAllMockTournaments);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<DashboardFilter>('all');
+  const [filter, setFilter] = useState<DashboardFilter | 'running' | 'approval'>('all');
   const [sort, setSort] = useState<DashboardSort>('recent');
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [deleting,setDeleting]=useState<DashboardTournament|null>(null);
@@ -170,7 +173,9 @@ export function DashboardPage() {
 
   const items = useMemo(() => tournaments.map(buildDashboardTournament), [tournaments]);
   const summary = useMemo(() => summarizeDashboard(items), [items]);
-  const visible = useMemo(() => filterAndSortDashboard(items, query, filter, sort), [items, query, filter, sort]);
+  const visible = useMemo(() => filterAndSortDashboard(
+    filter==='running'?items.filter(i=>['active','paused'].includes(i.statusGroup)):filter==='approval'?items.filter(i=>i.pendingApproval):items,
+    query, filter==='approval'||filter==='running'?'all':filter, sort), [items, query, filter, sort]);
   const counts: Record<DashboardFilter, number> = {
     all: summary.total, before: summary.before,
     active: items.filter((item) => item.statusGroup === 'active').length,
@@ -203,10 +208,10 @@ export function DashboardPage() {
       </header>
 
       <section className="dashboard-kpis" aria-label="Kennzahlen aller Turniere">
-        <div className="dashboard-kpi"><span>Turniere gesamt</span><strong>{summary.total}</strong><small>{cloud?'Mit Konto':'Auf diesem Gerät'}</small></div>
-        <div className="dashboard-kpi"><span>Vor Turnierstart</span><strong>{summary.before}</strong><small>Entwurf, Anmeldung oder bereit</small></div>
-        <div className="dashboard-kpi"><span>Laufend &amp; pausiert</span><strong>{summary.active}</strong><small>{summary.playing} laufende {summary.playing === 1 ? 'Partie' : 'Partien'}</small></div>
-        <div className="dashboard-kpi"><span>Freigaben offen</span><strong>{summary.approvals}</strong><small>{summary.confirmations} offene Spielerbestätigungen</small></div>
+        <button type="button" className="dashboard-kpi" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}><span>Turniere gesamt</span><strong>{summary.total}</strong><small>{cloud?'Mit Konto':'Auf diesem Gerät'}</small></button>
+        <button type="button" className="dashboard-kpi" aria-pressed={filter==='before'} onClick={()=>setFilter(filter==='before'?'all':'before')}><span>Vor Turnierstart</span><strong>{summary.before}</strong><small>Entwurf, Anmeldung oder bereit</small></button>
+        <button type="button" className="dashboard-kpi" aria-pressed={filter==='running'} onClick={()=>setFilter(filter==='running'?'all':'running')}><span>Laufend &amp; pausiert</span><strong>{summary.active}</strong><small>{summary.playing} laufende {summary.playing === 1 ? 'Partie' : 'Partien'}</small></button>
+        <button type="button" className="dashboard-kpi" aria-pressed={filter==='approval'} onClick={()=>setFilter(filter==='approval'?'all':'approval')}><span>Freigaben offen</span><strong>{summary.approvals}</strong><small>{summary.confirmations} offene Spielerbestätigungen</small></button>
       </section>
 
       <section className="dashboard-collection" aria-label="Turnierübersicht">
@@ -244,7 +249,7 @@ export function DashboardPage() {
           </div>
         </>}
 
-        <DeviceEntries kind="tournaments" query={query} filter={filter}/>
+        <DeviceEntries kind="tournaments" query={query} filter={filter==='approval'||filter==='running'?'all':filter}/>
         {summary.total === 0 ? (
           <div className="dashboard-empty">
             <div className="dashboard-empty-icon" aria-hidden="true">+</div>

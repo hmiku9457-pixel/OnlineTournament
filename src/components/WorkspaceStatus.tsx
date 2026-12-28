@@ -1,3 +1,5 @@
+import {savingFeedback} from '@/domain/operationalTime'
+import { ActionMenu } from '@/components/ActionMenu';
 import {isResultPending,getTournamentStorageError} from '@/services/localTournamentStorage';
 import { ask } from './ask';
 import { WorkspaceTools } from './workspaceView';
@@ -52,13 +54,20 @@ function LeaseCountdown({end}:{end?:number}){
 }
 
 export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
+  const [showSaving, setShowSaving] = useState(false);
   const [saving,setSaving]=useState(isResultPending);
   useEffect(()=>{
-    const refresh=()=>setSaving(isResultPending());
+    const feedback=savingFeedback(isResultPending,setShowSaving)
+    function refresh(){
+      setSaving(isResultPending())
+      feedback.refresh()
+    }
+    refresh();
     const protect=(event:BeforeUnloadEvent)=>{if(isResultPending())event.preventDefault();};
     window.addEventListener('result-saving',refresh);
     window.addEventListener('beforeunload',protect);
     return ()=>{
+      feedback.dispose();
       window.removeEventListener('result-saving',refresh);
       window.removeEventListener('beforeunload',protect);
     };
@@ -208,9 +217,10 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
       )}
       {!state.handing && mode !== 'loading' && (
         <>
-          <button className="btn small" onClick={() => run(synchronize)}>
-            Abgleichen
+          <button className="btn small" title="Abgleichen" aria-label="Abgleichen" onClick={() => run(synchronize)}>
+            ↻
           </button>
+          <ActionMenu label="Sicherung und Bearbeitung">
           <button
             className="btn small"
             onClick={() => run(async () => downloadBackup(await captureEventBackup()))}
@@ -242,13 +252,14 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
               {mode === 'online' ? 'Bearbeitung freigeben' : 'Zur Übersicht'}
             </button>
           )}
+          </ActionMenu>
         </>
       )}
     </section>
   );
   return (
     <>
-      {saving&&<WorkspaceBlock><span role="status">Ergebnis wird gespeichert …</span></WorkspaceBlock>}
+      {saving&&showSaving&&<WorkspaceBlock><span role="status">Ergebnis wird gespeichert …</span></WorkspaceBlock>}
       {message && !blocked && (
         <div className="workspace-toast" role="alert">
           {message}{' '}
@@ -298,7 +309,7 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
               if (
                 !control ||
                 control.matches(
-                  '.control-tab,.event-view-switch button,.event-day-field select,[role=tab],button[aria-label="Schließen"],a[href^="#/live/"],a[href$="/control"],a[href="#/events"]',
+                  '.action-toggle,.control-tab,.event-view-switch button,.event-day-field select,[role=tab],button[aria-label="Schließen"],a[href^="#/live/"],a[href$="/control"],a[href="#/events"]',
                 )
               )
                 return;

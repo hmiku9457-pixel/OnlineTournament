@@ -2,8 +2,8 @@ import type { DemoTournament } from '@/data/demoTournaments';
 import { TournamentPlannedSchedule, type TimetableStage } from '@/components/TournamentPlannedSchedule';
 import { getBreakResumeAt } from '@/services/mockPhaseLifecycle';
 import { getLiveScheduleDeviations } from '@/services/mockLiveSchedule';
-import { formatPlannedDateTime } from '@/domain/tournamentSchedule';
-import { disciplineLabel } from '@/domain/sports';
+import { formatPlannedDateTime,parseLocalDateTime } from '@/domain/tournamentSchedule';
+import { disciplineLabel,findSportOption } from '@/domain/sports';
 import type { TournamentStage } from '@/domain/types';
 import { getVenueTerminology } from '@/domain/venueTerminology';
 import { isStageCompleted } from '@/services/mockPhaseLifecycle';
@@ -226,26 +226,20 @@ export function TournamentSummaryPanel({
 
       <div className="tournament-summary-details">
         <h3>Turnierdaten</h3>
-        <div className="tournament-summary-facts">
-          {tournament.scheduledStart && <div><span>Geplanter Turnierbeginn</span><strong>{formatPlannedDateTime(tournament.scheduledStart)}</strong></div>}
-          <div><span>Sportart</span><strong>{tournament.sport}</strong></div>
-          <div><span>Disziplin</span><strong>{disciplineLabel(tournament.discipline)}</strong></div>
-          <div><span>Sichtbarkeit</span><strong>{tournament.visibility === 'PRIVATE' ? 'Privat' : tournament.visibility === 'PUBLIC' ? 'Öffentlich' : 'Über Link'}</strong></div>
-          <div><span>{venue.plural}</span><strong>{tournament.tables}{blockedTables ? ` · ${blockedTables} gesperrt` : ''}</strong></div>
+        <div className="ep-facts">
+          <section><h4><span aria-hidden="true">▦</span> Termin</h4>
+            <div>Datum<strong>{tournament.scheduledStart&&parseLocalDateTime(tournament.scheduledStart)?.toLocaleDateString('de-DE')||'Offen'}</strong></div>
+            <div>Geplanter Beginn<strong>{tournament.scheduledStart?formatPlannedDateTime(tournament.scheduledStart,false):'Offen'}</strong></div>
+          </section>
+          <section><h4><span aria-hidden="true">🏆</span> Wettbewerb</h4>
+            <div>Sportart<strong>{findSportOption(tournament.sport)?.label??tournament.sport}</strong></div>
+            <div>Disziplin<strong>{disciplineLabel(tournament.discipline)}</strong></div>
+          </section>
+          <section><h4><span aria-hidden="true">⚙</span> Organisation</h4>
+            <div>{venue.plural}<strong>{tournament.tables}{blockedTables ? ` · ${blockedTables} gesperrt` : ''}</strong></div>
+            <div>Sichtbarkeit<strong>{tournament.visibility === 'PRIVATE' ? 'Privat' : tournament.visibility === 'PUBLIC' ? 'Öffentlich' : 'Über Link'}</strong></div>
+          </section>
         </div>
-        {tournament.areas.length > 0 && (
-          <details className="tournament-summary-areas">
-            <summary>Spielbereiche anzeigen</summary>
-            <div className="tournament-summary-area-list">
-              {tournament.areas.map((area) => (
-                <div key={area.name}>
-                  <strong>{area.name}</strong>
-                  <span>{venue.plural}: {area.tables} · {area.preferred}</span>
-                </div>
-              ))}
-            </div>
-          </details>
-        )}
       </div>
     </section>
   );

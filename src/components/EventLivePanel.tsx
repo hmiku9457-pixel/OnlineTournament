@@ -1,3 +1,14 @@
+import {EventOverview} from './EventOverview'
+import {buildDashboardTournament} from '@/domain/tournamentDashboard'
+import {estimateRemainingTournamentMinutes} from '@/services/mockDuration'
+import {AssignmentClock,QueuePair,ParticipantName} from './Operations'
+import {getActiveSwissRecordLookup} from '@/services/activeSwissRecords'
+import {getMockAudit} from '@/services/mockAudit'
+import {assignmentStarts} from '@/domain/operationalTime'
+import {competitionColor} from '@/domain/eventDisplay'
+import {formatPlayerRest,moveMockMatchToTable} from '@/services/mockRuntime'
+import {eligibleEventTables,validateEventVenue} from '@/domain/eventVenue'
+import {eventControlForTournament} from '@/services/eventControlState'
 import {PaperSearch} from './PaperAccess'
 import {SlipPrint} from './SlipPrint'
 import {IdentityCorrection} from './IdentityCorrection';
@@ -55,10 +66,14 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const current=selectedMatch?snapshot?.waiting.find(e=>e.match.id===selectedMatch):undefined;
  const occupied=new Map(snapshot?.active.map(e=>[e.match.physicalTable,e])??[]);
  const tableEntry=selectedTable===null?undefined:occupied.get(selectedTable);
- const awaitingFinal=!!tableEntry&&sportScoring(tableEntry.match.sport).mode==='sets'&&requiresFinalApproval(tableEntry.match.bestOf,tableEntry.match.sets??[],['SWISS','KNOCKOUT'].includes(tableEntry.tournament.stages.find(s=>s.id===tableEntry.match.stageId)?.type??''));
+
  const ordered=(snapshot?.waiting??[]).slice().sort((a,b)=>(state?.priorities[b.tournament.id]??0)-(state?.priorities[a.tournament.id]??0)||Number(!!b.match.startedAt)-Number(!!a.match.startedAt)||a.tournament.name.localeCompare(b.tournament.name,'de-DE'));
  const queue=ordered.filter(e=>(!filter||e.tournament.id===filter)&&(!query||[e.match.sideA,e.match.sideB,e.tournament.name].join(' ').toLocaleLowerCase('de-DE').includes(query.toLocaleLowerCase('de-DE'))));
  const rosterTournament=snapshot?.tournaments.find(t=>t.id===rosterId);
+ const [threshold,setThreshold]=useState(30)
+ const [cards,setCards]=useState(false)
+ const [picker,setPicker]=useState<number|null>(null)
+ const info=useMemo(()=>new Map(snapshot?.tournaments.map(t=>[t.id,{progress:buildDashboardTournament(t,0).percent,remaining:estimateRemainingTournamentMinutes(t),starts:assignmentStarts(getMockAudit(t.id)),record:getActiveSwissRecordLookup(t)}])),[snapshot])
  const [edit,setEdit]=useState('');
  const reviewTournament=snapshot?.tournaments.find(t=>t.id===reviewId);
  const review=reviewTournament?getPendingMockApproval(reviewTournament):null;
@@ -118,14 +133,31 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
   }
  }
  if(event.source!=='local')return <section className="card"><h2>Zentrale Veranstaltungsleitung</h2><p>Die gemeinsame Live-Steuerung ist zunächst nur im lokalen Modus verfügbar. Online-Turniere benötigen eine eigene serverseitige Veranstaltungs-Lease und atomare Tischreservierungen.</p></section>;
- if(!state)return <section className="card event-live-intro"><h2>Zentrale Veranstaltungsleitung</h2><p className="muted">Die zentrale Leitung und die Einzelturniere verwenden denselben gemeinsamen Hallenplan und dieselben Zuweisungsprüfungen. Vorhandene Zuweisungen müssen beendet oder aufgehoben sein.</p>
-  {!event.venue&&<p>Bitte zuerst einen Hallenplan einrichten.</p>}{error&&<p role="alert" className="field-error">{error}</p>}{storageError&&<p role="alert" className="field-error">{storageError}</p>}
-  <div className="actions"><button className="btn primary" disabled={!event.members.length||!event.venue||locked} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button><SlipPrint/></div></section>;
+ if(!state){
+  const members=getAllMockTournaments().filter(t=>event.members.includes(t.id))
+  const blocked=members.some(t=>eventControlForTournament(t.id)||getMockRuntimeMatches(t).some(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch ')))
+  const reason=!members.length?'Zuerst Turniere zuordnen.':members.length!==event.members.length?'Mindestens ein Turnier fehlt.':!event.venue||validateEventVenue(event.venue,event.members).length?'Zuerst einen gültigen Hallenplan einrichten.':blocked?'Bestehende Zuweisungen abschließen oder andere zentrale Leitung beenden.':locked?'Bearbeitung gesperrt.':''
+  return <section className="event-live-intro">
+    <div className={'ep-banner '+(reason?'blocked':'')}><div><h2>Zentrale Veranstaltungsleitung</h2><strong>Inaktiv · {reason||'Bereit zum Aktivieren'}</strong></div>
+    <button className="btn primary" disabled={!!reason} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button></div>
+    {error&&<p role="alert" className="field-error">{error}</p>}{storageError&&<p role="alert" className="field-error">{storageError}</p>}
+    <div className="actions"><SlipPrint/><Link className="btn small" to={'/events/schedule?event='+encodeURIComponent(event.id)+'&view=participants'}>Teilnehmer verwalten</Link></div>
+    <EventOverview event={event} preparing/>
+  </section>
+ }
  if(!snapshot)return null;
+ const tableActions=(tableEntry:NonNullable<ReturnType<typeof occupied.get>>,dialog=false)=>{
+  const awaitingFinal=sportScoring(tableEntry.match.sport).mode==='sets'&&requiresFinalApproval(tableEntry.match.bestOf,tableEntry.match.sets??[],['SWISS','KNOCKOUT'].includes(tableEntry.tournament.stages.find(s=>s.id===tableEntry.match.stageId)?.type??''));
+   return <div className="actions ep-table-controls"><select aria-label="Tisch wechseln" value="" disabled={locked||awaitingFinal||stale} onChange={e=>{
+    const target=e.target.value
+    if(target)void run(()=>{if(!moveMockMatchToTable(tableEntry.tournament,tableEntry.match.id,target))throw Error('Tischwechsel nicht möglich.');setSelectedTable(null)},'Tisch gewechselt.')
+   }}><option value="">Tisch wechseln</option>{eligibleEventTables(state.venue,tableEntry.tournament.id).filter(n=>!occupied.has(n)).map(n=><option key={n} value={'Tisch '+n}>Hallentisch {n}</option>)}</select><button className="btn danger-outline" disabled={locked||awaitingFinal} onClick={()=>void run(()=>{const t=getAllMockTournaments().find(t=>t.id===tableEntry.tournament.id);if(!t||!unassignMockMatch(t,tableEntry.match.id))throw new Error('Zuweisung nicht mehr aktiv.');setSelectedTable(null);},'Tisch freigegeben.',false)}>Zuweisung aufheben</button>{dialog&&<button className="btn" onClick={()=>setSelectedTable(null)}>Schließen</button>}</div>
+ }
  return <section className="event-live-panel" aria-label="Zentrale Veranstaltungsleitung">
+  <div className="ep-banner active"><strong>Zentrale Turnierleitung · Aktiv</strong><div><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button>{snapshot.active.length>0&&<small>Zum Beenden zuerst {snapshot.active.length} aktive Tischzuweisungen abschließen oder aufheben.</small>}</div></div>
   <div className="card event-live-toolbar">
    <div><h2>Gemeinsamer Live-Hallenplan</h2><p className="muted">{snapshot.active.length} belegt · {snapshot.issues.length?'Belegung ungeklärt':state.venue.tables.filter(t=>!t.blocked&&!occupied.has(t.number)).length+' unbelegt'} · {snapshot.waiting.length} wartend</p></div>
-   <div className="actions"><PaperSearch scope={{eventId:event.id}} disabled={locked||stale}/><SlipPrint/><button className="btn small" disabled={locked||stale} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button>{snapshot.active.length>0&&<small>Zum Beenden zuerst {snapshot.active.length} aktive Tischzuweisungen abschließen oder aufheben.</small>}</div>
+   <div className="actions"><PaperSearch scope={{eventId:event.id}} disabled={locked||stale}/><SlipPrint/><button className="btn small" disabled={locked||stale} onClick={()=>{if(questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><div className="ep-switch"><button aria-pressed={cards} onClick={()=>setCards(true)}>Karten</button><button aria-label="Hallenplan darstellen" aria-pressed={!cards} onClick={()=>setCards(false)}>Hallenplan</button></div></div>
   </div>
   {stale&&<p role="alert" className="field-error">Veranstaltungskonfiguration geändert. Neue Zuweisungen gesperrt. Laufende Spiele beenden oder aufheben, dann Leitung neu aktivieren.</p>}
   {snapshot.issues.map((issue,index)=><p key={index} role="alert" className="field-error">{issue}</p>)}
@@ -133,20 +165,50 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
   {error&&<p role="alert" className="field-error">{error}</p>}{message&&<p role="status" className="event-live-message">{message}</p>}
   {questions.length>0&&<p className="event-live-warning">Namensgleiche Meldungen: {questions.length} offene Vergleiche. Ungeklärte gleichnamige Personen werden nicht gleichzeitig zugewiesen.</p>}
   {snapshot.tournaments.some(t=>t.discipline==='TEAMS')&&<p className="event-live-warning">Bei Mannschaften kennt das System nur den Mannschaftsnamen, nicht die tatsächlichen Spieler. Personenkonflikte innerhalb von Mannschaften sind manuell zu prüfen.</p>}
+  <div className="ep-floor">
   <div className="card event-live-floor" aria-label="Live-Tischbelegung">
-   <div className="event-live-grid-scroll"><div className="event-live-grid" style={{gridTemplateColumns:'repeat('+state.venue.layout.columns+',minmax(116px,1fr))'}}>
+   {cards?<div className="overview-table-grid">{state.venue.tables.map(rule=>{
+    const entry=occupied.get(rule.number)
+    if(!entry)return <article key={rule.number} className="card overview-table-card table-free"
+      onDragOver={e=>{if(allowAssign&&!rule.blocked)e.preventDefault()}}
+      onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(allowAssign&&!rule.blocked&&id)assign(id,rule.number)}}>
+     <button className="btn ep-free" disabled={!allowAssign||rule.blocked||!!(current&&eventAssignmentReason(state,snapshot,current,rule.number))} onClick={()=>current?assign(current.match.id,rule.number):setPicker(old=>old===rule.number?null:rule.number)}>
+      Hallentisch {rule.number} · {rule.blocked?'Gesperrt':snapshot.issues.length?'Belegung ungeklärt':rule.reservedFor?'Reserviert · '+snapshot.tournaments.find(t=>t.id===rule.reservedFor)?.name:'Frei'}
+     </button>
+     {!rule.blocked&&<small>Spiel zuweisen oder hierher ziehen</small>}
+     {picker===rule.number&&<select aria-label={'Spiel für Tisch '+rule.number} disabled={!allowAssign} value="" onChange={e=>{if(e.target.value){assign(e.target.value,rule.number);setPicker(null)}}}><option value="">Partie wählen</option>
+       {ordered.filter(e=>!eventAssignmentReason(state,snapshot,e,rule.number)).map(e=><option key={e.match.id} value={e.match.id}>{e.tournament.name} · #{e.match.matchNumber} · {e.match.sideA} – {e.match.sideB}</option>)}
+     </select>}
+    </article>
+    const {tournament,match}=entry
+    const details=info.get(tournament.id)
+    return <article className="card overview-table-card busy" key={match.id}>
+      <div className="table-status-top"><strong>Hallentisch {rule.number}</strong><AssignmentClock since={details?.starts.get(match.id)}/></div>
+      <span className="ep-competition" style={{background:competitionColor(event.members,tournament.id)}}>{tournament.name}</span>
+      <small>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.phase} · {match.round}{sportScoring(match.sport).mode==='sets'&&' · BO'+match.bestOf}</small>
+      <fieldset disabled={locked} style={{border:0,padding:0,minWidth:0}}>
+       <SportResultEntry match={match} directorEntry compact swissAdminEntry={['SWISS','KNOCKOUT'].includes(tournament.stages.find(s=>s.id===match.stageId)?.type??'')} onSaved={()=>setRevision(v=>v+1)} sideARecord={details?.record(match,match.sideA)} sideBRecord={details?.record(match,match.sideB)}/>
+      </fieldset>
+      {tableActions(entry)}
+    </article>
+   })}</div>:<div className="event-live-grid-scroll"><div className="event-live-grid" style={{gridTemplateColumns:'repeat('+state.venue.layout.columns+',minmax(116px,1fr))'}}>
    {state.venue.layout.cells.map((cell,index)=>{
     if(!cell.startsWith('table:'))return <div key={index} className={'event-live-space'+(cell==='desk'?' desk':'')}>{cell==='desk'?'TL':''}</div>;
     const number=Number(cell.slice(6)),rule=state.venue.tables.find(t=>t.number===number)!,entry=occupied.get(number);
     const reason=current?eventAssignmentReason(state,snapshot,current,number):null;
     const available=!entry&&!rule.blocked&&!snapshot.issues.length&&!stale;
     return <button key={cell} type="button" className={'event-live-table '+(entry?'occupied':rule.blocked?'blocked':rule.reservedFor?'reserved':'free')+(current&&available&&!reason?' target':'')} aria-label={'Hallentisch '+number+(entry?' belegt':rule.blocked?' gesperrt':snapshot.issues.length?' Belegung ungeklärt':' frei')} disabled={locked||(!entry&&(!available||!current||!!reason||!allowAssign))} title={reason??undefined} onDragOver={e=>{if(allowAssign&&available)e.preventDefault();}} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');if(allowAssign&&available&&id)assign(id,number);}} onClick={()=>entry?setSelectedTable(number):current&&assign(current.match.id,number)}>
-      <strong>Hallentisch {number}</strong>{entry?<><small>{entry.match.matchNumber&&'#'+entry.match.matchNumber+' · '}{entry.tournament.name}</small><span>{entry.match.sideA} – {entry.match.sideB}</span><strong>{entry.match.score}</strong></>:<small>{rule.blocked?'Gesperrt':snapshot.issues.length?'Belegung ungeklärt':rule.reservedFor?snapshot.tournaments.find(t=>t.id===rule.reservedFor)?.name??'Reserviert':'Flexibler Pool'}</small>}
+      <strong>Hallentisch {number}</strong>{entry?<><small style={{color:competitionColor(event.members,entry.tournament.id)}}>{entry.match.matchNumber&&'#'+entry.match.matchNumber+' · '}{entry.tournament.name}</small><span>{entry.match.sideA} – {entry.match.sideB}</span><strong>{entry.match.score}</strong><AssignmentClock since={info.get(entry.tournament.id)?.starts.get(entry.match.id)}/></>:<small>{rule.blocked?'Gesperrt':snapshot.issues.length?'Belegung ungeklärt':rule.reservedFor?snapshot.tournaments.find(t=>t.id===rule.reservedFor)?.name??'Reserviert':'Flexibler Pool'}</small>}
     </button>;
    })}
-   </div></div>
+   </div></div>}
    {current&&<p className="muted">Ausgewählt: {current.match.sideA} – {current.match.sideB}. Einen zulässigen Hallentisch anklicken.</p>}
   </div>
+  <aside className="card ep-side"><h3>Hallenstatus</h3>
+   <strong>{snapshot.active.length} / {state.venue.tableCount} belegt</strong>
+   <p>{state.venue.tables.filter(t=>t.blocked).length} gesperrt · {snapshot.waiting.length} wartend</p>
+   {snapshot.tournaments.map(t=><div key={t.id}><b style={{color:competitionColor(event.members,t.id)}}>{t.name}</b><small>{snapshot.active.filter(e=>e.tournament.id===t.id).length} Tische · {snapshot.waiting.filter(e=>e.tournament.id===t.id).length} wartend</small><progress max={100} value={info.get(t.id)?.progress}/><small>{info.get(t.id)?.progress} % · Rest {info.get(t.id)?.remaining??'–'} min</small></div>)}
+  </aside></div>
   {showQueue&&<>
    <section className="card event-live-competitions"><h2>Wettbewerbe</h2>
     {snapshot.tournaments.map(t=>{
@@ -171,12 +233,15 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
     })}
    </section>
   </>}
-   <section className="card event-live-queue" aria-label="Gemeinsame Spielwarteschlange"><div className="event-live-queue-head"><h2>Warteschlange ({queue.length})</h2><input type="search" aria-label="Spiele suchen" placeholder="Spieler oder Wettbewerb" value={query} onChange={e=>{setQuery(e.target.value);setQueueLimit(40);}}/><select aria-label="Wettbewerb filtern" value={filter} onChange={e=>{setFilter(e.target.value);setQueueLimit(40);}}><option value="">Alle Wettbewerbe</option>{snapshot.tournaments.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
+   <section className="card event-live-queue" aria-label="Gemeinsame Spielwarteschlange"><div className="event-live-queue-head"><h2>Nächste Spiele ({queue.length})</h2><label>Pausenhinweis ab <select value={threshold} onChange={e=>setThreshold(Number(e.target.value))}>{[15,20,30,45,60].map(n=><option key={n} value={n}>{n} min</option>)}</select></label><input type="search" aria-label="Spiele suchen" placeholder="Spieler oder Wettbewerb" value={query} onChange={e=>{setQuery(e.target.value);setQueueLimit(40);}}/><select aria-label="Wettbewerb filtern" value={filter} onChange={e=>{setFilter(e.target.value);setQueueLimit(40);}}><option value="">Alle Wettbewerbe</option>{snapshot.tournaments.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></div>
     <div className="event-live-queue-list">{queue.slice(0,queueLimit).map(entry=>{
      const {match,tournament}=entry,available=state.venue.tables.filter(t=>!eventAssignmentReason(state,snapshot,entry,t.number));
      const reason=available.length?null:state.venue.tables.map(t=>eventAssignmentReason(state,snapshot,entry,t.number)).find(r=>r?.includes('Person')||r?.includes('spielt')||r?.includes('anderen Spiel'))??'Zurzeit kein zulässiger Tisch frei.';
      return <div key={match.id} className={'event-live-queue-item'+(selectedMatch===match.id?' selected':'')} draggable={allowAssign&&available.length>0} onDragStart={e=>{e.dataTransfer.setData('text/plain',match.id);setSelectedMatch(match.id);}}>
-      <div><strong>{match.sideA} – {match.sideB}</strong><small>{tournament.name} · {match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</small>{reason&&<small className="muted">{reason}</small>}</div>
+      <div><QueuePair threshold={threshold} available={allowAssign&&!!available.length} pauseA={match.pauseA} pauseB={match.pauseB}
+       a={<strong><ParticipantName name={match.sideA}/><small>{info.get(tournament.id)?.record(match,match.sideA)} {formatPlayerRest(match.pauseA)}</small></strong>}
+       b={<strong><ParticipantName name={match.sideB}/><small>{info.get(tournament.id)?.record(match,match.sideB)} {formatPlayerRest(match.pauseB)}</small></strong>}/>
+       <small style={{color:competitionColor(event.members,tournament.id)}}>{tournament.name} · {match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}</small>{reason&&<small className="muted">{reason}</small>}</div>
       <button className="btn small" disabled={!allowAssign||!available.length} onClick={()=>setSelectedMatch(old=>old===match.id?'':match.id)}>{selectedMatch===match.id?'Abwählen':'Tisch wählen'}</button>
       <button className="btn small primary" disabled={!allowAssign||!available.length} onClick={()=>assign(match.id,available[0].number)}>Zuweisen</button>
      </div>;
@@ -186,7 +251,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
   {selectedTable!==null&&tableEntry&&<LiveDialog title={'Hallentisch '+selectedTable} busy={locked} onClose={()=>setSelectedTable(null)}>
    <div className="event-action-context"><strong>{tableEntry.match.matchNumber&&"#"+tableEntry.match.matchNumber+" · "}{tableEntry.tournament.name}</strong><span>{tableEntry.match.phase} · {tableEntry.match.round}</span></div>
    <SportResultEntry key={tableEntry.match.id} match={tableEntry.match} directorEntry compact swissAdminEntry={['SWISS','KNOCKOUT'].includes(tableEntry.tournament.stages.find(s=>s.id===tableEntry.match.stageId)?.type??'')} onSaved={()=>setRevision(v=>v+1)} onCompleted={()=>setSelectedTable(null)}/>
-   <div className="actions"><button className="btn danger-outline" disabled={locked||awaitingFinal} onClick={()=>void run(()=>{const t=getAllMockTournaments().find(t=>t.id===tableEntry.tournament.id);if(!t||!unassignMockMatch(t,tableEntry.match.id))throw new Error('Zuweisung nicht mehr aktiv.');setSelectedTable(null);},'Tisch freigegeben.',false)}>Zuweisung aufheben</button><button className="btn" onClick={()=>setSelectedTable(null)}>Schließen</button></div>
+   {tableActions(tableEntry,true)}
   </LiveDialog>}
   {rosterTournament&&<LiveDialog title={'Teilnehmer · '+rosterTournament.name} busy={locked} onClose={()=>setRosterId('')}><EventRosterPanel key={rosterTournament.id+':'+rosterRevision} tournament={rosterTournament} locked={locked||stale} run={run} error={error} onClose={()=>setRosterId('')}/></LiveDialog>}
   {showQuestion&&question&&<LiveDialog title="Namensgleiche Spieler prüfen" busy={locked} onClose={()=>setIdentityDeferred(true)}>

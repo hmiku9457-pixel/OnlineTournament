@@ -6,7 +6,7 @@ import {
   hasValidTerminalStageOrder, resizeKnockoutBestOf, knockoutRoundLabels, recommendGroupCount, changedGroupRecommendationMessage,
   recommendedSwissRounds, stageLabel, type TournamentDurationPhaseInput,
 } from '@/domain/tournamentCreation';
-import { planningMinutesPerSet } from '@/domain/sports';
+import { configuredSetMinutes } from '@/domain/sports';
 import { isValidLocalDateTime } from '@/domain/tournamentSchedule';
 import { sportScoring } from '@/domain/sportScoring';
 
@@ -216,7 +216,7 @@ export function validatePrestartPhases(phases: PrestartPhaseDraft[], activeCount
 export function estimatePrestartDuration(tournament: DemoTournament, phases: PrestartPhaseDraft[]): number {
   const settings = sportScoring(tournament.sport).mode === 'score'
     ? { matchDurationMinutes: tournament.matchDurationMinutes ?? 90, venueTurnoverMinutes: tournament.venueTurnoverMinutes ?? 0 }
-    : { minutesPerSet: planningMinutesPerSet(tournament.sport) };
+    : { minutesPerSet: configuredSetMinutes(tournament.sport,tournament.matchDurationMinutes) };
   const inputs: TournamentDurationPhaseInput[] = phases.map((phase) => ({
     type: phase.type, entrantCount: phase.entrantCount, bestOf: phase.bestOf, groupCount: phase.groupCount,
     swissRounds: phase.swissRounds, knockoutBestOf: phase.knockoutBestOf,

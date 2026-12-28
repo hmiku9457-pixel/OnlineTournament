@@ -107,3 +107,10 @@ describe('director capacity and rest warnings',()=>{
 it('uses actual assignment time and never invents missing or future durations',()=>{
  expect(elapsedMatchMinutes(1000,121000)).toBe(2);expect(elapsedMatchMinutes(undefined,121000)).toBeNull();expect(elapsedMatchMinutes(5000,1000)).toBeNull();
 });
+
+it('findet Spielnummern exakt mit oder ohne Raute und erhält den Statusfilter',()=>{
+ const numbered=matches.map((m,i)=>({...m,matchNumber:String(i+1).padStart(5,'0')}))
+ for(const search of ['#1','00001','1'])expect(filterControlMatches(numbered,{...all,search})).toEqual([numbered[0]])
+ expect(filterControlMatches(numbered,{...all,search:'#00001',status:'finished'})).toEqual([])
+ expect(filterControlMatches(numbered,{...all,search:'#99'})).toEqual([])
+})

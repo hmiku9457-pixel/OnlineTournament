@@ -12,7 +12,7 @@ import {
   validatePrestartPhases, type PrestartPhaseDraft,
 } from '@/domain/prestartPhasePlanning';
 import { sportScoring } from '@/domain/sportScoring';
-import { planningMinutesPerSet } from '@/domain/sports';
+import { configuredSetMinutes } from '@/domain/sports';
 import { buildPlannedTimeline, plannedActiveBreakMinutes, plannedTimelineConflicts, toLocalDateTime } from '@/domain/tournamentSchedule';
 import { CalendarDatePicker, nextCalendarDate } from '@/components/CalendarDatePicker';
 import { ClockTimePicker } from '@/components/ClockTimePicker';
@@ -53,7 +53,7 @@ export function PrestartPhaseEditor({ tournament, activeParticipants, withdrawnP
   const scoreSport = sportScoring(tournament.sport).mode === 'score';
   const timing = scoreSport
     ? { matchDurationMinutes: tournament.matchDurationMinutes ?? 15, venueTurnoverMinutes: tournament.venueTurnoverMinutes ?? 0 }
-    : { minutesPerSet: planningMinutesPerSet(tournament.sport) };
+    : { minutesPerSet: configuredSetMinutes(tournament.sport,tournament.matchDurationMinutes) };
   const estimates = drafts.map((phase) => estimatePhaseMetrics(phase, tournament.tables, timing));
   const timeline = buildPlannedTimeline(tournament.scheduledStart ?? '', drafts.map((phase, index) => ({
     label: phase.label, note: phase.type === 'BREAK' ? phase.note : undefined,

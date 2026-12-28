@@ -57,7 +57,7 @@ export function disciplineLabel(discipline: Discipline): string {
  */
 export function planningMinutesPerSet(sport: string): number {
   switch (findSportOption(sport)?.id) {
-    case 'table_tennis': return 5;
+    case 'table_tennis': return 7;
     case 'squash': return 12;
     case 'badminton': return 15;
     case 'beach_volleyball': return 22;
@@ -66,4 +66,10 @@ export function planningMinutesPerSet(sport: string): number {
     case 'tennis': return 50;
     default: return 15;
   }
+}
+
+/** Only table tennis admits a per-tournament override for set duration. */
+export function configuredSetMinutes(sport:string, value?:number){
+  return findSportOption(sport)?.id==='table_tennis'&&value&&Number.isSafeInteger(value)&&value>0&&value<=1440
+    ? value : planningMinutesPerSet(sport)
 }

@@ -42,10 +42,7 @@ export function ResultAccess({
         {tournament.name} · {match.phase} · {match.round} · {table}
       </p>
       <p>
-        <strong>
-          {match.sideA} gegen {match.sideB}
-        </strong>{' '}
-        ·{' '}
+        {!editing&&!finished&&<strong>{match.sideA} gegen {match.sideB} · </strong>}
         {finished
           ? 'Gespeichert'
           : match.sets?.length

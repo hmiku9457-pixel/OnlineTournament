@@ -225,6 +225,7 @@ try {
     .click();
   await wait('Offlinebetrieb');
   const rename = async (tab, name) => {
+    await tab.getByRole('button',{name:'Veranstaltungsaktionen'}).click();
     await tab.getByRole('button', { name: 'Veranstaltung bearbeiten', exact: true }).click();
     await tab.getByLabel('Veranstaltungsname').fill(name);
     await tab.locator('.event-editor-save').click();
@@ -253,6 +254,7 @@ try {
   await second.getByRole('button', { name: 'Veranstaltung ansehen' }).click();
   await second.locator('.workspace-bar strong').getByText('Lesemodus').waitFor();
   await second.getByRole('heading', { name: 'Sonntag', exact: true }).first().waitFor();
+  await second.getByRole('button',{name:'Veranstaltungsaktionen'}).click();
   await second.getByRole('button', { name: 'Veranstaltung bearbeiten', exact: true }).click();
   assert.equal(await second.locator('.event-editor-save').count(), 0);
   await second.getByRole('button', { name: 'Hallenplan', exact: true }).click();
@@ -279,6 +281,7 @@ try {
     () => !document.querySelector('.workspace-bar').innerText.includes('ausstehend'),
   );
   assert.equal(commits, 2);
+  await second.getByRole("button",{name:"Sicherung und Bearbeitung"}).click();
   await second.getByRole('button', { name: 'Bearbeitung freigeben' }).click();
   await second.waitForURL('**/#/');
   await peer.close();
@@ -291,6 +294,7 @@ try {
   assert.equal(latest.heads[eventId].document.event.name, 'Sonntag Server');
   assert.equal(commits, 3);
   const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Sicherung und Bearbeitung' }).click();
   await page.getByRole('button', { name: 'Alles sichern' }).click();
   const file = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
   assert.equal(file.payload.sync.pending.length, 1);

@@ -48,7 +48,7 @@ export function OnlineSpectatorPage({token}:{token:string}) {
   useEffect(()=>{const changed=()=>setFullScreen(!!document.fullscreenElement);document.addEventListener('fullscreenchange',changed);return()=>document.removeEventListener('fullscreenchange',changed);},[]);
   async function toggleFullscreen(){try{setScreenError('');if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{setScreenError('Vollbild wird von diesem Browser nicht unterstützt.');}}
   useEffect(()=>{
-    let active=true, failures=0, knownTag:string|null=null;
+    let lastSuccess=0, active=true, failures=0, knownTag:string|null=null;
     const client=supabase;
     if(!client||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)){setData(null);setDetails(null);setRankings(null);setBrackets(null);setMessage('Zuschauerlink ungültig oder nicht verfügbar.');return;}
     async function refresh(signal:AbortSignal) {
@@ -56,7 +56,13 @@ export function OnlineSpectatorPage({token}:{token:string}) {
       try {
         const result=await client!.rpc('read_online_spectator_bundle_v2',{p_token:token,p_known_tag:knownTag}).abortSignal(signal);
         if(!active)return;
-        if(result.error)throw new Error(result.error.message);
+        if(result.error){
+          if(result.status>=400&&result.status<500&&result.status!==408&&result.status!==429){
+            lastSuccess=0;setData(null);setDetails(null);setRankings(null);setBrackets(null)
+          }
+          throw new Error(result.error.message)
+        }
+        lastSuccess=Date.now();setMessage('')
         if(result.data?.unchanged===true&&knownTag!==null){failures=0;return;}
         knownTag=typeof result.data?.tag==='string'?result.data.tag:null;
         const progress=result.data?.progress as Progress|null;
@@ -67,7 +73,7 @@ export function OnlineSpectatorPage({token}:{token:string}) {
         setRankings(current<Rankings>(result.data?.rankings));
         setBrackets(current<Brackets>(result.data?.brackets));
         setMessage(progress?'':'Dieser Zuschauerlink ist nicht mehr verfügbar.');
-      } catch {if(active){knownTag=null;failures++;setData(null);setDetails(null);setRankings(null);setBrackets(null);setMessage('Verbindung unterbrochen. Erneuter Versuch erfolgt automatisch.');}}
+      } catch {if(active){knownTag=null;failures++;setMessage(lastSuccess?'Verbindung unterbrochen · letzter Stand '+new Date(lastSuccess).toLocaleTimeString('de-DE'):'Verbindung unterbrochen. Erneuter Versuch erfolgt automatisch.');}}
     }
     const polling=startOnlinePolling(refresh,()=>failures?playerRefreshDelay(true,failures):document.visibilityState==='visible'?10000:30000);
     const focus=()=>{if(document.visibilityState==='visible')polling.refresh();};
@@ -86,8 +92,9 @@ export function OnlineSpectatorPage({token}:{token:string}) {
   const hallView=onlinePage(hall,hallPage,hallSize);
   const hallPages=hallView.pages;
   const hallAvailable=details!==null;
-  useEffect(()=>{if(!hallOnly||!rotate||!hallAvailable||hallPages<2)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible')setHallPage(p=>(Math.min(p,hallPages-1)+1)%hallPages);},12000);return()=>window.clearInterval(timer);},[hallOnly,rotate,hallAvailable,hallPages]);
+  useEffect(()=>{if(!hallOnly||!rotate||!hallAvailable||hallPages<2)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible')setHallPage(p=>(Math.min(p,hallPages-1)+1)%hallPages);},15000);return()=>window.clearInterval(timer);},[hallOnly,rotate,hallAvailable,hallPages]);
   return <main className={`main online-spectator${hallOnly?' online-hall-mode':''}`}>
+    {data&&message&&<div role="status" className="ep-banner blocked">{message}</div>}
     {!data?<section className="card"><h1>Zuschaueransicht</h1><p role="status">{message}</p></section>:<>
       <header className="dashboard-page-hero"><div><h1>{data.name}</h1><p className="muted">{data.sport} · Zuschaueransicht</p></div><div className="actions"><span className="badge">{statuses[data.status]??data.status}</span>{details&&<button className="btn small" onClick={()=>{setHallOnly(v=>!v);setHallPage(0);}}>{hallOnly?'Gesamtübersicht':'Hallenanzeige'}</button>}{hallOnly&&details&&document.fullscreenEnabled&&<button className="btn small" onClick={()=>void toggleFullscreen()}>{fullScreen?'Vollbild verlassen':'Vollbild'}</button>}</div></header>
       <section className="card"><h2>Turnier auf einen Blick</h2><div className="control-metrics-grid">

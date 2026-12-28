@@ -4,7 +4,7 @@ import { estimatePhaseMetrics, estimateTournamentDurationMinutes, hasValidBreakS
 
 describe('sport-specific set planning durations', () => {
   const cases = [
-    ['Tischtennis', 5], ['Squash', 12], ['Badminton', 15],
+    ['Tischtennis', 7], ['Squash', 12], ['Badminton', 15],
     ['Beachvolleyball', 22], ['Volleyball', 25], ['Padel', 45], ['Tennis', 50],
   ] as const;
 

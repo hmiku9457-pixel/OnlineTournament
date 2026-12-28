@@ -98,6 +98,7 @@ export async function paperRecovery(p, base) {
     return t.id;
   });
   await p.goto(base + '#/tournaments/' + id + '/control');
+  await p.getByRole('button',{name:'Turnierleitung',exact:true}).click();
   const search = p.getByRole('textbox', { name: 'Spielnummer', exact: true });
   const modal = p.locator('.paper-result');
   const quick = modal.locator('.quick-score input');
@@ -116,7 +117,8 @@ export async function paperRecovery(p, base) {
   await quick.press('Enter');
   await modal.waitFor({ state: 'detached' });
   await p.waitForFunction(() => document.activeElement?.matches('.paper-lookup input'));
-  await p.getByText(/Liga: 1 von 6 derzeit angesetzten Partien abgeschlossen/).waitFor();
+  await p.locator('.control-progress-details').getByText('Liga',{exact:true}).waitFor();
+  await p.getByText('1/6 derzeit angesetzte Spiele abgeschlossen',{exact:true}).waitFor();
   await find('00001');
   await modal.getByText(/Gespeichert/).waitFor();
   assert.equal(await quick.count(), 0);
@@ -155,6 +157,7 @@ export async function paperRecovery(p, base) {
   await modal.locator('[role=alert]').waitFor();
   assert.equal(await quick.inputValue(), '8 7');
   await p.reload();
+  await p.getByRole('button',{name:'Turnierleitung',exact:true}).click();
   await find('2');
   await quick.waitFor();
   assert.equal(await quick.inputValue(), '');
