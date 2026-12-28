@@ -28,6 +28,14 @@ Eine Implementierung gilt erst nach erfolgreicher CI als automatisch geprüft. E
 Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md). Externe Sicherungen sind erst nach Konfiguration und nachgewiesener Wiederherstellung aktiv. API-weite Drosselung und vollständige unabhängige Qualifikationsberechnung sind offene Infrastruktur-/Architekturaufgaben.
 
 
+## Entwicklungspaket 3.1 · 28.12.2026
+
+[Version 0.2.6 und Abnahmeplan](ENTWICKLUNGSPAKET_3_1.md) · [Build 1166](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52192996562). 769 von 769 Tests bestanden. Sportliche Stichentscheide, doppelte Rückzüge im K.-o., Platzierungen und Hinweise zur Startkontrolle sind veröffentlicht. Die manuelle Abnahme steht aus.
+
+## Entwicklungspaket 3 · 27.12.2026
+
+[Build 1165](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52157202526) ergänzte die sportlichen Regeln für Start, Rückzüge, Gleichstände und Phasenwechsel. EP3.1 greift die Befunde aus der Abnahme auf.
+
 ## Entwicklungspaket 2.5 · 27.12.2026
 
 [Zusatzpaket Testinfrastruktur](ENTWICKLUNGSPAKET_2_5.md) abgeschlossen, [Build 1164](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52124220844) veröffentlicht. 740/740 Tests, unveränderte fachliche Abdeckung und vollständige Pflicht-CI. Ab jetzt gilt die [vierstufige Teststrategie](../AGENTS.md). EP3 und der restliche Ortsturnierplan bleiben unverändert.
@@ -36,7 +44,7 @@ Details des externen Sicherungsworkflows: [Notfallbetrieb](DISASTER_RECOVERY.md)
 
 [Version 0.2.4](ENTWICKLUNGSPAKET_2.md) · [Build 1163](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52120960296). Die zentrale Turnierleitung und die Einzelansicht arbeiten mit verbindlichen Personenzuordnungen und physischen Hallentischen. Der Server prüft die Belegung vor dem Speichern. Geräteübergabe und Offline-Fortsetzung sind Teil der [technischen Prüfungen](DEVELOPMENT.md). Der manuelle Kurztest auf den Einsatzgeräten wurde laut Turnierleitung vollständig bestanden. Die Hallenprobe bleibt offen.
 
-EP3 behandelt sportliche Regeln, unter anderem Rückzüge, Gleichstände und Platzierungen. Spielzettel, Beamerlayout und die spätere Einsatzfreigabe bleiben eigene Schritte.
+Spielzettel, Beamerlayout und die spätere Einsatzfreigabe bleiben eigene Schritte.
 
 ## Entwicklungspaket 1 – 27.12.2026
 

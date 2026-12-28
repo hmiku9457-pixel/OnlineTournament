@@ -20,7 +20,9 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-Version **0.2.4** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1164](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52124220844)
+Version **0.2.6** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1166](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52192996562)
+
+EP3.1 adds deciding games and separate round-robin tiebreakers alongside the default draw of lots. When both entrants withdraw from one semifinal, the other semifinal decides first and second place. The [EP3.1 report and acceptance checklist](docs/ENTWICKLUNGSPAKET_3_1.md) cover the release and the remaining manual checks.
 
 EP2 coordinates physical tables and individual players across singles and doubles. One organizer controls the event at a time. A planned handover verifies pending results before releasing the event. An external V2 backup can continue the event offline on a prepared replacement device using the same account. EP2 passed the organizer’s manual acceptance checks. The on-site rehearsal is still pending. EP2.5 adds test diagnostics and targeted checks without changing application behavior.
 
