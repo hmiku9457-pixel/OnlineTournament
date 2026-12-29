@@ -2,7 +2,7 @@
 
 29.12.2026 · OnlineTournament 0.2.9 · Anwendungsstand [87d2a2c7](https://github.com/hmiku9457-pixel/OnlineTournament/commit/87d2a2c717e80ea01f7ab1088dc50a875e7d3f08) · Basis [EP6, 28436eb4](https://github.com/hmiku9457-pixel/OnlineTournament/commit/28436eb4228c88db15ebf25c1dccf5bc0520147f) · [Prüfläufe des Entwicklungsbranches](https://github.com/hmiku9457-pixel/OnlineTournament/actions?query=branch%3Aep6.1)
 
-Alle 27 Punkte sind im Entwicklungsstand enthalten. Die Freigabe für 026 umfasst einen benannten Entwurf und einen manuell bestätigten Wechsel. Die praktische Abnahme von EP6.1 und eine Veröffentlichung auf der Live-Seite stehen aus. EP7 bleibt die Generalprobe für den 16. Januar 2027.
+Alle 27 Punkte sind im Entwicklungsstand enthalten. Die Freigabe für 026 umfasst einen benannten Entwurf und einen manuell bestätigten Wechsel. Die praktische Abnahme von EP6.1 steht aus. EP7 bleibt die Generalprobe für den 16. Januar 2027.
 
 ## Änderungen je Finding
 
@@ -43,7 +43,7 @@ Die Nummern beziehen sich auf die finale Konsolidierung EP6.1. Die gemeinsame Ge
 - Der bestehende lokale Veranstaltungsdatensatz im synchronisierbaren Arbeitsbereich hält genau einen gespeicherten Entwurf und frühere Pläne mit Zeitpunkt und Mitgliedern. Die Übernahme prüft Revision, Belegung und Kontingente innerhalb des bestehenden Schreibvorgangs. Die zentrale Leitung darf aktiv bleiben. Ein belegter Tisch verhindert den Wechsel. Bei Änderungen des Veranstaltungsstands muss der Entwurf erneut geprüft werden. Keine automatische Übernahme zum Pausenende.
 - Der eigene Hallenplan eines Turniers bleibt gespeichert. Ohne Veranstaltungsplan oder nach dem zulässigen Lösen der Verknüpfung gilt wieder dieser Plan. In der Einzelbedienung begrenzen zusätzlich die vorhandenen Turnierplätze, Reservierungen und Fremdbelegungen die Zuweisung. Die zentrale Leitung ordnet physische Tische internen Plätzen zu. Die ältere Cloud-Planungsansicht erhält keine neue operative Leitung.
 - Das Beamerlayout wird je Turnier bzw. Veranstaltung im Browserprofil gespeichert. Offene Tabs desselben Profils erhalten Änderungen über das Speicherereignis. Ein separates Gerät hat seine eigene Einstellung. Große Hallen werden abschnittsweise gezeigt. Tabellen wechseln nach 15 Sekunden, Wettbewerbe nach 60 Sekunden. Ein K.-o.-Teilbaum bleibt einen Wettbewerbsslot sichtbar. Beim nächsten Aufruf folgt der nächste Abschnitt.
-- Die Migration `supabase/migrations/20261229010000_ep61_membership.sql` vergleicht bei gestarteten Turnieren die Menge der Teilnehmerkennungen. Namenskorrekturen mit unveränderter Identität bleiben möglich. Vor einer produktiven Veröffentlichung Sicherung und Migration verbindlich einplanen. Dieses Paket hat keine produktiven Daten verändert.
+- Die Migration `supabase/migrations/20261229073718_ep61_membership.sql` vergleicht bei gestarteten Turnieren die Menge der Teilnehmerkennungen. Namenskorrekturen mit unveränderter Identität bleiben möglich. Die Migration wurde am 29.12.2026 produktiv eingespielt. Vor und nach der Migration entsprachen alle 13 automatischen Sicherungen den jeweiligen aktuellen Revisionen und Inhalten. Die Funktion entspricht der getesteten SQL-Datei. Der Trigger ist aktiv, der Workspace-Vertrag bleibt auf Version 2. Die Änderung betrifft ausschließlich das Schema.
 - Die Zeitannahme von sieben Minuten je Tischtennissatz, Papierzettel, sportliche Regeln und bestehende Schutzmechanismen bleiben Grundlage. Die praktische Geschwindigkeit beurteilt die Turnierleitung.
 
 ## Prüfbericht zum Entwicklungsstand
@@ -58,7 +58,7 @@ Linux, Node 22.24.0, npm 10.9.4, isoliertes PostgreSQL 17.12 und Headless Chromi
 | ESLint | 0 Fehler, 32 Warnungen |
 | Datenbank | Migrationen, Teilnehmerprüfung, 132 RPC-Snapshots aus acht Turnieren und Arbeitsbereichs-Replay erfolgreich |
 | Browser | Erstellung, Onlinebetrieb, EP1.7 einschließlich EP6.1 und Offline-Neustart erfolgreich. Nach der letzten Korrektur der Klickfläche wurde der erweiterte EP1.7-Lauf wiederholt. |
-| Freigabe | Die separate Supabase-Instanz mit Auth und PostgREST läuft in GitHub Actions. Maßgeblich ist der grüne Lauf des zu veröffentlichenden Commits. Kein Produktionslauf in diesem Bericht. |
+| Freigabe | [Branch-CI 1739](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52414417219) einschließlich isolierter Supabase-Instanz erfolgreich. Auf main erfolgen die vollständige Wiederholung und die Prüfung der Veröffentlichung. |
 
 ## Praktische Abnahme
 
