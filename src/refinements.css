@@ -887,3 +887,7 @@ button.ep-alert{width:100%;font:inherit;text-align:left;cursor:pointer}
 .ep62-presets:not(.formats){grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(max-width:650px){.event-double-columns,.ep62-form{grid-template-columns:1fr}}
+
+.event-double-section .ep62-head select{border:1px solid #cbd6e2;border-radius:7px;background:white;padding:7px 12px;color:#21324a}
+.ep-matrix td[data-state] .membership-tag{font-size:.77rem;line-height:1.3;font-weight:650}
+.ep62-presets button>span{overflow:hidden}

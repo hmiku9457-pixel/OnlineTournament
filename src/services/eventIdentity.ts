@@ -88,7 +88,7 @@ export async function editIdentity(event:TournamentEvent,version:string,left:str
     for(const row of roster){
       if(!row.keys.length||!row.pendingDoubles?.length)continue
       const owner=row.keys.find(k=>kind!=='detach'||k!==left)??row.keys[0]
-      const target=rows.get(owner?(kind==='detach'&&owner===left?row.id:next[owner]?.identity??row.id):row.id)??[...rows.values()].find(r=>r.keys.includes(owner))
+      const target=[...rows.values()].find(r=>r.keys.includes(owner))
       if(!target)throw Error('Offene Doppelmeldung konnte nicht zugeordnet werden.')
       const merged=[...target.pendingDoubles??[],...row.pendingDoubles]
       if(new Set(merged).size!==merged.length||people.some(p=>target.keys.includes(p.key)&&merged.includes(p.tournamentId)))throw Error('Doppelte Meldung im selben Doppelwettbewerb. Zuerst die überzählige Meldung entfernen.')

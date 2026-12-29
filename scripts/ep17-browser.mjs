@@ -84,7 +84,14 @@ try {
   }));
   assert.equal(await screen.locator('.ep-clock,.paper-lookup,.quick-score,.projection-sport progress').count(),0);
   assert.equal(await p.locator('.event-live-table.occupied .ep-clock').count(),2);
-  await button('Karten').click();
+  await button('Kompakt').click()
+  assert.equal(await p.locator('.ep62-game').count(),2)
+  assert.equal(await p.locator('.ep-floor .quick-score input').count(),0)
+  await p.locator('.ep62-game').first().press('Enter')
+  await p.locator('dialog .quick-score input').waitFor()
+  await p.keyboard.press('Escape')
+  await p.locator('dialog .quick-score input').waitFor({state:'hidden'})
+  await button('Kartenansicht').click();
   assert.equal(await p.locator('.ep-floor .quick-score input').count(),2);
   assert.equal(await p.locator('.ep-floor .current-set-entry-row input').count(),2);
   await p.getByRole('button',{name:'Hallenplan darstellen'}).click();
@@ -496,7 +503,7 @@ async function hallSwitch(browser, base) {
     await p.locator('.event-live-queue').waitFor();
     await count(p, '.event-live-table', 6);
     await p.getByRole('button', { name: /Leitung aktivieren/ }).click();
-    await button('Karten').click();
+    await button('Kartenansicht').click();
     await button('Tisch sperren').first().click();
     await button('Tisch entsperren').first().click();
     await count(p, '.overview-table-card', 6);
