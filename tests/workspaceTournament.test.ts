@@ -541,3 +541,40 @@ describe('EP6.1 · gemeinsame Halle und Teilnehmer',()=>{
    expect(()=>w.store.removeMockParticipantPrestart(b.id,b.participantNames![0])).toThrow();
  });
 });
+
+it('EP6.1-027 synchronisiert ohne zentrale Leitung und wahrt Kontingente und Belegung', async () => {
+  const w = await boot();
+  const a = await w.create('Einzel', 'ROUND_ROBIN', 4);
+  const b = await w.create('Nachwuchs', 'ROUND_ROBIN', 4);
+  const solo = await w.create('Eigene Halle', 'ROUND_ROBIN', 4);
+  const { saveEvent, updateVenuePlan } = await import('@/domain/eventStore');
+  const { createEventVenue } = await import('@/domain/eventVenue');
+  const venue = createEventVenue(2);
+  venue.layout.cells = ['table:2', '', '', 'table:1'];
+  venue.layout.deskDock = 'right';
+  venue.limits[a.id] = 1;
+  const event = await saveEvent(
+    { name: 'Spieltag', source: 'local', members: [a.id, b.id], capacity: 2, venue },
+    null,
+  );
+  expect(w.control.eventControlState(event.id)).toBeFalsy();
+  expect(w.runtime.linkedHall(solo)).toBeUndefined();
+  const next = createEventVenue(1);
+  const draft = await updateVenuePlan(event, { kind: 'save', plan: { name: 'Später', venue: next } });
+  for (const t of [a, b]) expect(w.runtime.linkedHall(t)?.venue.layout).toEqual(venue.layout);
+  const first = await w.start(a);
+  const second = await w.start(b);
+  const match = w.matches(first)[0];
+  const waiting = w.matches(second)[0];
+  expect(w.runtime.assignMockMatchToTable(first, match.id, 'Tisch 2')).toBe(true);
+  await w.flush();
+  expect([...w.runtime.getMockQueueAssignableTables(first).values()].flat()).toEqual([]);
+  expect(w.runtime.getMockQueueAssignableTables(second).get(waiting.id)).toEqual(['Tisch 1']);
+  expect(w.runtime.assignMockMatchToTable(second, waiting.id, 'Tisch 2')).toBe(false);
+  await expect(updateVenuePlan(draft, { kind: 'apply' })).rejects.toThrow(/Tischzuweisungen/);
+  await w.finish(match.id);
+  await updateVenuePlan(draft, { kind: 'apply' });
+  for (const t of [a, b]) expect(w.runtime.linkedHall(t)?.venue.layout).toEqual(next.layout);
+  expect(w.runtime.getMockStoredResult(match.id)?.status).toBe('FINISHED');
+  expect(w.runtime.linkedHall(solo)).toBeUndefined();
+});

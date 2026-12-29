@@ -1,6 +1,6 @@
 # EP6.1 · Nachbesserungen nach der manuellen Abnahme
 
-29.12.2026 · OnlineTournament 0.2.9 · Basis [EP6, 28436eb4](https://github.com/hmiku9457-pixel/OnlineTournament/commit/28436eb4228c88db15ebf25c1dccf5bc0520147f) · [Prüfläufe des Entwicklungsbranches](https://github.com/hmiku9457-pixel/OnlineTournament/actions?query=branch%3Aep6.1)
+29.12.2026 · OnlineTournament 0.2.9 · Anwendungsstand [87d2a2c7](https://github.com/hmiku9457-pixel/OnlineTournament/commit/87d2a2c717e80ea01f7ab1088dc50a875e7d3f08) · Basis [EP6, 28436eb4](https://github.com/hmiku9457-pixel/OnlineTournament/commit/28436eb4228c88db15ebf25c1dccf5bc0520147f) · [Prüfläufe des Entwicklungsbranches](https://github.com/hmiku9457-pixel/OnlineTournament/actions?query=branch%3Aep6.1)
 
 Alle 27 Punkte sind im Entwicklungsstand enthalten. Die Freigabe für 026 umfasst einen benannten Entwurf und einen manuell bestätigten Wechsel. Die praktische Abnahme von EP6.1 und eine Veröffentlichung auf der Live-Seite stehen aus. EP7 bleibt die Generalprobe für den 16. Januar 2027.
 
@@ -48,12 +48,12 @@ Die Nummern beziehen sich auf die finale Konsolidierung EP6.1. Die gemeinsame Ge
 
 ## Prüfbericht zum Entwicklungsstand
 
-Linux, Node 22.24.0, npm 10.9.4, isoliertes PostgreSQL 17.12 und Headless Chromium. Die lokalen Läufe beziehen sich auf die Änderungen dieses Commits gegenüber 28436eb4. Der GitHub-Lauf ist über die Commitansicht zugeordnet.
+Linux, Node 22.24.0, npm 10.9.4, isoliertes PostgreSQL 17.12 und Headless Chromium. Die lokalen Läufe beziehen sich auf die Änderungen des Entwicklungsbranches gegenüber 28436eb4. Der GitHub-Lauf ist über die Commitansicht zugeordnet.
 
 | Prüfung | Lokaler Befund |
 |---|---|
-| Testinfrastruktur | 129 Dateien, alle acht Bereichen zugeordnet, keine unklassifizierten Dateien |
-| Regression | 791 von 791 Tests bestanden, keine übersprungen |
+| Testinfrastruktur | 129 Dateien, den acht Bereichen zugeordnet, keine unklassifizierten Dateien |
+| Regression | 792 von 792 Tests bestanden, keine übersprungen |
 | TypeScript und Build | Erfolgreich, Vite meldet große Bundles über 500 kB |
 | ESLint | 0 Fehler, 32 Warnungen |
 | Datenbank | Migrationen, Teilnehmerprüfung, 132 RPC-Snapshots aus acht Turnieren und Arbeitsbereichs-Replay erfolgreich |
