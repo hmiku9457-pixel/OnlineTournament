@@ -557,7 +557,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const [hasVisitedPhaseStep, setHasVisitedPhaseStep] = useState(restoredDraft?.hasVisitedPhaseStep ?? false);
   const [name, setName] = useState(restoredDraft?.name ?? '');
   const nameCollision = useMemo(() => {
-    if (prestart || onlineCreation || !name.trim() || typeof window === 'undefined') return null;
+    if (step !== 1 || prestart || onlineCreation || !name.trim() || typeof window === 'undefined') return null;
     try {
       // The wizard can be server-rendered or tested with sessionStorage only.
       if (!window.localStorage) return null;
@@ -565,7 +565,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     } catch {
       return null;
     }
-  }, [name, prestart, onlineCreation]);
+  }, [name, prestart, onlineCreation, step]);
   const collisionAlreadyStarted = Boolean(nameCollision
     && hasStartedAnyStage(nameCollision, getPhaseLifecycle(nameCollision).startedStageIds));
   // Keep the local time in sync while the wizard is open. Date and time are
@@ -1401,7 +1401,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     && !isValidLocalDateTime(scheduledStart));
   const ambiguousLocalClock = isAmbiguousLocalDateTime(scheduledStart);
   const startTimeIsAllowed = isStartAtOrAfterNow(scheduledStart, new Date(currentLocalMinute));
-  const basicsValid = Boolean(name.trim()) && name.trim().length <= 120 && Boolean(sport)
+  const basicsValid = !collisionAlreadyStarted && !(creationEventId && nameCollision) && Boolean(name.trim()) && name.trim().length <= 120 && Boolean(sport)
     && selectedDisciplineValid && startTimeIsAllowed && (!timedSport || !timeValuesReviewRequired)
     && Number.isSafeInteger(tables) && tables >= 1 && tables <= 9999 && gameSettingsValid;
   const venueLayoutValid = !venueLayoutEnabled || validateVenueLayout(venueLayout, tables).length === 0;
@@ -2291,12 +2291,12 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     if (step !== 5 || !canCreate || scheduleIssues.length > 0 || submittingTournament || createdTournamentWithDraftNotice) return;
     if (onlineCreation && !session?.user.id) { setCreationError('Bitte für ein Online-Turnier zuerst anmelden.'); return; }
     const collision = onlineCreation ? null : findTournamentNameConflict(name);
-    if (creationEventId && collision) {setCreationError('Bitte für ein neues Veranstaltungsturnier einen eindeutigen Namen verwenden.');return;}
+    if (collision && (creationEventId || hasStartedAnyStage(collision, getPhaseLifecycle(collision).startedStageIds))) {
+      navigateToStep(1);
+      requestAnimationFrame(() => document.getElementById('name')?.focus());
+      return;
+    }
     if (collision && !overwriteExistingId) {
-      if (hasStartedAnyStage(collision, getPhaseLifecycle(collision).startedStageIds)) {
-        setCreationError('Ein bereits gestartetes Turnier trägt diesen Namen. Bitte einen anderen Namen wählen.');
-        return;
-      }
       setOverwriteTournamentId(collision.id);
       return;
     }
@@ -2504,6 +2504,18 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
   const actualMinimumMatches = firstCompetition ? minimumPlayedMatches(firstCompetition.type, firstCompetition.entrantCount, firstCompetition.groupCount, firstCompetition.swissRounds) : 0;
   const minimumMatchesShortfall = firstCompetition ? Math.max(0, minimumMatches - actualMinimumMatches) : 0;
   const dateIsPast = isValidLocalDateTime(scheduledStart) && !startTimeIsAllowed;
+  const prestartActions = prestart && (
+        <div className="prestart-editor-actions">
+          <button className="btn" type="button" onClick={() => confirmPrestartSave
+            ? setConfirmPrestartSave(false) : prestartDirty ? setConfirmPrestartDiscard(true) : discardPrestartEditing()}>
+            Abbrechen
+          </button>
+          <button className="btn primary" type="button" disabled={prestartRecoveryConflict || prestartIssues.length > 0 || !prestartDirty || prestartSaveBusy}
+            onClick={savePrestartPhases}>
+            {prestartDirty ? 'Änderungen prüfen und speichern' : 'Keine Änderungen vorhanden'}
+          </button>
+        </div>
+  );
   const canContinue =
     (step === 1 && basicsValid) ||
     (step === 2 && participantsValid) ||
@@ -2544,8 +2556,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             <button className="btn small" type="button" onClick={discardPrestartEditing}>Arbeitsfassung verwerfen und aktuelle Planung öffnen</button>
           </div>}
         </div>
-        <button className="btn" type="button" onClick={() => prestartDirty
-          ? setConfirmPrestartDiscard(true) : discardPrestartEditing()}>Bearbeitung schließen</button>
+        {prestartActions}
       </header>}
 
       {!prestart && <nav className="wizard-steps" aria-label="Erstellungsschritte">
@@ -2598,10 +2609,10 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             <div className="form-grid">
               <div className="field full">
                 <label htmlFor="name">Turniername <span className="wizard-required-mark" aria-hidden="true">*</span></label>
-                <input id="name" required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Turniername eingeben" autoFocus />
-                {nameCollision && <span className="field-hint" role="status">{collisionAlreadyStarted
-                  ? 'Ein gestartetes Turnier mit diesem Namen existiert bereits. Bitte einen anderen Namen verwenden.'
-                  : 'Ein nicht gestartetes Turnier mit diesem Namen existiert bereits. Vor dem Erstellen wird eine Überschreibbestätigung angezeigt.'}</span>}
+                <input id="name" aria-describedby={nameCollision ? "name-conflict" : undefined} required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Turniername eingeben" autoFocus />
+                {nameCollision && <span id="name-conflict" className={collisionAlreadyStarted || creationEventId ? "field-error" : "field-hint"} role="status">{collisionAlreadyStarted
+                  ? 'Dieser Turniername ist bereits von einem gestarteten Turnier belegt.'
+                  : creationEventId ? 'Bitte einen eindeutigen Turniernamen verwenden.' : 'Ein nicht gestartetes Turnier mit diesem Namen existiert bereits. Vor dem Erstellen wird eine Überschreibbestätigung angezeigt.'}</span>}
               </div>
               <div className="field">
                 <label htmlFor="tournament-date">Turnierdatum <span className="wizard-required-mark" aria-hidden="true">*</span></label>
@@ -2961,7 +2972,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               <button type="button" aria-pressed={!assisted} onClick={()=>{setAssisted(false);setSelectedRecommendationId(null)}}>Individuell konfigurieren</button>
               <button type="button" aria-pressed={assisted} onClick={()=>setAssisted(true)}>Planungsassistent</button>
             </div>
-                <details className="wizard-system-guide"><summary>Turniersysteme erklärt – was bedeutet Schweizer System?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
+                <details className="wizard-system-guide"><summary>Turniersysteme erklärt</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
             {!assisted ? <p>Im nächsten Schritt legst du die Phasen und ihre Reihenfolge selbst fest.</p> :
             <div className="format-step-layout">
               <aside className="format-settings-panel">
@@ -3223,10 +3234,9 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
 
         {step === 4 && (
           <section className="phase-wizard-step">
-            <h2>Phasen konfigurieren</h2>
+            <h2 className="planning-heading">Phasen konfigurieren{!selectedRecommendation && <span className="badge ep-individual">Individuelle Planung</span>}</h2>
             <p className="muted">Ordne deine Phasen an und öffne bei Bedarf die Einstellungen.</p>
-            <details className="wizard-system-guide"><summary>Turniersysteme erklärt – was bedeutet Schweizer System?</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
-            {!selectedRecommendation && <span className="callout ep-individual" title="Alternativ kannst du im vorherigen Schritt eine Empfehlung wählen.">Du stellst dein Turnier jetzt selbst zusammen</span>}
+            <details className="wizard-system-guide"><summary>Turniersysteme erklärt</summary><div>{tournamentSystemOptions.map(system=><p key={system.id}><strong>{system.label}</strong><span>{tournamentSystemDescription(system.stageType)}</span></p>)}</div></details>
             {phaseLimitError && <p className="field-error" role="alert">{phaseLimitError}</p>}
             {!prestart && !canCreate && (
               <div className="wizard-schedule-errors" role="alert">
@@ -3987,9 +3997,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
               </div>
             )}
             {phaseLimitError && <p className="field-error" role="alert">{phaseLimitError}</p>}
-            {nameCollision && <p className="field-hint" role="status">{collisionAlreadyStarted
-              ? 'Dieser Turniername ist bereits von einem gestarteten Turnier belegt.'
-              : 'Ein gleichnamiges Turnier ist vorhanden. Beim Erstellen wirst du vor einem möglichen Überschreiben gefragt.'}</p>}
+
             <div className="creation-review-overview" aria-label="Turnierdaten im Überblick">
               <div className="creation-review-identity">
                 <span>Dein Turnier</span>
@@ -4063,16 +4071,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
         <p className="muted">Beim Speichern werden die bisherigen Vorstart-Auslosungen neu erstellt. Teilnehmer, Codes und Rückzüge bleiben erhalten.</p>
         {prestartSaveError && <p role="alert" className="field-error">{prestartSaveError}</p>}
 
-        <div className="prestart-editor-actions">
-          <button className="btn" type="button" onClick={() => confirmPrestartSave
-            ? setConfirmPrestartSave(false) : prestartDirty ? setConfirmPrestartDiscard(true) : discardPrestartEditing()}>
-            Abbrechen
-          </button>
-          <button className="btn primary" type="button" disabled={prestartRecoveryConflict || prestartIssues.length > 0 || !prestartDirty || prestartSaveBusy}
-            onClick={savePrestartPhases}>
-            {prestartDirty ? 'Änderungen prüfen und speichern' : 'Keine Änderungen vorhanden'}
-          </button>
-        </div>
+        {prestartActions}
       </section>}
       {!prestart && step !== 5 && <div className="wizard-sidebar-column">
       <aside className="wizard-side-summary" aria-label="Aktuelle Einstellungen">

@@ -60,6 +60,7 @@ export interface MockGroupView {
 }
 
 export interface MockBracketMatch {
+  court?:string;
   omitted?: boolean;
   decidesTitle?: boolean;
   bothWithdrawn?: boolean;
@@ -180,7 +181,7 @@ export function buildMockBracket(tournament: DemoTournament, stage: TournamentSt
     const runtime = runtimeById.get(match.id);
     const status = stored?.thirdPlaceSkipped || stored?.status === 'FINISHED' || Boolean(match.autoWinner)
       ? 'FINISHED' : runtime?.status ?? stored?.status ?? 'WAITING';
-    list.push({ omitted: match.omitted, decidesTitle: match.decidesTitle, bothWithdrawn: stored?.forcedWinner === UNCLAIMED_WINNER,
+    list.push({ court:runtime?.physicalTable?'Tisch '+runtime.physicalTable:runtime?.table.startsWith('Tisch ')?runtime.table:undefined, omitted: match.omitted, decidesTitle: match.decidesTitle, bothWithdrawn: stored?.forcedWinner === UNCLAIMED_WINNER,
       id: match.id, sideA: match.sideA, sideB: match.sideB, score, winner, autoWinner: match.autoWinner, sets: stored?.sets, decision: stored?.decision, extraTimeProgress: stored?.status === 'FINISHED' ? undefined : stored?.extraTimeProgress, status, live: ['LIVE', 'READY', 'CONFIRMATION'].includes(status) });
     byRound.set(match.round, list);
   });

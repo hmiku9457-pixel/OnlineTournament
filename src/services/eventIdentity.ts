@@ -16,9 +16,10 @@ function members(e: TournamentEvent) {
 export async function saveRoster(event: TournamentEvent, change: () => EventRosterPerson[]) {
   await flush();
   const saved = runLocalEventBatch(() => {
-    if (eventControlState(event.id)) throw Error('Meldungen nur bei inaktiver Leitung bearbeiten.');
+    const current=events().find(e=>e.id===event.id);
+    if(!current||current.source!=='local'||current.revision!==event.revision)throw Error('Stand geändert. Bitte Teilnehmer erneut öffnen.');
     const roster = change();
-    return saveEventInTransaction({...event,roster},null);
+    return saveEventInTransaction({...current,roster},null);
   });
   await notifyEvents();
   return saved;

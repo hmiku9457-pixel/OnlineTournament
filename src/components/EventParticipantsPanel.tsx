@@ -39,11 +39,11 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  const columns=tournaments.filter(t=>t.discipline!=='TEAMS'),doubles=tournaments.filter(t=>t.discipline==='DOUBLES');
  const double=doubles.find(t=>t.id===doubleId)??doubles[0];
  const live=eventControlState(event.id);
- const disabled=!!live||locked||busy||event.source!=='local';
+ const disabled=locked||busy||event.source!=='local';
  const entryFor=(p:EventRosterPerson,t:DemoTournament)=>entries.find(e=>e.tournamentId===t.id&&p.keys.includes(e.key));
  const current=()=>getAllMockTournaments().filter(t=>event.members.includes(t.id));
  const fresh=()=>reconcileEventRoster(event.roster??[],current());
- function assertWrite(){if(disabled||eventControlState(event.id))throw new Error('Zentrale Leitung zuerst beenden.');}
+ function assertWrite(){if(disabled)throw new Error('Teilnehmerbearbeitung gesperrt.');}
  async function execute(action:()=>Promise<void>,success:string){
   if(disabled)return;setBusy(true);setError('');setMessage('');
   try{assertWrite();const persisted=(await listEvents(null)).find(e=>e.id===event.id&&e.source==='local');if(!persisted||persisted.revision!==event.revision)throw new Error('Veranstaltung wurde geändert. Bitte neu laden.');assertWrite();await action();setMessage(success);}catch(e){setError(e instanceof Error?e.message:'Speicherung nicht bestätigt.');}
@@ -176,7 +176,6 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
  return <section className="card event-participants" aria-label="Veranstaltungsweite Teilnehmerverwaltung">
   <header><h2>Teilnehmer</h2><p className="muted">{roster.length} Personen · {tournaments.length} Wettbewerbe · {roster.filter(p=>p.keys.length>1).length} Mehrfachmeldungen</p></header>
   {event.source==='online'&&<p className="callout">Online-Meldungen sind hier vorerst schreibgeschützt. Änderungen im jeweiligen Online-Turnier vornehmen.</p>}
-  {event.source==='local'&&live&&<p className="callout">Die zentrale Leitung ist aktiv. Du kannst Zuordnungen korrigieren. Für Änderungen an den Meldungen zuerst die Leitung beenden.</p>}
   {event.source==='local'&&entries.length>0&&<details>
     <summary>Teilnehmer verknüpfen oder Zuordnung korrigieren</summary>
     <IdentityCorrection event={event} people={entries} links={live?.links??event.links??{}} disabled={locked||busy} onBusy={setBusy}/>
@@ -188,11 +187,11 @@ export function EventParticipantsPanel({event,tournaments,locked,onSave}:{event:
     {event.source==='local'&&<button className="btn primary small" disabled={disabled} onClick={()=>openPanel('data')}>+ Teilnehmer anlegen</button>}
   </div>
   {!panel&&error&&<p role="alert" className="field-error">{error}</p>}{message&&<p role="status">{message}</p>}
-  <div className="ep-matrix"><table><thead><tr><th>Teilnehmer</th>{columns.map(t=><th key={t.id} style={{color:competitionColor(event.members,t.id)}}>{t.name}</th>)}<th>Aktionen</th></tr></thead>
+  <div className="ep-matrix"><table><thead><tr><th>Teilnehmer</th>{columns.map(t=><th key={t.id} style={{color:competitionColor(event.members,t.id)}}>{t.name}<small>{editable(t)?'Vor Start':t.status==='PAUSED'?'Pausiert':t.status==='FINISHED'?'Beendet':t.status==='ABORTED'?'Abgebrochen':'Läuft'}</small></th>)}<th>Aktionen</th></tr></thead>
   <tbody>{visible.map(p=><tr key={p.id} className="ep-person">
-   <td><ParticipantName name={p.name}/></td>
+   <td><ParticipantName name={p.name}/>{p.keys.length>1&&<small title="Mehrfachmeldung"> ×{p.keys.length}</small>}</td>
    {columns.map(t=>{const e=entryFor(p,t),state=stateFor(p,t)
-    return <td key={t.id} data-state={state}>{e?<>{state}{t.discipline==='SINGLES'&&<button className="btn small" aria-label={'Meldung '+p.name+' für '+t.name+' entfernen'} disabled={disabled||!editable(t)} onClick={()=>removeEntry(t,e.name)}>×</button>}</>:<button className="btn small" title={!editable(t)?'Anmeldung geschlossen':undefined} disabled={disabled||!editable(t)} onClick={()=>{if(t.discipline==='DOUBLES'){setDoubleId(t.id);setSelected(p.id);document.querySelector('.event-double-columns')?.scrollIntoView()}else assignSingle(p,t)}}>+ Zuordnen</button>}</td>})}
+    return <td key={t.id} data-state={state}>{e?<><span className="membership-tag">{state}</span>{editable(t)&&t.discipline==='SINGLES'&&<button className="btn small" aria-label={'Meldung '+p.name+' für '+t.name+' entfernen'} disabled={disabled||!editable(t)} onClick={()=>removeEntry(t,e.name)}>×</button>}</>:editable(t)&&<button className="btn small" aria-label={p.name+' zu '+t.name+' zuordnen'} title="Zuordnen" disabled={disabled} onClick={()=>{if(t.discipline==='DOUBLES'){setDoubleId(t.id);setSelected(p.id);document.querySelector('.event-double-columns')?.scrollIntoView()}else assignSingle(p,t)}}>+</button>}</td>})}
    <td>{event.source==='local'&&<div className="ep-roster-actions">
     <button className="btn small" onClick={()=>openPanel('data',p)}>Daten</button>
     <button className="btn small" onClick={()=>openPanel('matches',p)}>Spiele</button>

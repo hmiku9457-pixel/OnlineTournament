@@ -116,7 +116,7 @@ export function EventOverview({
       ),
     )
   )
-    alerts.push({ title: 'Freier Tisch für wartendes Spiel', level: 1, href: base + '&view=hall' });
+    alerts.push({ title: 'Freier Tisch für wartendes Spiel', level: 1, href: base + '&view=control' });
   for (const title of plan.overlaps)
     alerts.push({ title, level: 2, href: base + '&view=participants' });
   const complete =
@@ -174,7 +174,7 @@ export function EventOverview({
             .sort((a, b) => a.level - b.level)
             .map((a, i) => (
               <Link className="ep-alert" data-level={a.level} to={a.href} key={i}>
-                {a.title} →
+                <span>{a.title}</span><b aria-hidden="true">→</b>
               </Link>
             ))}
         </section>
@@ -196,8 +196,12 @@ export function EventOverview({
                 <span style={{ flex: free ?? 0 }} />
                 <span style={{ flex: blocked, background: '#667085' }} />
               </div>
-              <div className="ep-table-preview">
-                {venue.tables.map((rule) => {
+              <div className={'physical-layout dock-'+venue.layout.deskDock}>
+              {venue.layout.deskDock!=='none'&&<small className="event-venue-desk">TL</small>}
+              <div className="ep-table-preview" style={{display:'grid',gridTemplateColumns:'repeat('+venue.layout.columns+',minmax(58px,1fr))'}}>
+                {venue.layout.cells.map((cell,i) => {
+                  if(!cell.startsWith('table:'))return <div key={'space'+i}>{cell==='desk'?'TL':''}</div>;
+                  const rule=venue.tables[Number(cell.slice(6))-1];
                   const id = occupied.get(rule.number)?.tournament.id;
                   return (
                     <span
@@ -216,7 +220,7 @@ export function EventOverview({
                     </span>
                   );
                 })}
-              </div>
+              </div></div>
             </>
           ) : (
             <p>Keine verlässliche Belegung verfügbar.</p>
@@ -240,7 +244,7 @@ export function EventOverview({
             </thead>
             <tbody>
               {items.map(({ t, phase, summary, matches }) => (
-                <tr key={t.id}>
+                <tr key={t.id} className="competition-row" style={{backgroundColor: color(t.id)+'19'}}>
                   <td style={{ borderLeft: '4px solid ' + color(t.id) }}>
                     <Link to={to(t.id)} state={{ eventReturn: base }}>
                       {t.name} →
@@ -249,7 +253,7 @@ export function EventOverview({
                   </td>
                   <td>{t.participants}</td>
                   <td>{matches.filter((m) => m.status === 'WAITING').length}</td>
-                  <td>{summary.statusLabel}</td>
+                  <td><span className="badge" data-status={t.status}>{summary.statusLabel}</span></td>
                   <td>
                     {active
                       .filter((e) => e.tournament.id === t.id)

@@ -1,5 +1,5 @@
 import {displayTable} from '@/domain/displayTable';
-import {numberOf} from './workspaceState';
+import {events,numberOf} from './workspaceState';
 import {isPreparingWorkspace,workspaceConfigured} from './localTournamentStorage';
 import { eventControlForTournament,eventControlState,type EventControlState } from '@/services/eventControlState';
 import { eventSidePeople,eventPersonConflict } from '@/domain/eventPeople';
@@ -959,6 +959,24 @@ function getAssignmentBlockReasonForSnapshot(
   return null;
 }
 
+// Display the event geometry even between control sessions. Individual
+// tournament slots remain an additional capacity constraint in that case.
+export function linkedHall(tournament:DemoTournament) {
+  if(typeof window==='undefined'||isRemoteTournamentStorage())return;
+  const event=events().find(e=>e.source==='local'&&e.venue&&e.members.includes(tournament.id));
+  if(!event?.venue)return;
+  const occupied=new Map<number,string>();
+  for(const other of getAllMockTournaments()){
+    if(other.id===tournament.id||!event.members.includes(other.id))continue;
+    for(const m of getMockRuntimeMatches(other))if(isActiveTableMatch(m)){
+      occupied.set(m.physicalTable??Number(m.table.slice(6)),other.name);
+    }
+  }
+  const eligible=new Set(eligibleEventTables(event.venue,tournament.id));
+  const blocked=event.venue.tables.filter(t=>!eligible.has(t.number)||occupied.has(t.number)||t.number>tournament.tables).map(t=>'Tisch '+t.number);
+  return {eventId:event.id,venue:event.venue,occupied,blocked,limit:eventTableLimit(event.venue,tournament.id,tournament.tables)};
+}
+
 export function getMockAssignmentBlockReason(tournament: DemoTournament, matchId: string, table: string) {
   const event=eventControlForTournament(tournament.id);
   if(event){
@@ -971,6 +989,9 @@ export function getMockAssignmentBlockReason(tournament: DemoTournament, matchId
   // Immer den aktuellen gespeicherten Zustand verwenden, auch bei alten React-Snapshots.
   const currentTournament = getAllMockTournaments().find((item) => item.id === tournament.id) ?? tournament;
   const matches = getMockRuntimeMatches(currentTournament);
+  const hall=linkedHall(currentTournament);
+  if(hall && (hall.blocked.includes(table)||Number(table.slice(6))>hall.venue.tableCount||matches.filter(isActiveTableMatch).length>=hall.limit))
+    return 'Tisch im gemeinsamen Hallenplan nicht verfügbar oder Kontingent erreicht.';
   return getAssignmentBlockReasonForSnapshot(currentTournament, matchId, table, matches, new Set(getBlockedMockTables(currentTournament)), currentTournament.status);
 }
 
@@ -986,13 +1007,14 @@ export function getMockQueueAssignableTables(tournament: DemoTournament, eventRe
     return new Map(snapshot.waiting.filter(e=>e.tournament.id===tournament.id).map(entry=>[entry.match.id,
       eligibleEventTables(event.venue,tournament.id).filter(n=>!eventAssignmentReason(event,snapshot,entry,n)).map(n=>'Tisch '+n)]));
   }
-  const blockedTables = new Set(getBlockedMockTables(currentTournament));
+  const hall=eventReadOnly?undefined:linkedHall(currentTournament);
+  const blockedTables = new Set([...getBlockedMockTables(currentTournament),...hall?.blocked??[]]);
   const occupiedTables=new Set<string>();
   const occupiedParticipants=new Set<string>();
   for(const match of matches)if(isActiveTableMatch(match)){
     occupiedTables.add(match.table);occupiedParticipants.add(match.sideA);occupiedParticipants.add(match.sideB);
   }
-  const freeTables = Array.from({ length: currentTournament.tables }, (_, index) => `Tisch ${index + 1}`)
+  const freeTables = hall&&occupiedTables.size>=hall.limit?[]:Array.from({ length: Math.min(hall?.venue.tableCount??Infinity,currentTournament.tables) }, (_, index) => `Tisch ${index + 1}`)
     .filter(table => !blockedTables.has(table)&&!occupiedTables.has(table));
   const stages=new Map(currentTournament.stages.map(stage=>[stage.id,stage]));
   return new Map(waiting.map(match=>{
@@ -1048,6 +1070,8 @@ export function moveMockMatchToTable(tournament: DemoTournament, matchId: string
   const match = getMockRuntimeMatches(tournament).find((item) => item.id === matchId);
   if (!match || !isActiveTableMatch(match) || match.table === table) return false;
   if (!/^Tisch [1-9]\d*$/.test(table) || Number(table.slice(6)) > tournament.tables) return false;
+  const hall=linkedHall(tournament);
+  if(hall&&(hall.blocked.includes(table)||Number(table.slice(6))>hall.venue.tableCount))return false;
   if (isMockTableBlocked(tournament, table)) return false;
   if (getMockRuntimeMatches(tournament).some((item) => item.id !== matchId && item.table === table && isActiveTableMatch(item))) return false;
   updateRuntime(matchId, { table, status: 'LIVE' });

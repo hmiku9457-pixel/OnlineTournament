@@ -1,3 +1,4 @@
+import { podiumRank } from '@/domain/podium';
 import type { getMockFinalStandings } from '@/services/mockParticipantProgress';
 
 type FinalStanding = ReturnType<typeof getMockFinalStandings>[number];
@@ -62,9 +63,12 @@ function playerName(row: FinalStanding, withdrawalLabels?: Readonly<Record<strin
 
 export function FinalStandingsList({ standings, phaseNames, withdrawalLabels }: FinalStandingsListProps) {
   const groups = groupPlacements(standings);
-  const podium = groups.filter((group) => ['Platz 1', 'Platz 2', 'Platz 3'].includes(group.placement));
-  const podiumGroups = new Set(podium);
-  const remainingPhases = groupByPhase(groups.filter((group) => !podiumGroups.has(group)));
+  const podiumGroups = groups.filter(group => podiumRank(group.placement) !== undefined);
+  const podium = [1,2,3].flatMap(rank => {
+    const matches = podiumGroups.filter(g => podiumRank(g.placement) === rank);
+    return matches.length ? [{...matches[0], participants: matches.flatMap(g => g.participants)}] : [];
+  });
+  const remainingPhases = groupByPhase(groups.filter((group) => !podiumGroups.includes(group)));
 
   return (
     <div className="final-standings-list" aria-label="Endplatzierungen">

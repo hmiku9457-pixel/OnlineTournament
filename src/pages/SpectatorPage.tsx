@@ -1,3 +1,5 @@
+import {linkedHall,getEventRuntimeSnapshot} from '@/services/mockRuntime';
+import {eventControlForTournament} from '@/services/eventControlState';
 import { TieHistory } from '@/components/TieHistory';
 import {displayTable} from '@/domain/displayTable';
 import {useEventLiveRefresh} from '@/components/EventForecastPanel'
@@ -39,13 +41,20 @@ export function SpectatorPage(){
  if(!t)return <main className="spectator-shell">Warte auf Turnierdaten …</main>
  if(params.has('details'))return <SpectatorDetails/>
  const entries=new Map<number,HallEntry>()
+ const control=eventControlForTournament(t.id)
+ const shared=control?undefined:linkedHall(t)
+ const venue=control?.venue??shared?.venue
+ const blocked=new Set(control?[]:getBlockedMockTables(t).map(s=>Number(s.slice(6))))
+ for(const rule of venue?.tables??[])if(rule.blocked||rule.reservedFor&&rule.reservedFor!==t.id||shared?.blocked.includes('Tisch '+rule.number))blocked.add(rule.number)
+ const snapshot=control?getEventRuntimeSnapshot(control):null
+ for(const x of snapshot?.active??[])if(x.tournament.id!==t.id&&x.match.physicalTable)blocked.add(x.match.physicalTable)
  const matches=getMockRuntimeMatches(t)
- let valid=true
+ let valid=!snapshot?.issues.length
  for(const m of matches){
   if(!['LIVE','READY','CONFIRMATION'].includes(m.status)||!m.table.startsWith('Tisch '))continue
-  const n=Number(m.table.slice(6))
+  const n=m.physicalTable??Number(m.table.slice(6))
   if(entries.has(n)||!Number.isInteger(n))valid=false
-  entries.set(n,{id:t.id,name:m.round,number:m.matchNumber,pair:m.sideA+' – '+m.sideB})
+  entries.set(n,{id:t.id,name:m.round,number:m.matchNumber,sides:[m.sideA,m.sideB]})
  }
  const active=getActiveStage(t)
  const remaining=t.status==='RUNNING'?estimateRemainingTournamentMinutes(t):null
@@ -57,8 +66,8 @@ export function SpectatorPage(){
  const awards=t.plannedSchedule?.find(x=>x.id==='award-ceremony')
  if(awards)plan.push({id:t.id,title:'Siegerehrung',time:'Plan '+eventTime(Date.parse(awards.at)),status:'Siegerehrung'})
  if(remaining!==null&&remaining>0)plan.unshift({id:t.id,title:'Voraussichtliches Turnierende',status:'Prognose',time:forecastTime(remaining)})
- return <Projection name={t.name} ids={[t.id]} competitions={[t]} entries={entries} blocked={new Set(getBlockedMockTables(t).map(s=>Number(s.slice(6))))}
-  layout={t.venueLayout??createVenueLayout(t.tables)} plan={plan} valid={valid} awards={params.has('awards')}/>
+ return <Projection scope={"single:"+t.id} name={t.name} ids={[t.id]} competitions={[t]} entries={entries} blocked={blocked}
+  layout={venue?.layout??t.venueLayout??createVenueLayout(t.tables)} plan={plan} valid={valid} awards={params.has('awards')}/>
 }
 
 export function SpectatorDetails() {

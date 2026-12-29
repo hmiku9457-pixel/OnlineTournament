@@ -218,7 +218,7 @@ export function WorkspaceStatus({ children }: { children: React.ReactNode }) {
       {!state.handing && mode !== 'loading' && (
         <>
           <button className="btn small" title="Abgleichen" aria-label="Abgleichen" onClick={() => run(synchronize)}>
-            ↻
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg>
           </button>
           <ActionMenu label="Sicherung und Bearbeitung">
           <button

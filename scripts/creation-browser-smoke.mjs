@@ -18,7 +18,12 @@ try {
   await page.locator('.creation-page-container').waitFor();
   const buildVersion = page.locator('#app-build-version');
   await buildVersion.waitFor({ state: 'visible' });
-  assert.match(await buildVersion.innerText(), /^v\d+\.\d+\.\d+ · Dev · [0-9a-f]{8}$/);
+  assert.match(await buildVersion.innerText(), /^v\d+\.\d+\.\d+$/);
+  await buildVersion.click();
+  await page.locator('#build-info').waitFor({state:'visible'});
+  assert.match(await page.locator('#build-info').innerText(), /^v\d+\.\d+\.\d+ · Dev · [0-9a-f]{8} · Git-Commit: [0-9a-f]{40}$/);
+  await page.keyboard.press('Escape');
+  await page.mouse.move(400,200);
   const versionBox = await buildVersion.boundingBox();
   assert.ok(versionBox && versionBox.x < 30 && versionBox.y + versionBox.height > 930,
     'build label is anchored at the bottom left');
@@ -370,8 +375,8 @@ try {
   await page.locator('.format-toggle-group input').nth(2).uncheck();
   await next(page);
   await page.waitForSelector('.phase-wizard-step');
-  assert.match(await page.locator('.phase-wizard-step .callout').first().innerText(),
-    /Du stellst dein Turnier jetzt selbst zusammen/,
+  assert.match(await page.locator('.phase-wizard-step .planning-heading .ep-individual').first().innerText(),
+    /Individuelle Planung/,
     'without a recommendation the wizard explains the manual workflow');
   assert.equal(await page.getByRole('button', { name: '+ Schweizer System' }).count(), 1,
     'disabled recommendation system is still available for manual phases');
@@ -426,7 +431,8 @@ try {
   // participant tab must not discard the still-unsaved prestart edits.
   await page.getByRole('button', { name: 'Phasen vor Start bearbeiten' }).click();
   await page.locator('.is-prestart-phase-editor .phase-config').first().waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Keine Änderungen vorhanden' }).isDisabled(), true,
+  assert.equal(await page.getByRole('button',{name:'Keine Änderungen vorhanden'}).count(),2);
+  assert.equal(await page.getByRole('button', { name: 'Keine Änderungen vorhanden' }).first().isDisabled(), true,
     'Opening and saving an unchanged phase plan must never destroy existing draws');
   assert.equal(await page.locator('.is-prestart-phase-editor .wizard-side-summary').count(), 0);
   await page.locator('.is-prestart-phase-editor .phase-config').first().click();
@@ -451,7 +457,7 @@ try {
   await page.getByText('Deine zuvor ungespeicherte Phasenplanung wurde aus dieser Browsersitzung wiederhergestellt.', { exact: false }).waitFor();
   await page.locator('.is-prestart-phase-editor .phase-config').first().click();
   assert.equal(await page.locator('.is-prestart-phase-editor .phase-bestof select').first().inputValue(), '3');
-  await page.getByRole('button', { name: 'Änderungen prüfen und speichern' }).click();
+  await page.getByRole('button', { name: 'Änderungen prüfen und speichern' }).first().click();
   await page.getByRole('alertdialog', { name: 'Vorstart-Planung wirklich übernehmen?' }).waitFor();
   await page.getByRole('button', { name: 'Ja, Phasen und Auslosung aktualisieren' }).click();
   await page.locator('.control-tabs').getByRole('button', { name: 'Übersicht' }).waitFor();
@@ -468,13 +474,13 @@ try {
   await otherDirectorTab.getByRole('button', { name: 'Phasen vor Start bearbeiten' }).click();
   await otherDirectorTab.locator('.is-prestart-phase-editor .phase-config').first().click();
   await otherDirectorTab.locator('.is-prestart-phase-editor .phase-bestof select').first().selectOption('5');
-  await otherDirectorTab.getByRole('button', { name: 'Änderungen prüfen und speichern' }).click();
+  await otherDirectorTab.getByRole('button', { name: 'Änderungen prüfen und speichern' }).last().click();
   await otherDirectorTab.getByRole('button', { name: 'Ja, Phasen und Auslosung aktualisieren' }).click();
   await otherDirectorTab.locator('.control-tabs').getByRole('button', { name: 'Übersicht' }).waitFor();
   await page.reload();
   await page.getByRole('button', { name: 'Phasen vor Start bearbeiten' }).click();
   await page.getByText('Konflikt beim Wiederherstellen:', { exact: false }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Änderungen prüfen und speichern' }).isDisabled(), true);
+  assert.equal(await page.getByRole('button', { name: 'Änderungen prüfen und speichern' }).last().isDisabled(), true);
   await page.getByRole('button', { name: 'Arbeitsfassung verwerfen und aktuelle Planung öffnen' }).click();
   await page.getByRole('button', { name: 'Phasen vor Start bearbeiten' }).click();
   await page.locator('.is-prestart-phase-editor .phase-config').first().click();

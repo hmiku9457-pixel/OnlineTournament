@@ -26,9 +26,14 @@ export default defineConfig(({ command }) => ({
     transformIndexHtml() {
       const info = buildVersion(command);
       return [{
-        tag: 'small',
-        attrs: { id: 'app-build-version', class: 'app-build-version no-print', title: info.title, 'aria-label': 'Programmversion: ' + info.text },
-        children: info.text,
+        tag: 'button',
+        attrs: { id: 'app-build-version', class: 'app-build-version no-print', type:'button', popovertarget:'build-info', 'data-info':info.text, 'aria-label': 'Programmversion: ' + info.text },
+        children: 'v'+version,
+        injectTo: 'body' as const,
+      }, {
+        tag: 'div',
+        attrs: { id: 'build-info', popover:'auto', class:'no-print' },
+        children: info.text+' · '+info.title,
         injectTo: 'body' as const,
       }];
     },

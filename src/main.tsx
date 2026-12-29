@@ -12,6 +12,7 @@ import { initializeOnlineWorkspace, localOverviewUrl, WorkspaceBusyError } from 
 import { markLocalTournamentStorageUnavailable } from './services/localTournamentStorage';
 import './styles.css';
 import './operations.css';
+import './refinements.css';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {

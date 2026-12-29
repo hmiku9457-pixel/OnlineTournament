@@ -95,9 +95,9 @@ export function EventSpectatorPage() {
   for (const [number, [{ t, match }]] of data.physical)
     entries.set(number, {
       id: t.id,
-      name: t.name,
+      name: t.name+' · '+match.round,
       number: match.matchNumber,
-      pair: match.sideA + ' – ' + match.sideB,
+      sides: [match.sideA,match.sideB],
     });
   const plan = buildEventForecast(event).rows.map((row) => {
     const t = data.competitions.find((t) => t.id === row.id);
@@ -134,7 +134,7 @@ export function EventSpectatorPage() {
       });
   }
   return (
-    <Projection
+    <Projection scope={"event:"+event.id}
       name={event.name}
       ids={event.members}
       competitions={data.competitions}

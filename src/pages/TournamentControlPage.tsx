@@ -1,6 +1,8 @@
+import {ProjectionPreference} from '@/components/ProjectionPreference';
+import {linkedHall} from '@/services/mockRuntime';
 import {ActionMenu} from '@/components/ActionMenu'
 import {ActivityList} from '@/components/ActivityList'
-import {AssignmentClock,ParticipantName,QueuePair} from '@/components/Operations'
+import {AssignmentClock,ParticipantName,QueueHeading,QueuePair} from '@/components/Operations'
 import {assignmentStarts} from '@/domain/operationalTime'
 import {PaperSearch,ResultAccess} from '@/components/PaperAccess'
 import {SlipPrint} from '@/components/SlipPrint'
@@ -52,7 +54,7 @@ import { resultForMatchParticipant } from '@/services/matchPresentation';
 import type { TournamentStage, TournamentStatus } from '@/domain/types';
 import { buildMockBracket, buildMockGroups, buildSwissStandings, getPreviousStageFinishLabels, getSwissUnplayedWinWinners } from '@/services/mockCompetitionViews';
 import { getActiveSwissRecordLookup } from '@/services/activeSwissRecords';
-import { getTieMatches, getEventRuntimeSnapshot, assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, formatPlayerRest, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
+import { getTieMatches, getEventRuntimeSnapshot, assignMockMatchToTable, unassignMockMatch, moveMockMatchToTable, getSwissRecordBeforeRound, getSwissCurrentRecord, formatMockMatchRest, restoreMockCorrectedResult, findMockRuntimeMatch, getMockAssignmentBlockReason, getMockParticipantTableConflicts, getMockQueueAssignableTables, getMockRuntimeMatches, getMockStageBaseMatches, getMockStageMatches, getSwissRoundRobinMatches, getSwissCutoffSetMatches, getRuntimeParticipantNames, getTotalSwissRoundCount, getSwissCutoffHistory, refreshCompletedStageQualifiers, canEditMockMatch, reconcileWithdrawalsForTournament, getPendingSwissCutoff, getEditableGroupCutoffs, resolveGroupCutoff, getPendingMockApproval, getMockApprovalReviewMatches, getMockStoredResult, confirmMockApprovalReviewMatch, confirmAllMockApprovalReviewMatches, getMockApprovalReviewSnapshot, approveMockProgress, abortMockTournament, beginSwissCutoffSetMatch, recordSwissCutoffLot, beginSwissCutoffPlayoff, resetSwissCutoffSets } from '@/services/mockRuntime';
 import { canWithdrawMockParticipant, withdrawMockParticipant, canRestoreMockParticipant, restoreMockParticipant, isMockThirdPlaceMatch, skipMockThirdPlaceMatch } from '@/services/mockRuntime';
 import { getStageWithdrawalLabel, getWithdrawalLabel, isParticipantWithdrawn } from '@/services/mockWithdrawals';
 import { getMockConfirmedFinalStandings, getMockParticipantProgress } from '@/services/mockParticipantProgress';
@@ -707,10 +709,13 @@ export function TournamentControlPage() {
   const matches = useMemo(() => getMockRuntimeMatches(clockSource.tournament), [clockSource]);
   const queueAssignableTables = useMemo(() => getMockQueueAssignableTables(phaseClockSource.tournament), [phaseClockSource]);
   const sharedSnapshot=useMemo(()=>centralEvent?getEventRuntimeSnapshot(centralEvent):null,[centralEvent,phaseClockSource]);
-  const hallLayout=centralEvent?.venue.layout??tournament.venueLayout;
-  const displayedTableCount=centralEvent?.venue.tableCount??tournament.tables;
+  const independentHall=useMemo(()=>centralEvent?undefined:linkedHall(phaseClockSource.tournament),[phaseClockSource,centralEvent]);
+  const hallVenue=centralEvent?.venue??independentHall?.venue;
+  const hallLayout=hallVenue?.layout??tournament.venueLayout;
+  const displayedTableCount=hallVenue?.tableCount??tournament.tables;
   const otherOccupancy=new Map(sharedSnapshot?.active.filter(e=>e.tournament.id!==tournament.id&&e.match.physicalTable!==undefined).map(e=>['Tisch '+e.match.physicalTable,e.tournament.name])??[]);
-  const blockedTables = new Set(centralEvent?centralEvent.venue.tables.filter(t=>t.blocked||(t.reservedFor!==null&&t.reservedFor!==tournament.id)||otherOccupancy.has('Tisch '+t.number)||!!sharedSnapshot?.issues.length).map(t=>'Tisch '+t.number):getBlockedMockTables(runtimeSource.tournament));
+  independentHall?.occupied.forEach((name,n)=>otherOccupancy.set('Tisch '+n,name));
+  const blockedTables = new Set(centralEvent?centralEvent.venue.tables.filter(t=>t.blocked||(t.reservedFor!==null&&t.reservedFor!==tournament.id)||otherOccupancy.has('Tisch '+t.number)||!!sharedSnapshot?.issues.length).map(t=>'Tisch '+t.number):[...getBlockedMockTables(runtimeSource.tournament),...independentHall?.blocked??[]]);
   const restTimeLabel = useMemo(
     () => formatRemainingTournamentDuration(estimateRemainingTournamentMinutes(phaseRuntimeSource.tournament), getVenueTerminology(phaseRuntimeSource.tournament.sport).plural),
     [phaseRuntimeSource],
@@ -877,7 +882,11 @@ export function TournamentControlPage() {
     // IndexedDB changes made in another tab update our in-memory snapshot
     // through BroadcastChannel. Native localStorage events are not involved.
     window.addEventListener('tournament-canonical-refresh', refreshRuntime);
-    return () => window.removeEventListener('tournament-canonical-refresh', refreshRuntime);
+    window.addEventListener('tournament-events-change', refreshRuntime);
+    return () => {
+      window.removeEventListener('tournament-canonical-refresh', refreshRuntime);
+      window.removeEventListener('tournament-events-change', refreshRuntime);
+    };
   }, [refreshRuntime]);
 
   useEffect(() => {
@@ -1227,11 +1236,11 @@ export function TournamentControlPage() {
                     }}
                   >
                     <div className="table-status-top">
-                      <strong>{venueName(tableName)}</strong>
+                      <strong>{venueName(tableName)}</strong>{match&&<AssignmentClock since={starts.get(match.id)}/>}
                       <div className="table-head-controls">
                         <span className={isLive ? 'badge live' : isBlocked ? 'badge blocked-badge' : 'badge'}>{isLive ? 'läuft' : isBlocked ? 'gesperrt' : 'frei'}</span>
                         {isLive && isBlocked && <span className="badge blocked-badge">gesperrt</span>}
-                        {!centralEvent&&<button
+                        {!centralEvent&&!independentHall?.blocked.includes(tableName)&&<button
                           className="btn small table-lock-button"
                           type="button"
                           aria-label={`${venueName(tableName)} ${isBlocked ? 'freigeben' : 'sperren'}`}
@@ -1243,7 +1252,6 @@ export function TournamentControlPage() {
                     {match ? (
                       <>
                         <span className="muted">{match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}{sportScoring(match.sport).mode === 'sets' ? ` · BO${match.bestOf}` : ''}</span>
-                        <AssignmentClock since={starts.get(match.id)}/>
                         <SportResultEntry
                           match={match}
                           swissAdminEntry={(activeStage?.type === 'SWISS' || activeStage?.type === 'KNOCKOUT')}
@@ -1313,19 +1321,21 @@ export function TournamentControlPage() {
     <>
       {deleteOpen&&<TypedDeleteDialog title="Turnier löschen?" name={tournament.name} description="Teilnehmer, Ergebnisse, Auslosungen und Protokolle werden endgültig entfernt. Veranstaltungszuordnungen müssen vorher entfernt sein." onCancel={()=>setDeleteOpen(false)} onDelete={async()=>{await deleteSingleLocalTournament(tournament.id);setDeleteOpen(false);navigate('/',{replace:true});}}/>}
       <header className="control-head">
+        <div className="control-context">            {eventReturn?<Link className="btn small control-back-button" to={eventReturn}>← Zurück zur Veranstaltungsturnierleitung</Link>:<button className="btn small control-back-button" type="button" onClick={()=>navigate("/")}>← Alle Turniere</button>}
+            <p className="muted">{disciplineLabel(tournament.discipline)} · {participants.length} Teilnehmer · {tournament.tables} {venue.plural} · {tournament.stages.length} Phasen</p>
+        </div>
         <div className="control-hero-bar">
           <div className="control-identity">
-            {eventReturn?<Link className="btn small control-back-button" to={eventReturn}>← Zurück zur Veranstaltungsturnierleitung</Link>:<button className="btn small control-back-button" type="button" onClick={()=>navigate("/")}>← Alle Turniere</button>}
             <div className="tournament-page-status-row">
               <h1>{tournament.name}</h1>
               <span className={`badge control-tournament-status status-${tournament.status.toLowerCase()}`}>Status: {statusLabel(tournament.status)}</span>
               {eventReturn&&<span className="central-event-tag-wrap"><button type="button" className="central-event-tag" aria-expanded={eventHelpOpen} aria-describedby="central-event-help" onClick={()=>setEventHelpOpen(v=>!v)} onKeyDown={e=>{if(e.key==='Escape')setEventHelpOpen(false);}}>Zentrale Leitung ⓘ</button><span id="central-event-help" className={'central-event-tooltip'+(eventHelpOpen?' is-open':'')}>Die Tischzuweisung verwendet den gemeinsamen Hallenplan. Tischkontingente, Reservierungen und Teilnehmerkonflikte werden automatisch geprüft. Tischsperren verwaltest du in der <Link to={eventReturn}>zentralen Veranstaltungsleitung</Link>.</span></span>}
             </div>
-            <p className="muted">{disciplineLabel(tournament.discipline)} · {participants.length} Teilnehmer · {tournament.tables} {venue.plural} · {tournament.stages.length} Phasen</p>
 
           </div>
           <div className="control-header-tools no-print">
             <div className="actions control-primary-actions">
+                {!new URLSearchParams(window.location.search).has('online') && <Link className="btn small" target="_blank" rel="noopener" to={`/live/${tournament.id}`}>Zuschaueransicht</Link>}
             <SlipPrint/>
             {editableStage && ['GROUPS', 'SWISS', 'KNOCKOUT', 'DOUBLE_ELIMINATION'].includes(editableStage.type) && (
               <button className={tab === 'flow' ? 'btn control-edit-phase-active' : 'btn'} type="button" aria-current={tab === 'flow' ? 'page' : undefined} onClick={() => setTab('flow')}>Aktuelle Phase bearbeiten</button>
@@ -1354,8 +1364,8 @@ export function TournamentControlPage() {
             <div className="control-utility-bar">
 
               <div className="control-utility-links">
-                {!new URLSearchParams(window.location.search).has('online') && <Link className="btn small" target="_blank" rel="noopener" to={`/live/${tournament.id}`}>Zuschaueransicht</Link>}
                 <ActionMenu label="Weitere Aktionen">
+                <ProjectionPreference scope={"single:"+tournament.id}/>
                 {!new URLSearchParams(window.location.search).has('online') && <>
                   <Link className="btn small" to={`/player/${tournament.id}`}>Spieleransicht</Link>
                   <button className="btn small danger-outline" disabled={!!centralEvent||prestartDirty} title={centralEvent?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Turnier löschen</button>
@@ -1629,7 +1639,8 @@ export function TournamentControlPage() {
                   {queueOrder === 'rest' && <p className="muted queue-order-note">Bereits begonnene Partien zuerst, danach längste gemeinsame gemessene Pause. Unbekannte Pausenzeiten werden nicht geschätzt. Die automatische Sammelzuweisung berücksichtigt diese Reihenfolge für alle wartenden Spiele, unabhängig von den Filtern, und sucht nach einer möglichst guten Tischbelegung.</p>}
                 </div>
               )}
-              <div className="match-queue">
+              <div className="match-queue operational-queue">
+                {filteredNextMatches.length>0&&<QueueHeading/>}
                 {nextMatches.length === 0 && <div className="control-empty-message">{!tournament.hasStarted ? 'Noch keine wartenden Spiele. Starte zuerst das Turnier.' : activeStage ? 'Zurzeit wartet keine Partie auf eine Zuweisung.' : 'Aktuell keine wartenden Spiele. Prüfe den Turnierverlauf für die nächste Phase.'}</div>}
                 {nextMatches.length > 0 && filteredNextMatches.length === 0 && <div className="control-empty-message">Keine wartenden Spiele passen zu diesen Filtern. Passe die Auswahl an oder setze die Filter zurück.</div>}
                 {filteredNextMatches.map((match) => {
@@ -1651,15 +1662,15 @@ export function TournamentControlPage() {
                       event.dataTransfer.effectAllowed = 'move';
                     }}
                   >
-                    <div className="ep-queue-id"><b>{match.matchNumber&&'#'+match.matchNumber}</b><small>Pos. {queuePositions.get(match.id)} · {venueMessage(displayTable(match))}</small></div>
+                    <div className="ep-queue-id" tabIndex={0} title={[match.phase,match.round,match.matchDay&&'Spieltag '+match.matchDay,venueMessage(displayTable(match)),match.note&&venueMessage(match.note)].filter(Boolean).join(' · ')}>
+                      <b>{match.matchNumber?'#'+match.matchNumber:'Pos. '+queuePositions.get(match.id)}</b>
+                      <small>{match.phase} · {match.round}</small>
+                    </div>
                     <div className="match-queue-main">
                       <QueuePair threshold={restWarningMinutes} pauseA={match.pauseA??null} pauseB={match.pauseB??null} available={canAssign}
-                        a={<strong><ParticipantName name={match.sideA}/>{swissRecordFor(match, match.sideA) && <span className="swiss-record">{swissRecordFor(match, match.sideA)}</span>} <em className="pause-time">{formatPlayerRest(match.pauseA)}</em>{busyA && <span className="queue-player-table-flag">Bereits an {venueName(busyA.table)}</span>}</strong>} b={<strong><ParticipantName name={match.sideB}/>{swissRecordFor(match, match.sideB) && <span className="swiss-record">{swissRecordFor(match, match.sideB)}</span>} <em className="pause-time">{formatPlayerRest(match.pauseB)}</em>{busyB && <span className="queue-player-table-flag">Bereits an {venueName(busyB.table)}</span>}</strong>}/>
-                      <span className="muted">{match.phase} · {match.round}{match.matchDay ? ` · Spieltag ${match.matchDay}` : ''}{match.note ? ` · ${venueMessage(match.note)}` : ''}</span>
-                      {isBusy && <span className="queue-conflict-hint">Zuweisung möglich, sobald {busyPlayers.length === 1 ? 'dieser Teilnehmer wieder frei ist.' : 'beide Teilnehmer wieder frei sind.'}</span>}
-                      {!isBusy && !canAssign && tournament.status === 'RUNNING' && freeTables.length === 0 && <span className="queue-conflict-hint">Aktuell kein freier, ungesperrter {venue.singular} verfügbar.</span>}
-                      {!canAssign && tournament.status === 'PAUSED' && <span className="queue-conflict-hint">Neue Zuweisungen während der Turnierpause gesperrt.</span>}
-                      {otherBlockReason && <span className="queue-conflict-hint">Derzeit nicht zuweisbar: {venueMessage(otherBlockReason)}</span>}
+                        a={match.sideA} b={match.sideB} recordA={swissRecordFor(match,match.sideA)} recordB={swissRecordFor(match,match.sideB)}
+                        tableA={busyA&&venueName(busyA.table)} tableB={busyB&&venueName(busyB.table)}
+                        reason={isBusy?'Zuweisung erst möglich, wenn beide Teilnehmer frei sind.':tournament.status==='PAUSED'?'Turnier pausiert.':otherBlockReason?venueMessage(otherBlockReason):'Kein freier, zulässiger Spielort.'}/>
                       {assigningMatchId === match.id && canAssign && (
                         <div className="table-assignment-picker">
                           {eligibleTables.map((table) => (
@@ -1748,7 +1759,7 @@ export function TournamentControlPage() {
               const completed = isStageCompleted(tournament, stage);
               const started = isStageStarted(tournament, stage);
               const editable = isStageEditable(tournament, stage);
-              const state = completed ? 'Beendet' : tournament.status === 'ABORTED' ? 'Abgebrochen' : pendingApproval?.stageId === stage.id ? 'Freigabe offen' : started ? 'Läuft' : editable ? 'Bearbeitbar' : 'Gesperrt';
+              const state = completed ? 'Beendet' : tournament.status === 'ABORTED' ? 'Abgebrochen' : pendingApproval?.stageId === stage.id ? 'Freigabe offen' : started ? tournament.status === 'PAUSED' ? 'Pausiert' : 'Läuft' : editable ? 'Bearbeitbar' : 'Gesperrt';
               const decision = stage.type === 'SWISS' ? getSwissCutoffHistory(tournament, stage) : null;
               const roundRobin = decision?.extraRounds?.some((round) => round.kind === 'ROUND_ROBIN');
               return (
@@ -1966,7 +1977,7 @@ export function TournamentControlPage() {
               const isReserve = progress.status.startsWith('Nicht für Phase ');
               const statusText = isWithdrawn ? getWithdrawalLabel(tournament, participant) ?? 'Zurückgezogen'
                 : progress.status === 'Aktiv' && tableMatches.some((match) => match.sideA === participant || match.sideB === participant) ? 'Spielt gerade' : progress.status;
-              const compactStatus = isReserve ? 'Nicht qualifiziert' : statusText;
+              const compactStatus = isWithdrawn ? 'Zurückgezogen' : isReserve ? 'Nicht qualifiziert' : statusText;
               const canRestore = isWithdrawn && canRestoreMockParticipant(tournament, participant);
               const canWithdraw = !isWithdrawn && !isReserve
                 && !['Ausgeschieden', 'Beendet', 'Turniersieger'].includes(progress.status)
@@ -1978,7 +1989,7 @@ export function TournamentControlPage() {
                   <div className="participant-control-identity">
                     <ParticipantName name={participant}/>
                     <span className={`participant-inline-status${statusText === 'Spielt gerade' ? ' playing' : statusText === 'Aktiv' ? ' active' : isWithdrawn ? ' withdrawn' : isReserve ? ' reserve' : progress.status === 'Ausgeschieden' ? ' eliminated' : ''}`}
-                      title={statusText} aria-label={statusText}>{compactStatus}</span>
+                      tabIndex={isWithdrawn ? 0 : undefined} title={statusText} aria-label={statusText}>{compactStatus}</span>
                     {progress.placement && <span className="participant-placement">{progress.placement}</span>}
                   </div>
                   <code title={`Spielercode: ${participantCode}`}>{participantCode}</code>

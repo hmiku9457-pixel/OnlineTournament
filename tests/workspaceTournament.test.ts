@@ -493,3 +493,51 @@ describe('EP4 · Papierbetrieb', () => {
     expect(resolvePaperMatch({eventId:event.id},'1').active).toBe(true);
   });
 });
+
+describe('EP6.1 · gemeinsame Halle und Teilnehmer',()=>{
+ it('bewahrt Entwurf, Historie und aktive Belegung auch nach Neustart',async()=>{
+   const w=await boot(),e=await w.live();
+   const {updateVenuePlan}=await import('@/domain/eventStore');
+   const {createEventVenue}=await import('@/domain/eventVenue');
+   const venue=createEventVenue(6);
+   venue.layout.deskDock='left';
+   const planned=await updateVenuePlan(e,{kind:'save',plan:{name:'Nach der Pause',venue}});
+   expect(planned.venue).toEqual(e.venue);
+   expect(w.control.eventControlState(e.id)?.venue).toEqual(e.venue);
+   const before=w.snapshot();
+   await expect(updateVenuePlan(planned,{kind:'apply'})).rejects.toThrow(/Tischzuweisungen/);
+   expect(w.snapshot()).toEqual(before);
+   const next=await boot(w.db);
+   const {updateVenuePlan:change}=await import('@/domain/eventStore');
+   const saved=next.state.events()[0];
+   expect(saved.venueDraft?.venue).toEqual(venue);
+   const live=next.control.eventControlState(e.id)!;
+   for(const a of next.runtime.getEventRuntimeSnapshot(live).active) await next.finish(a.match.id);
+   const updated=await change(saved,{kind:'apply'});
+   expect(updated.venueDraft).toBeUndefined();
+   expect(updated.venueHistory?.[0].venue).toEqual(e.venue);
+   expect(next.control.eventControlState(e.id)?.venue).toEqual(venue);
+   expect(next.control.eventControlState(e.id)?.priorities).toEqual(live.priorities);
+   await expect(change(saved,{kind:'apply'})).rejects.toThrow(/geändert/);
+   const reboot=await boot(w.db);
+   expect(reboot.state.events()[0]).toEqual(updated);
+   for(const id of e.members)expect(reboot.runtime.linkedHall(reboot.store.getMockTournament(id))?.venue.layout).toEqual(venue.layout);
+ });
+ it('erlaubt vor dem Start Meldungen bei aktiver Leitung und sperrt Nachmeldungen',async()=>{
+   const w=await boot(),a=await w.create('Frei','ROUND_ROBIN',4),b=await w.create('Aktiv','ROUND_ROBIN',4);
+   const {saveEvent}=await import('@/domain/eventStore');
+   const {createEventVenue}=await import('@/domain/eventVenue');
+   const {saveRoster}=await import('@/services/eventIdentity');
+   const {activateEventControl}=await import('@/services/eventControl');
+   const e=await saveEvent({name:'Probe',source:'local',members:[a.id,b.id],capacity:2,venue:createEventVenue(2)},null);
+   await activateEventControl(e);
+   await w.start(b);
+   const edited=await saveRoster(e,()=>{
+     expect(w.store.addMockParticipant(a.id,'Test','Neu').ok).toBe(true);
+     return [];
+   });
+   expect(w.control.eventControlState(e.id)?.eventRevision).toEqual(edited.revision);
+   expect(w.store.addMockParticipant(b.id,'Test','Neu').ok).toBe(false);
+   expect(()=>w.store.removeMockParticipantPrestart(b.id,b.participantNames![0])).toThrow();
+ });
+});

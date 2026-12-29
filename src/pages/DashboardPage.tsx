@@ -200,9 +200,7 @@ export function DashboardPage() {
     <div className="tournament-dashboard">
       <header className="dashboard-page-hero">
         <div>
-          <p className="dashboard-kicker">TURNIERZENTRALE</p>
           <h1>Turniere</h1>
-          <p className="muted">Alle Turniere, ihre aktuellen Stände und die nächsten Schritte an einem Ort.</p>
         </div>
         <div className="actions"><Link className="btn" to="/events/schedule">Tagesübersicht</Link><Link className="btn" to="/events">Veranstaltungen</Link><Link className="btn" to="/backups">Turniersicherungen</Link><Link className="btn primary dashboard-new-button" to="/tournaments/new">+ Neues Turnier</Link></div>
       </header>
@@ -217,8 +215,7 @@ export function DashboardPage() {
       <section className="dashboard-collection" aria-label="Turnierübersicht">
         <div className="dashboard-collection-heading">
           <div>
-            <h2>Deine Turniere</h2>
-            <p className="muted">{visible.length} von {summary.total} Turnieren angezeigt</p>
+            <h2>Deine Turniere <small className="muted">{visible.length} von {summary.total}</small></h2>
           </div>
           <label className="dashboard-sort">
             <span>Sortieren</span>
@@ -230,7 +227,7 @@ export function DashboardPage() {
           </label>
         </div>
 
-        {summary.total > 0 && <>
+        {summary.total > 0 && <div className="dashboard-tools">
           <div className="dashboard-search">
             <label className="dashboard-search-field">
               <span className="dashboard-search-icon" aria-hidden="true">⌕</span>
@@ -247,7 +244,7 @@ export function DashboardPage() {
               {option.name}<span>{counts[option.value]}</span>
             </button>)}
           </div>
-        </>}
+        </div>}
 
         <DeviceEntries kind="tournaments" query={query} filter={filter==='approval'||filter==='running'?'all':filter}/>
         {summary.total === 0 ? (

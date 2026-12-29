@@ -62,7 +62,11 @@ try {
     return { id: e.id, t: t.id };
   });
   const url = base + '#/events/schedule?event=' + id;
-  await p.goto(url + '&view=hall');
+  await p.goto(url + "&view=hall");
+  await p.locator(".active-hall").waitFor();
+  assert.equal(await p.locator(".active-table").count(),2);
+  assert.equal(await p.locator(".event-live-queue,.quick-score").count(),0);
+  await p.goto(url + '&view=control');
   await p.locator('.event-live-queue').waitFor();
   await count(p, tables, 2);
   await paperPrint(p);
@@ -214,7 +218,7 @@ try {
       completeMockMatch(m.id, [{number:1,sideAScore:11,sideBScore:7},{number:2,sideAScore:11,sideBScore:8}], 'FINISHED', true));
     await flush();
   }, t);
-  await p.goto(url + '&view=hall');
+  await p.goto(url + '&view=control');
   await button('Turnierleitung').click();
   await button('Abschlusskontrolle').click();
   await count(p, checks, 2);
@@ -356,7 +360,7 @@ try {
     await flush();
     return event.id;
   },league);
-  await p.goto(base+'#/events/schedule?event='+hall+'&view=hall');
+  await p.goto(base+'#/events/schedule?event='+hall+'&view=control');
   await count(p,tables,1);
   await p.locator(tables).first().click();
   await quick.fill('7');
@@ -394,6 +398,7 @@ try {
     assert.equal(await view.getByText('Freilos',{exact:true}).count(),0);
   }
   await paperRecovery(p,base);
+  await hallSwitch(browser,base);
   assert.deepEqual(errors, []);
   console.log(
     'EP 1.7–3.1 browser passed: hall, offline projectors, result correction, reviews, lot, deciding game, league and KO withdrawals',
@@ -409,4 +414,116 @@ try {
   throw e;
 } finally {
   await browser.close();
+}
+async function hallSwitch(browser, base) {
+  console.log(
+    '[scenario] EP6.1 / hall draft, activation, locking and projection',
+  );
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  const button = (name) => p.getByRole('button', { name, exact: true });
+  p.setDefaultTimeout(9000);
+  try {
+    await p.goto(base + '#/events');
+    await button('+ Veranstaltung erstellen').waitFor();
+    const { id } = await p.evaluate(async () => {
+      const { createMockTournamentAtomic, updateMockTournamentStatus } =
+        await import('/src/services/mockTournamentStore.ts');
+      const { saveEvent } = await import('/src/domain/eventStore.ts');
+      const { createEventVenue } = await import('/src/domain/eventVenue.ts');
+
+      const { startFirstStage } =
+        await import('/src/services/mockPhaseLifecycle.ts');
+      const { flushPendingLocalTournamentWrites: flush } =
+        await import('/src/services/localTournamentStorage.ts');
+      const t = await createMockTournamentAtomic({
+        name: 'Hallenwechsel',
+        sport: 'table_tennis',
+        discipline: 'SINGLES',
+        tables: 2,
+        minimumMatches: 1,
+        estimatedDurationMinutes: 60,
+        participantNames: Array.from(
+          { length: 16 },
+          (_, i) => 'Test Spieler ' + (i + 1),
+        ),
+        phases: [
+          {
+            type: 'KNOCKOUT',
+            label: 'Endrunde',
+            entrantCount: 16,
+            groupCount: 1,
+            bestOf: 3,
+            swissRounds: 3,
+            knockoutBestOf: [3, 3, 3, 3],
+          },
+        ],
+      });
+      const e = await saveEvent(
+        {
+          name: 'Probe',
+          members: [t.id],
+          source: 'local',
+          capacity: 8,
+          venue: createEventVenue(8),
+        },
+        null,
+      );
+      startFirstStage(t);
+      updateMockTournamentStatus(t.id, 'RUNNING');
+      await flush();
+
+      return { id: e.id };
+    });
+    const url = base + '#/events/schedule?event=' + id;
+
+    await p.goto(url + '&view=control');
+    await p.locator('.event-live-queue').waitFor();
+
+    assert.equal(await button('Automatisch zuweisen').isDisabled(), true);
+    await p.goto(url + '&view=hall');
+    await button('Hallenplan bearbeiten').click();
+    await p.getByLabel('Anzahl physischer Tische').fill('6');
+    await button('Tischanzahl übernehmen').click();
+    await button('Entwurf speichern').click();
+    await button('Hallenplan übernehmen').waitFor();
+    assert.equal(await p.locator('.active-table').count(), 8);
+    await p.reload();
+    await button('Hallenplan übernehmen').click();
+    await button('Übernehmen').click();
+    await count(p, '.active-table', 6);
+    await p.goto(url + '&view=control');
+    await p.locator('.event-live-queue').waitFor();
+    await count(p, '.event-live-table', 6);
+    await p.getByRole('button', { name: /Leitung aktivieren/ }).click();
+    await button('Karten').click();
+    await button('Tisch sperren').first().click();
+    await button('Tisch entsperren').first().click();
+    await count(p, '.overview-table-card', 6);
+
+    await count(p, '.overview-table-card.busy', 0);
+    await count(p, '.table-free .table-lock-button:not(:disabled)', 6);
+    assert.equal(await button('Tisch entsperren').count(), 0);
+    const screen = await ctx.newPage();
+    await screen.goto(base + '#/live/event/' + id);
+    await count(screen, '.projection-hall .event-live-table', 6);
+    await count(screen, '.tree-round', 3);
+    assert.deepEqual(
+      await screen
+        .locator('.tree-round')
+        .evaluateAll((nodes) =>
+          nodes.map((n) => n.querySelectorAll('.tree-node').length),
+        ),
+      [4, 2, 1],
+    );
+    await screen
+      .getByLabel('Hallenlayout der Zuschaueransicht')
+      .selectOption('vertical');
+    await screen.reload();
+    await screen
+      .locator('.projection.layout-vertical')
+      .waitFor({ timeout: 5000 });
+  } finally {
+    await ctx.close();
+  }
 }

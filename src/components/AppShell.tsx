@@ -229,10 +229,7 @@ export function AppShell() {
             </nav>
           </section>
           <WorkspaceTools.Consumer>{tools=>tools}</WorkspaceTools.Consumer>
-          <div className="sidebar-footer">
-            <div className="sidebar-environment"><span className="sidebar-environment-dot" aria-hidden="true"/>
-              <span>{cloud?'Mit Konto':'Auf diesem Gerät'}</span></div>
-          </div>
+          {!cloud && <div className="sidebar-footer"><div className="sidebar-environment"><span className="sidebar-environment-dot" aria-hidden="true"/>Auf diesem Gerät</div></div>}
         </div>
       </aside>
       <main className="main"><Outlet/></main>

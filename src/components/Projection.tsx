@@ -1,3 +1,7 @@
+import { bracketWindows, hallWindows, type HallShape } from '@/domain/projectionLayout';
+import { ProjectionTree } from './ProjectionTree';
+import { ProjectionPreference } from './ProjectionPreference';
+import { podiumRank } from '@/domain/podium';
 import { Link } from 'react-router-dom';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { DemoTournament } from '@/data/demoTournaments';
@@ -25,7 +29,7 @@ function chunks<T>(rows: T[], size: number) {
   );
 }
 
-function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
+function sportPages(t: DemoTournament, awards: boolean, shape: HallShape): ReactNode[] {
   const active = getActiveStage(t);
   const stage =
     active && active.type !== 'BREAK'
@@ -36,7 +40,7 @@ function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
           .find((s) => s.type !== 'BREAK' && isStageCompleted(t, s));
   if (t.status === 'FINISHED') {
     const rows = getMockConfirmedFinalStandings(t);
-    const podium = rows.filter((r) => /^Platz [123]$/.test(r.placement?.split(' · ')[0] ?? ''));
+    const podium = rows.filter((r) => podiumRank(r.placement) !== undefined);
     const others = rows.filter((r) => !podium.includes(r));
     return [
       ...(podium.length
@@ -68,35 +72,8 @@ function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
     : [];
   if (['KNOCKOUT', 'DOUBLE_ELIMINATION', 'PLACEMENT'].includes(stage.type)) {
     const rounds = buildMockBracket(t, stage);
-    // Group adjacent rounds when possible, retain original positions in larger trees.
-    const columns = rounds.flatMap((r) =>
-      chunks(r.matches, 4).map((ms, i) => (
-        <div key={r.label + i} className="projection-round">
-          <strong>{r.label}</strong>
-          {ms.map((m, j) =>
-            m.omitted ? (
-              <b key={m.id}>Entfällt</b>
-            ) : (
-              <div key={m.id}>
-                {m.decidesTitle && <small>Entscheidend für Platz 1 und 2</small>}
-                {m.bothWithdrawn && <small>Beidseitiger Rückzug · Kein Sieger</small>}
-                <div>
-                  <small>{i * 4 + j + 1}</small>
-                  <ParticipantName name={m.sideA + ' – ' + m.sideB} />
-                  <b>{m.status === 'FINISHED' ? m.score : m.live ? 'Läuft' : ''}</b>
-                </div>
-              </div>
-            ),
-          )}
-        </div>
-      )),
-    );
     return pages.concat(
-      chunks(columns, 3).map((cols, i) => (
-        <div className="projection-grid" key={i}>
-          {cols}
-        </div>
-      )),
+      bracketWindows(rounds).map((section, i) => <ProjectionTree key={i} section={section} />),
     );
   }
   const swiss = stage.type === 'SWISS';
@@ -111,7 +88,7 @@ function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
           },
         ];
   const cards = tables.flatMap((group) =>
-    chunks(group.standings, 6).map((rows: MockStanding[], i) => (
+    chunks(group.standings, shape === 'vertical' ? 5 : 6).map((rows: MockStanding[], i) => (
       <article key={group.label + i}>
         <strong>{group.label}</strong>
         <table>
@@ -121,7 +98,11 @@ function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
               <th>Name</th>
               <th>Sp.</th>
               <th>S</th>
-              <th>{swiss ? 'BH' : sets ? 'Sätze' : 'Pkt.'}</th>
+              {!sets && <th>U</th>}
+              <th>N</th>
+              {swiss && <th>BH</th>}
+              <th>{sets ? 'Sätze' : 'Pkt.'}</th>
+              <th>{sets ? 'Bälle' : 'Tore'}</th>
             </tr>
           </thead>
           <tbody>
@@ -133,7 +114,11 @@ function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
                 </td>
                 <td>{r.played}</td>
                 <td>{r.wins}</td>
-                <td>{swiss ? r.buchholz : sets ? r.sets : r.points}</td>
+                {!sets && <td>{r.draws}</td>}
+                <td>{r.losses}</td>
+                {swiss && <td>{r.buchholz}</td>}
+                <td>{sets ? r.sets : r.points}</td>
+                <td>{r.balls}</td>
               </tr>
             ))}
           </tbody>
@@ -142,7 +127,7 @@ function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
     )),
   );
   return pages.concat(
-    chunks(cards, stage.type === 'GROUPS' ? 4 : 2).map((cols, i) => (
+    chunks(cards, 2).map((cols, i) => (
       <div className="projection-grid" key={i}>
         {cols}
       </div>
@@ -150,8 +135,14 @@ function sportPages(t: DemoTournament, awards: boolean): ReactNode[] {
   );
 }
 
-export type HallEntry = { id: string; name: string; number?: string | number; pair: string };
+export type HallEntry = {
+  id: string;
+  name: string;
+  number?: string | number;
+  sides: [string, string];
+};
 type Data = {
+  scope: string;
   name: string;
   ids: string[];
   competitions: DemoTournament[];
@@ -164,22 +155,8 @@ type Data = {
   awards?: boolean;
 };
 
-function windows(layout?: VenueLayout) {
-  const result: { row: number; col: number; cells: string[] }[] = [];
-  if (!layout) return result;
-  for (let row = 0; row < layout.rows; row += 3)
-    for (let col = 0; col < layout.columns; col += 4) {
-      const cells: string[] = [];
-      for (let r = row; r < Math.min(row + 3, layout.rows); r++) {
-        const start = r * layout.columns + col;
-        cells.push(...layout.cells.slice(start, start + Math.min(4, layout.columns - col)));
-      }
-      if (cells.some((c) => c.startsWith('table:') || c === 'desk'))
-        result.push({ row, col, cells });
-    }
-  return result;
-}
 export function Projection({
+  scope,
   name,
   ids,
   competitions,
@@ -191,6 +168,7 @@ export function Projection({
   plan,
   awards = false,
 }: Data) {
+  const [shape, setShape] = useState<HallShape>('square');
   const [start] = useState(Date.now);
   const [now, tick] = useState(Date.now);
   const [last, received] = useState(Date.now);
@@ -214,20 +192,24 @@ export function Projection({
   const index = projectionPosition(seconds, display.length, 1).index;
   const t = display[index];
   const pages = useMemo(
-    () => (display[index] ? sportPages(display[index], awards) : []),
-    [display, index, awards],
+    () => (display[index] ? sportPages(display[index], awards, shape) : []),
+    [display, index, awards, shape],
   );
-  const pos = projectionPosition(seconds, display.length, pages.length);
-  const halls = useMemo(() => windows(layout), [layout]);
+  const tree = pages.some(
+    (p) => typeof p === 'object' && p !== null && 'type' in p && p.type === ProjectionTree,
+  );
+  const pos = projectionPosition(seconds, display.length, pages.length, tree);
+  const halls = useMemo(() => hallWindows(layout, shape), [layout, shape]);
   const step = Math.max(0, Math.floor(seconds / 15));
   const hall = halls[step % halls.length];
   const schedules = chunks(plan, 5);
   const offline = failed || !navigator.onLine || getTournamentStorageError();
   const phase = useMemo(() => display[index] && getActiveStage(display[index]), [display, index]);
   return (
-    <main className={'spectator-shell projection' + (awards ? ' awards' : '')}>
+    <main className={'spectator-shell projection' + (awards ? ' awards' : ' layout-' + shape)}>
       <header>
         <h1>{name}</h1>
+        {!awards && <ProjectionPreference scope={scope} onUpdate={setShape} />}
         <time>{new Date(now).toLocaleString('de-DE')}</time>
         <small className={offline ? 'interrupted' : ''}>
           {offline ? 'Verbindung unterbrochen · letzter Stand ' : 'Lokale Anzeige · Stand '}
@@ -276,42 +258,48 @@ export function Projection({
             {!hall || !layout ? (
               <p>Kein Hallenplan verfügbar</p>
             ) : (
-              <div
-                className="projection-hall"
-                style={{
-                  gridTemplateColumns:
-                    'repeat(' + Math.min(4, layout.columns - hall.col) + ',minmax(0,1fr))',
-                }}
-              >
-                {hall.cells.map((cell, i) => {
-                  if (!cell.startsWith('table:'))
-                    return <div key={i}>{cell === 'desk' ? 'TL' : ''}</div>;
-                  const n = Number(cell.slice(6)),
-                    e = valid ? entries.get(n) : undefined;
-                  return (
-                    <article
-                      key={cell}
-                      className={
-                        'event-live-table ' + (e ? 'occupied' : blocked.has(n) ? 'blocked' : 'free')
-                      }
-                      style={
-                        e ? { borderLeft: '6px solid ' + competitionColor(ids, e.id) } : undefined
-                      }
-                    >
-                      <strong>
-                        Tisch {n} {e?.number && ' · #' + e.number}
-                      </strong>
-                      {e ? (
-                        <>
-                          <ParticipantName name={e.name} />
-                          <ParticipantName name={e.pair} />
-                        </>
-                      ) : (
-                        <span>{!valid ? 'Unbekannt' : blocked.has(n) ? 'Gesperrt' : 'Frei'}</span>
-                      )}
-                    </article>
-                  );
-                })}
+              <div className={'physical-layout dock-' + layout.deskDock}>
+                {layout.deskDock !== 'none' && <small className="event-venue-desk">TL</small>}
+                <div
+                  className="projection-hall"
+                  style={{
+                    fontSize:
+                      'min(2.2vmin,' + (shape === 'vertical' ? 16 : 7.6) / hall.height + 'vmin)',
+                    gridTemplateColumns: 'repeat(' + hall.width + ',minmax(0,1fr))',
+                  }}
+                >
+                  {hall.cells.map((cell, i) => {
+                    if (!cell.startsWith('table:'))
+                      return <div key={i}>{cell === 'desk' ? 'TL' : ''}</div>;
+                    const n = Number(cell.slice(6)),
+                      e = valid ? entries.get(n) : undefined;
+                    return (
+                      <article
+                        key={cell}
+                        className={
+                          'event-live-table ' +
+                          (e ? 'occupied' : blocked.has(n) ? 'blocked' : 'free')
+                        }
+                        style={
+                          e ? { borderLeft: '6px solid ' + competitionColor(ids, e.id) } : undefined
+                        }
+                      >
+                        <strong>
+                          Tisch {n} {e?.number && ' · #' + e.number}
+                        </strong>
+                        {e ? (
+                          <>
+                            <small className="projection-label">{e.name}</small>
+                            <ParticipantName name={e.sides[0]} />
+                            <ParticipantName name={e.sides[1]} />
+                          </>
+                        ) : (
+                          <span>{!valid ? 'Unbekannt' : blocked.has(n) ? 'Gesperrt' : 'Frei'}</span>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </section>
@@ -349,7 +337,7 @@ export function Projection({
                 : ''}
           {pages.length > 1 && (
             <small>
-              Seite {pos.page + 1}/{pages.length}
+              {tree ? 'Teilbaum' : 'Seite'} {pos.page + 1}/{pages.length}
             </small>
           )}
           {pos.rotate && <small>Wechsel in {pos.remaining} s</small>}

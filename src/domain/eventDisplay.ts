@@ -26,14 +26,17 @@ export function projectionPosition(
   elapsedSeconds: number,
   competitionCount: number,
   pages: number,
+  tree = false,
 ) {
   const elapsed = Math.max(0, Math.floor(elapsedSeconds));
   const slot = Math.floor(elapsed / 60);
   const n = Math.max(1, competitionCount);
   return {
     index: slot % n,
-    page: (Math.floor(slot / n) * 4 + Math.floor((elapsed % 60) / 15)) % Math.max(1, pages),
+    page: tree
+      ? Math.floor(slot / n) % Math.max(1, pages)
+      : (Math.floor(slot / n) * 4 + Math.floor((elapsed % 60) / 15)) % Math.max(1, pages),
     remaining: 60 - (elapsed % 60),
-    rotate: n > 1,
+    rotate: n > 1 || (tree && pages > 1),
   };
 }

@@ -1,4 +1,4 @@
-import {getEventRuntimeSnapshot,getMockRuntimeMatches} from '@/services/mockRuntime'
+import {getEventRuntimeSnapshot,getMockRuntimeMatches,isActiveTableMatch} from '@/services/mockRuntime'
 import {getAllMockTournaments} from '@/services/mockTournamentStore'
 import {type EventPersonLinks} from './eventPeople'
 import {saveEventControlState} from '@/services/eventControlState'
@@ -8,7 +8,13 @@ import {arrangeBooks} from './matchNumbering'
 import {resolvedLinks,validEventRoster,type EventRosterPerson} from '@/domain/eventRoster';
 import { eventControlState } from '@/services/eventControlState';
 import {reconcileEventVenue,validateEventVenue,type EventVenue} from '@/domain/eventVenue';
+export interface VenuePlan { name:string; venue:EventVenue }
+export interface VenueChange extends VenuePlan { replacedAt:string; members:string[] }
+function validPlan(plan:VenuePlan, members:string[]) {
+ return !!plan && typeof plan.name==='string' && !!plan.name.trim() && plan.name.length<=100 && !validateEventVenue(plan.venue,members).length
+}
 export interface TournamentEvent {
+ venueDraft?:VenuePlan; venueHistory?:VenueChange[]; venueName?:string;
  id:string;revision:number;name:string;source:'local'|'online';ownerId:string|null;members:string[];capacity:number|null;venue?:EventVenue;cloud?:true;roster?:EventRosterPerson[];links?:EventPersonLinks;
 }
 export type EventDraft=Pick<TournamentEvent,'name'|'source'|'members'|'capacity'>&Partial<Pick<TournamentEvent,'id'|'revision'|'venue'|'cloud'|'roster'>>;
@@ -27,6 +33,9 @@ export function isValidTournamentEvent(value:unknown):value is TournamentEvent{
   &&Array.isArray(e.members)&&e.members.length<=500&&new Set(e.members).size===e.members.length&&e.members.every(id=>typeof id==='string'&&/^local-[a-zA-Z0-9-]{1,140}$/.test(id))
   &&(e.capacity===null||Number.isInteger(e.capacity)&&e.capacity>0&&e.capacity<=9999)
   &&(e.roster===undefined||e.source==='local'&&validEventRoster(e.roster))
+  &&(e.venueName===undefined||typeof e.venueName==='string'&&e.venueName.length<=100)
+  &&(e.venueDraft===undefined||!!e.venue&&validPlan(e.venueDraft,e.members))
+  &&(e.venueHistory===undefined||Array.isArray(e.venueHistory)&&e.venueHistory.every(h=>h&&Array.isArray(h.members)&&h.members.every(id=>typeof id==='string')&&validPlan(h,h.members)&&Number.isFinite(Date.parse(h.replacedAt))))
   &&(e.venue===undefined||e.capacity===e.venue.tableCount&&validateEventVenue(e.venue,e.members).length===0);
 }
 
@@ -38,7 +47,7 @@ export function putEvents(rows:TournamentEvent[]){
  arrangeBooks(books(),rows.filter(e=>e.source==='local'),JSON.parse(store.getItem(INDEX)??'[]'))
  store.setItem(EVENTS,JSON.stringify(rows))
 }
-export function saveEventInTransaction(draft:EventDraft,ownerId:string|null,updatedLinks?:EventPersonLinks){
+export function saveEventInTransaction(draft:EventDraft,ownerId:string|null,updatedLinks?:EventPersonLinks,planAction?:VenueAction){
  if(draft.cloud)throw new Error('Online-Veranstaltung muss in der Cloud gespeichert werden.');
  const live=draft.id?eventControlState(draft.id):undefined
  const candidate:TournamentEvent={id:draft.id??crypto.randomUUID(),revision:(draft.revision??0)+1,name:draft.name.trim(),source:draft.source,ownerId:draft.source==='online'?ownerId:null,members:[...draft.members],capacity:draft.capacity,...(draft.roster===undefined?{}:{roster:structuredClone(draft.roster)})};
@@ -51,9 +60,33 @@ export function saveEventInTransaction(draft:EventDraft,ownerId:string|null,upda
 
  const all=events(),old=all.find(e=>e.id===candidate.id)
  if(draft.id?(!old||old.revision!==draft.revision||old.ownerId!==candidate.ownerId||old.source!==candidate.source):!!old)throw Error('Veranstaltung wurde geändert. Bitte neu öffnen.')
+ if(old){
+  if(old.venueName)candidate.venueName=old.venueName
+  if(old.venueHistory)candidate.venueHistory=old.venueHistory
+  if(old.venueDraft)candidate.venueDraft=old.venueDraft
+  if(planAction?.kind==='save')candidate.venueDraft=structuredClone(planAction.plan)
+  if(planAction?.kind==='discard')delete candidate.venueDraft
+  if(planAction?.kind==='apply'){
+   if(!old.venue||!old.venueDraft)throw Error('Kein gespeicherter Entwurf vorhanden.')
+   candidate.venueHistory=[...old.venueHistory??[],{name:old.venueName??'Ausgangsplan',venue:old.venue,members:old.members,replacedAt:new Date().toISOString()}]
+   candidate.venueName=old.venueDraft.name
+   candidate.venue=old.venueDraft.venue
+   candidate.capacity=candidate.venue.tableCount
+   delete candidate.venueDraft
+  }
+  if(!isValidTournamentEvent(candidate))throw Error('Hallenplan oder Entwurf ungültig. Bitte Reservierungen und Kontingente prüfen.')
+ }
  const occupied=occupiedEventMembers(all,candidate)
  if(candidate.members.some(id=>occupied.has(id)))throw Error('Mindestens ein Turnier gehört bereits zu einer anderen Veranstaltung.')
  const records=getAllMockTournaments().filter(t=>candidate.members.includes(t.id))
+ if(planAction){
+  if(!old?.venue||records.length!==candidate.members.length)throw Error('Hallenplan oder Wettbewerbe fehlen.')
+  const target=planAction.kind==='save'?candidate.venueDraft?.venue:candidate.venue
+  if(planAction.kind!=='discard'&&records.some(t=>(target?.limits[t.id]??0)>t.tables))throw Error('Tischkontingent übersteigt die Turnierkonfiguration.')
+ }
+ if(old?.venue && (planAction?.kind==='apply'||JSON.stringify(old.venue.layout)!==JSON.stringify(candidate.venue?.layout)) &&
+    getAllMockTournaments().some(t=>old.members.includes(t.id)&&getMockRuntimeMatches(t).some(isActiveTableMatch)))
+   throw Error('Vor dem Hallenwechsel alle aktiven Tischzuweisungen beenden oder aufheben.')
  const detached=books().find(b=>b.id===candidate.id)?.active.filter(id=>!candidate.members.includes(id))??[]
  if(detached.length){
    const names=getAllMockTournaments().filter(t=>detached.includes(t.id)).map(t=>t.name)
@@ -77,6 +110,17 @@ export function saveEventInTransaction(draft:EventDraft,ownerId:string|null,upda
  }
  putEvents([...all.filter(e=>e.id!==candidate.id),candidate])
  return candidate
+}
+export type VenueAction = {kind:'save';plan:VenuePlan}|{kind:'discard'|'apply'}
+export async function updateVenuePlan(event:TournamentEvent,action:VenueAction){
+ await flushPendingLocalTournamentWrites()
+ const saved=runLocalEventBatch(()=>{
+  const current=events().find(e=>e.id===event.id)
+  if(!current||current.source!=='local'||current.revision!==event.revision)throw Error('Veranstaltung wurde geändert. Bitte neu öffnen.')
+  return saveEventInTransaction(current,null,undefined,action)
+ })
+ await notifyEvents()
+ return saved
 }
 export async function saveEvent(draft:EventDraft,ownerId:string|null){
  await flushPendingLocalTournamentWrites()
