@@ -1320,22 +1320,9 @@ export function createDisplay(host, onCompetition) {
         { length: Math.ceil(rows.length / capacity) },
         (_, i) => i * capacity,
       );
-      const offsets = starts.map((i) => positions[i]);
-      // Extra blank space in the final viewport is intentional: the last reading
-      // interval contains only the remaining places, rather than repeated ranks.
-      const bottom = positions.at(-1) + rows.at(-1).offsetHeight;
-      const blank = Math.max(0, offsets.at(-1) + el.clientHeight - bottom);
-      if (blank > 0) {
-        const spacer = document.createElement('div');
-        spacer.className = 'reading-spacer';
-        spacer.style.height = blank + 'px';
-        spacer.setAttribute('aria-hidden', 'true');
-        el.append(spacer);
-      }
-      const track = createTrack(el, offsets, unit, rows);
-      track.readCapacity = capacity;
-      track.paged = true;
-      return track;
+      // Keep full reading blocks until the last participant reaches the bottom.
+      const offsets = starts.map((i) => Math.min(positions[i], max));
+      return createTrack(el, offsets, unit, rows);
     }
     let a = 0,
       offsets = [0],

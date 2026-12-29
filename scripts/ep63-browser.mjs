@@ -134,7 +134,12 @@ async function readingStops(page, ids) {
         next = cb;
         return 0;
       };
-      for (const t of ts.slice(0, 2)) {
+      for (const [t, count] of [
+        [ts[0], 21],
+        [ts[0], 40],
+        [ts[0], 48],
+        [ts[1], 48],
+      ]) {
         const model = {
           ...projectionData({
             name: t.name,
@@ -148,6 +153,8 @@ async function readingStops(page, ids) {
           }),
           extras: [],
         };
+        // Vary the length of the Swiss field, keeping the same viewport and row height.
+        model.tables[0].players = model.tables[0].players.slice(0, count);
         const display = createDisplay(host, () => {});
         try {
           display.update(model, false);
@@ -169,8 +176,18 @@ async function readingStops(page, ids) {
               if (
                 viewport &&
                 (i === 0 || (viewport.scrollLeft === prevX && viewport.scrollTop === prevY))
-              )
+              ) {
                 ranges.add(range);
+                if (
+                  viewport.classList.contains('table-scroll') &&
+                  range.endsWith('–' + count + ' / ' + count)
+                ) {
+                  const rows = viewport.querySelectorAll('[data-rank]');
+                  const bottom = rows[rows.length - 1].getBoundingClientRect().bottom;
+                  if (Math.abs(viewport.getBoundingClientRect().bottom - bottom) > 1)
+                    throw Error('Last participant must align with the bottom of the table');
+                }
+              }
               prevX = viewport?.scrollLeft;
               prevY = viewport?.scrollTop;
             }
@@ -188,7 +205,15 @@ async function readingStops(page, ids) {
   }, ids);
   assert.deepEqual(result, [
     [
-      ['Plätze 1–20 / 48', 'Plätze 21–40 / 48', 'Plätze 41–48 / 48'],
+      ['Plätze 1–20 / 21', 'Plätze 2–21 / 21'],
+      ['Probe SWISS 2', 'Probe KNOCKOUT 6'],
+    ],
+    [
+      ['Plätze 1–20 / 40', 'Plätze 21–40 / 40'],
+      ['Probe SWISS 2', 'Probe KNOCKOUT 6'],
+    ],
+    [
+      ['Plätze 1–20 / 48', 'Plätze 21–40 / 48', 'Plätze 29–48 / 48'],
       ['Probe SWISS 2', 'Probe KNOCKOUT 6'],
     ],
     [
