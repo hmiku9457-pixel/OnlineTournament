@@ -20,9 +20,11 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-Version **0.2.8** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1168](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52380895206)
+Version **0.2.11** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1172](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52585060419)
 
-EP6 brings the tournament wizard, event overview and hall controls together with match assignment timers, a shared-table forecast, awards and a rotating projector view. New table tennis plans default to seven minutes per set. Manual acceptance and the on-site rehearsal are pending. See the [EP6 implementation report and 19 acceptance scenarios](docs/ENTWICKLUNGSPAKET_6.md).
+EP6.3 adapts the projector view to the hall layout. It displays the current tables, eligible upcoming matches, standings and knockout rounds for individual tournaments and multi-competition events. See the [EP6.3 implementation report and on-site checklist](docs/ENTWICKLUNGSPAKET_6_3.md).
+
+EP6 brings the tournament wizard, event overview and hall controls together with match assignment timers, a shared-table forecast, awards and a rotating projector view. New table tennis plans default to seven minutes per set. The on-site rehearsal is pending. See the [EP6 implementation report and 19 acceptance scenarios](docs/ENTWICKLUNGSPAKET_6.md).
 
 EP4 adds blank A4 match slips and direct match number lookup. The hall plan remains the primary way to enter results. Tables become available once the browser has stored the result locally. See the [EP4 report and acceptance checklist](docs/ENTWICKLUNGSPAKET_4.md) and [recovery guide](docs/DISASTER_RECOVERY.md).
 
