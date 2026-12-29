@@ -1,6 +1,5 @@
 import {useTableView} from '@/components/useTableView'
 import {CompactGame} from '@/components/Operations'
-import {ProjectionPreference} from '@/components/ProjectionPreference';
 import {linkedHall} from '@/services/mockRuntime';
 import {ActionMenu} from '@/components/ActionMenu'
 import {ActivityList} from '@/components/ActivityList'
@@ -1368,7 +1367,6 @@ export function TournamentControlPage() {
 
               <div className="control-utility-links">
                 <ActionMenu label="Weitere Aktionen">
-                <ProjectionPreference scope={"single:"+tournament.id}/>
                 {!new URLSearchParams(window.location.search).has('online') && <>
                   <Link className="btn small" to={`/player/${tournament.id}`}>Spieleransicht</Link>
                   <button className="btn small danger-outline" disabled={!!centralEvent||prestartDirty} title={centralEvent?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Turnier löschen</button>

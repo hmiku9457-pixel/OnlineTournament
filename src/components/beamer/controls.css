@@ -1,0 +1,52 @@
+.spectator-shell.beamer {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  min-height: 0;
+  width: 100%;
+  height: 100dvh;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  background: #e6ebf0;
+  z-index: 10;
+}
+.beamer-host {
+  width: 100%;
+  height: 100%;
+}
+.beamer-tools {
+  position: absolute;
+  z-index: 1;
+  right: 8vw;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  border: 1px solid #aebdca;
+  border-radius: 0 0 0.45rem 0.45rem;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.beamer-tools:hover,
+.beamer-tools:focus-within,
+.beamer-tools.visible {
+  opacity: 1;
+}
+.beamer-extra {
+  padding: 1vmin;
+  color: #172b40;
+  font-size: clamp(16px, 2.2vmin, 42px);
+}
+.beamer-extra .projection-place {
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 0.7em;
+  padding: 0.5em;
+  border-bottom: 1px solid #aebdca;
+}
+body:has(.beamer) .app-build-version {
+  display: none;
+}

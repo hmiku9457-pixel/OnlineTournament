@@ -6,6 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   { ignores: ['dist', 'coverage'] },
+  { files: ['src/components/beamer/*.js'], languageOptions: { globals: globals.browser }, rules: js.configs.recommended.rules },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

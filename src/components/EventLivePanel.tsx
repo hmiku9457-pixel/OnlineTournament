@@ -1,3 +1,4 @@
+import { orderedWaiting } from '@/services/projectionData';
 import {useTableView} from '@/components/useTableView'
 import {CompactGame} from '@/components/Operations'
 import {resolvedLinks} from '@/domain/eventRoster'
@@ -77,7 +78,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  const occupied=new Map(snapshot?.active.map(e=>[e.match.physicalTable,e])??[]);
  const tableEntry=selectedTable===null?undefined:occupied.get(selectedTable);
 
- const ordered=(snapshot?.waiting??[]).slice().sort((a,b)=>(state?.priorities[b.tournament.id]??0)-(state?.priorities[a.tournament.id]??0)||Number(!!b.match.startedAt)-Number(!!a.match.startedAt)||a.tournament.name.localeCompare(b.tournament.name,'de-DE'));
+ const ordered=orderedWaiting(snapshot?.waiting??[],state?.priorities??{});
  const [availability,setAvailability]=useState('all'),[group,setGroup]=useState(''),[day,setDay]=useState(''),[sortByRest,sortRest]=useState(false);
  const groups=[...new Set(ordered.map(e=>e.match.round).filter(r=>r.startsWith('Gruppe ')))];
  const days=[...new Set(ordered.map(e=>String(e.match.matchDay??'')).filter(Boolean))];

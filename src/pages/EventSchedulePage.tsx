@@ -1,4 +1,3 @@
-import {ProjectionPreference} from '@/components/ProjectionPreference';
 import {updateVenuePlan,type VenueAction} from '@/domain/eventStore';
 import {saveRoster} from '@/services/eventIdentity';
 import {competitionPalette as palette} from '@/domain/eventDisplay'
@@ -309,7 +308,6 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    {!overview&&!event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!eventsLoaded} onClick={openNew}>+ Veranstaltung erstellen</button>}
    {event&&<button className="btn primary" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit} onClick={()=>navigate('/tournaments/new?event='+encodeURIComponent(event.id)+(event.source==='online'?'&mode=online':''))}>+ Turnier erstellen</button>}
    {event&&<ActionMenu label="Veranstaltungsaktionen">
-   {event.source==='local'&&<ProjectionPreference scope={"event:"+event.id}/>}
    {event&&<button className="btn" disabled={savingStart||savingEvent||hallEditing||!!editor||!!edit} onClick={()=>{resetMemberFilter();changeView('schedule');setEdit(null);setEditor({...event});setEventError('');}}>Veranstaltung bearbeiten</button>}
    {event&&<button type="button" className="btn" disabled={event.source!=='local'||savingStart||savingEvent||hallEditing||!!edit||!!editor||missingMembers.length>0} title={event.source==='online'?'Testkopien sind aktuell nur für lokale Veranstaltungen verfügbar.':'Eigenständige Testkopie erstellen'} onClick={()=>{setCopyName(event.name.slice(0,100-' (Testkopie)'.length)+' (Testkopie)');setCopyError('');}}>Testkopie erstellen</button>}
    {event&&<button type="button" className="btn small danger-outline" disabled={savingEvent||savingStart||hallEditing||!!editor||!!edit||!!liveControl} title={liveControl?'Zentrale Leitung zuerst beenden.':undefined} onClick={()=>setDeleteOpen(true)}>Veranstaltung löschen</button>}

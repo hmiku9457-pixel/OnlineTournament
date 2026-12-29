@@ -1,12 +1,12 @@
-import { Projection, type HallEntry } from '@/components/Projection';
-import { eventTime } from '@/domain/eventDisplay';
-import { buildEventForecast } from '@/services/eventForecast';
+import { Projection } from '@/components/Projection';
+import { eventPreview, type HallEntry } from '@/services/projectionData';
+import { getEventRuntimeSnapshot } from '@/services/mockRuntime';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { listEvents, type TournamentEvent } from '@/domain/eventStore';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
 import { getMockRuntimeMatches } from '@/services/mockRuntime';
-import { getActiveStage } from '@/services/mockPhaseLifecycle';
+
 import { eventControlState } from '@/services/eventControlState';
 import { useEventLiveRefresh } from '@/components/EventForecastPanel';
 import '@/pages/EventSchedulePage.css';
@@ -68,7 +68,16 @@ export function EventSpectatorPage() {
               (t.reservedFor === null || t.reservedFor === es[0].t.id),
           ),
       );
-    return { competitions, state, all, active, physical, valid };
+    const snapshot = state ? getEventRuntimeSnapshot(state) : null;
+    const reliable = valid && !snapshot?.issues.length;
+    return {
+      competitions,
+      state,
+      physical,
+      valid:
+        reliable || (!state && !active.length && competitions.length === event?.members.length),
+      upcoming: reliable && state && snapshot ? eventPreview(state, snapshot) : [],
+    };
   }, [event, rev]);
   if (error && !event)
     return (
@@ -92,49 +101,10 @@ export function EventSpectatorPage() {
     );
   const venue = data.state?.venue ?? event.venue;
   const entries = new Map<number, HallEntry>();
-  for (const [number, [{ t, match }]] of data.physical)
-    entries.set(number, {
-      id: t.id,
-      name: t.name+' · '+match.round,
-      number: match.matchNumber,
-      sides: [match.sideA,match.sideB],
-    });
-  const plan = buildEventForecast(event).rows.map((row) => {
-    const t = data.competitions.find((t) => t.id === row.id);
-    const stage = t && getActiveStage(t);
-    const status =
-      row.status === 'FINISHED'
-        ? 'Beendet'
-        : row.status === 'ABORTED'
-          ? 'Abgebrochen'
-          : stage?.type === 'BREAK' || row.status === 'PAUSED'
-            ? 'Pause'
-            : row.status === 'RUNNING'
-              ? 'Aktiv'
-              : 'Geplant';
-    return {
-      id: row.id,
-      status,
-      title: row.name + (stage ? ' · ' + stage.name : ''),
-      time: row.actualEnd
-        ? 'Ende ' + eventTime(row.actualEnd)
-        : row.actualStart
-          ? 'Prognose ' + eventTime(row.reason ? null : row.forecastEnd)
-          : 'Start ' + eventTime(row.plannedStart),
-    };
-  });
-  for (const t of data.competitions) {
-    const ceremony = t.plannedSchedule?.find((x) => x.id === 'award-ceremony');
-    if (ceremony)
-      plan.push({
-        id: t.id,
-        title: t.name,
-        status: 'Siegerehrung',
-        time: 'Plan ' + eventTime(Date.parse(ceremony.at)),
-      });
-  }
+  for (const [number, [{ t, match }]] of data.physical) entries.set(number, { id: t.id, match });
   return (
-    <Projection scope={"event:"+event.id}
+    <Projection
+      key={event.id}
       name={event.name}
       ids={event.members}
       competitions={data.competitions}
@@ -142,7 +112,7 @@ export function EventSpectatorPage() {
       entries={entries}
       blocked={new Set(venue?.tables.filter((t) => t.blocked).map((t) => t.number))}
       valid={data.valid}
-      plan={plan}
+      upcoming={data.upcoming}
       failed={!!error}
     />
   );

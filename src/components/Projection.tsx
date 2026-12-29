@@ -1,27 +1,16 @@
-import { bracketWindows, hallWindows, type HallShape } from '@/domain/projectionLayout';
-import { ProjectionTree } from './ProjectionTree';
-import { ProjectionPreference } from './ProjectionPreference';
-import { podiumRank } from '@/domain/podium';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { podiumRank } from '@/domain/podium';
 import type { DemoTournament } from '@/data/demoTournaments';
-import type { VenueLayout } from '@/domain/venueLayout';
-import { competitionColor, projectionPosition } from '@/domain/eventDisplay';
-import { getActiveStage, isStageCompleted } from '@/services/mockPhaseLifecycle';
-import {
-  buildMockBracket,
-  buildMockGroups,
-  buildRoundRobinStandings,
-  buildSwissStandings,
-  type MockStanding,
-} from '@/services/mockCompetitionViews';
 import { getMockConfirmedFinalStandings } from '@/services/mockParticipantProgress';
 import { getTournamentStorageError } from '@/services/localTournamentStorage';
 import { tieRecords } from '@/services/mockGroupCutoffStore';
-import { sportScoring } from '@/domain/sportScoring';
 import { TieHistory } from './TieHistory';
 import { FinalStandingsList } from './FinalStandingsList';
 import { ParticipantName } from './Operations';
+import { projectionData, projectionStage, type ProjectionInput } from '@/services/projectionData';
+import { createDisplay, type DisplayData } from './beamer/display.js';
+import './beamer/controls.css';
 
 function chunks<T>(rows: T[], size: number) {
   return Array.from({ length: Math.ceil(rows.length / size) }, (_, i) =>
@@ -29,15 +18,7 @@ function chunks<T>(rows: T[], size: number) {
   );
 }
 
-function sportPages(t: DemoTournament, awards: boolean, shape: HallShape): ReactNode[] {
-  const active = getActiveStage(t);
-  const stage =
-    active && active.type !== 'BREAK'
-      ? active
-      : t.stages
-          .slice()
-          .reverse()
-          .find((s) => s.type !== 'BREAK' && isStageCompleted(t, s));
+function placements(t: DemoTournament, awards: boolean): ReactNode[] {
   if (t.status === 'FINISHED') {
     const rows = getMockConfirmedFinalStandings(t);
     const podium = rows.filter((r) => podiumRank(r.placement) !== undefined);
@@ -65,292 +46,199 @@ function sportPages(t: DemoTournament, awards: boolean, shape: HallShape): React
       )),
     ];
   }
-  if (!stage || awards || !t.hasStarted) return [];
-  const tie = tieRecords(t, stage.id).some((r) => r.rounds?.some((r) => !r.retired));
-  const pages: ReactNode[] = tie
-    ? [<TieHistory key="tie" tournament={t} stageId={stage.id} />]
-    : [];
-  if (['KNOCKOUT', 'DOUBLE_ELIMINATION', 'PLACEMENT'].includes(stage.type)) {
-    const rounds = buildMockBracket(t, stage);
-    return pages.concat(
-      bracketWindows(rounds).map((section, i) => <ProjectionTree key={i} section={section} />),
-    );
-  }
-  const swiss = stage.type === 'SWISS';
-  const sets = sportScoring(t.sport).mode === 'sets';
-  const tables =
-    stage.type === 'GROUPS'
-      ? buildMockGroups(t, stage)
-      : [
-          {
-            label: stage.name,
-            standings: swiss ? buildSwissStandings(t, stage) : buildRoundRobinStandings(t, stage),
-          },
-        ];
-  const cards = tables.flatMap((group) =>
-    chunks(group.standings, shape === 'vertical' ? 5 : 6).map((rows: MockStanding[], i) => (
-      <article key={group.label + i}>
-        <strong>{group.label}</strong>
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Name</th>
-              <th>Sp.</th>
-              <th>S</th>
-              {!sets && <th>U</th>}
-              <th>N</th>
-              {swiss && <th>BH</th>}
-              <th>{sets ? 'Sätze' : 'Pkt.'}</th>
-              <th>{sets ? 'Bälle' : 'Tore'}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.name}>
-                <td>{r.rank}</td>
-                <td>
-                  <ParticipantName name={r.name} />
-                </td>
-                <td>{r.played}</td>
-                <td>{r.wins}</td>
-                {!sets && <td>{r.draws}</td>}
-                <td>{r.losses}</td>
-                {swiss && <td>{r.buchholz}</td>}
-                <td>{sets ? r.sets : r.points}</td>
-                <td>{r.balls}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </article>
-    )),
-  );
-  return pages.concat(
-    chunks(cards, 2).map((cols, i) => (
-      <div className="projection-grid" key={i}>
-        {cols}
-      </div>
-    )),
+
+  return [];
+}
+
+function Fullscreen() {
+  const [message, setMessage] = useState('');
+  return (
+    <button
+      className="btn small"
+      onClick={(event) => {
+        if (event.detail) event.currentTarget.blur();
+        const fallback = () => setMessage('Vollbild über Browser aktivieren');
+        if (document.fullscreenElement) void document.exitFullscreen().catch(fallback);
+        else if (document.documentElement.requestFullscreen)
+          void document.documentElement.requestFullscreen().catch(fallback);
+        else fallback();
+      }}
+    >
+      {message || 'Vollbild'}
+    </button>
   );
 }
 
-export type HallEntry = {
-  id: string;
-  name: string;
-  number?: string | number;
-  sides: [string, string];
-};
-type Data = {
-  scope: string;
-  name: string;
-  ids: string[];
-  competitions: DemoTournament[];
-  layout?: VenueLayout;
-  entries: Map<number, HallEntry>;
-  blocked: Set<number>;
-  valid: boolean;
-  failed?: boolean;
-  plan: { id: string; title: string; time: string; status: string }[];
-  awards?: boolean;
-};
-
-export function Projection({
-  scope,
-  name,
-  ids,
-  competitions,
-  layout,
-  entries,
-  blocked,
-  valid,
-  failed,
-  plan,
-  awards = false,
-}: Data) {
-  const [shape, setShape] = useState<HallShape>('square');
-  const [start] = useState(Date.now);
-  const [now, tick] = useState(Date.now);
-  const [last, received] = useState(Date.now);
+function useConnection(failed = false) {
   const [message, setMessage] = useState('');
+  const lastUpdate = useRef(new Date());
+  useEffect(() => {
+    const last = lastUpdate;
+    const refresh = (event?: Event) => {
+      const storageFailed = failed || !!getTournamentStorageError();
+      if (!storageFailed && event && event.type !== 'online' && event.type !== 'offline')
+        last.current = new Date();
+      setMessage(
+        storageFailed || !navigator.onLine
+          ? 'Verbindung unterbrochen · letzter Stand ' + last.current.toLocaleTimeString('de-DE')
+          : '',
+      );
+    };
+    const events = [
+      'offline',
+      'online',
+      'tournament-canonical-refresh',
+      'mock-runtime-change',
+      'mock-phase-change',
+      'tournament-events-change',
+    ];
+    events.forEach((event) => window.addEventListener(event, refresh));
+    refresh();
+    const timer = setInterval(refresh, 1000);
+    return () => {
+      events.forEach((event) => window.removeEventListener(event, refresh));
+      clearInterval(timer);
+    };
+  }, [failed]);
+  return message;
+}
+
+function Awards({ t }: { t: DemoTournament }) {
+  const message = useConnection();
+  const [now, tick] = useState(Date.now);
+  const [start] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000);
-    const update = () => {
-      if (!getTournamentStorageError()) received(Date.now());
+    return () => clearInterval(timer);
+  }, []);
+  const pages = placements(t, true),
+    index = Math.floor((now - start) / 15000) % Math.max(1, pages.length);
+  return (
+    <main className="spectator-shell projection awards">
+      <header>
+        <h1>{t.name}</h1>
+        <time>{new Date(now).toLocaleString('de-DE')}</time>
+        {message && <small className="interrupted">{message}</small>}
+        <Fullscreen />
+      </header>
+      <section className="projection-sport">
+        <h2>
+          {t.name} · Siegerehrung{' '}
+          {pages.length > 1 && (
+            <small>
+              Seite {index + 1}/{pages.length}
+            </small>
+          )}
+        </h2>
+        {pages[index] ?? <p>Endplatzierungen noch nicht bestätigt.</p>}
+      </section>
+    </main>
+  );
+}
+
+function Dashboard(input: ProjectionInput) {
+  const data = projectionData(input);
+  const extras: DisplayData['extras'] = [];
+  const slots: ReactNode[] = [];
+  for (const t of input.competitions) {
+    const c = data.comps.find((c) => c.id === t.id)!;
+    const add = (label: string, node: ReactNode) => {
+      const slot = 'supplement-' + extras.length;
+      extras.push({ c, slot, label });
+      slots.push(
+        <div slot={slot} key={slot} className="beamer-extra">
+          {node}
+        </div>,
+      );
     };
-    window.addEventListener('tournament-canonical-refresh', update);
+    if (t.status === 'FINISHED' && !data.tables.length && !data.kos.length) {
+      const pages = placements(t, false);
+      pages.forEach((page, i) =>
+        add(
+          'Endplatzierungen' + (pages.length > 1 ? ' ' + (i + 1) + '/' + pages.length : ''),
+          page,
+        ),
+      );
+    }
+    const stage = projectionStage(t);
+    if (
+      stage &&
+      ['RUNNING', 'PAUSED'].includes(t.status) &&
+      tieRecords(t, stage.id).some((r) => r.rounds?.some((r) => !r.retired))
+    )
+      add('Stichentscheid', <TieHistory tournament={t} stageId={stage.id} />);
+  }
+  return (
+    <Screen data={{ ...data, extras }} failed={!!input.failed}>
+      {slots}
+    </Screen>
+  );
+}
+
+function Screen({
+  data,
+  failed,
+  children,
+}: {
+  data: DisplayData;
+  failed: boolean;
+  children: ReactNode;
+}) {
+  const message = useConnection(failed);
+  const host = useRef<HTMLDivElement>(null);
+  const display = useRef<ReturnType<typeof createDisplay> | null>(null);
+  const [selected, select] = useState<string>();
+  const [tools, showTools] = useState(true);
+  useLayoutEffect(() => {
+    const screen = createDisplay(host.current!, select);
+    display.current = screen;
     return () => {
-      clearInterval(timer);
-      window.removeEventListener('tournament-canonical-refresh', update);
+      screen.destroy();
+      display.current = null;
     };
   }, []);
-  const seconds = Math.floor((now - start) / 1000);
-  const display = useMemo(() => {
-    const active = competitions.filter((t) => ['RUNNING', 'PAUSED'].includes(t.status));
-    return active.length ? active : competitions.filter((t) => t.status === 'FINISHED');
-  }, [competitions]);
-  const index = projectionPosition(seconds, display.length, 1).index;
-  const t = display[index];
-  const pages = useMemo(
-    () => (display[index] ? sportPages(display[index], awards, shape) : []),
-    [display, index, awards, shape],
-  );
-  const tree = pages.some(
-    (p) => typeof p === 'object' && p !== null && 'type' in p && p.type === ProjectionTree,
-  );
-  const pos = projectionPosition(seconds, display.length, pages.length, tree);
-  const halls = useMemo(() => hallWindows(layout, shape), [layout, shape]);
-  const step = Math.max(0, Math.floor(seconds / 15));
-  const hall = halls[step % halls.length];
-  const schedules = chunks(plan, 5);
-  const offline = failed || !navigator.onLine || getTournamentStorageError();
-  const phase = useMemo(() => display[index] && getActiveStage(display[index]), [display, index]);
+  useLayoutEffect(() => {
+    display.current?.update(data, failed || !!getTournamentStorageError());
+  }, [data, failed]);
+  useLayoutEffect(() => {
+    display.current?.connection(message);
+  }, [message, data]);
+  useEffect(() => {
+    let timer = window.setTimeout(() => showTools(false), 3000);
+    const reveal = () => {
+      showTools(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => showTools(false), 2500);
+    };
+    window.addEventListener('pointermove', reveal);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointermove', reveal);
+    };
+  }, []);
   return (
-    <main className={'spectator-shell projection' + (awards ? ' awards' : ' layout-' + shape)}>
-      <header>
-        <h1>{name}</h1>
-        {!awards && <ProjectionPreference scope={scope} onUpdate={setShape} />}
-        <time>{new Date(now).toLocaleString('de-DE')}</time>
-        <small className={offline ? 'interrupted' : ''}>
-          {offline ? 'Verbindung unterbrochen · letzter Stand ' : 'Lokale Anzeige · Stand '}
-          {new Date(last).toLocaleTimeString('de-DE')}
-        </small>
-        {t && !awards && (
+    <main className="spectator-shell beamer">
+      <div ref={host} className="beamer-host">
+        {children}
+      </div>
+      <div className={'beamer-tools' + (tools ? ' visible' : '')}>
+        <small>Lokale Anzeige</small>
+        {selected && (
           <Link
             className="btn small"
-            to={'/live/' + encodeURIComponent(t.id) + '?details=1'}
+            to={'/live/' + encodeURIComponent(selected) + '?details=1'}
             target="_blank"
             rel="noopener"
           >
             Details
           </Link>
         )}
-        <button
-          className="btn small"
-          onClick={() => {
-            if (!document.documentElement.requestFullscreen)
-              setMessage('Vollbild über Browser aktivieren');
-            else
-              void document.documentElement
-                .requestFullscreen()
-                .catch(() => setMessage('Vollbild über Browser aktivieren'));
-          }}
-        >
-          {message || 'Vollbild'}
-        </button>
-      </header>
-      {!awards && (
-        <div className="projection-top">
-          <section>
-            <h2>
-              Hallenplan{' '}
-              {halls.length > 1 &&
-                hall &&
-                ' · ' +
-                  ((step % halls.length) + 1) +
-                  '/' +
-                  halls.length +
-                  ' · ab Reihe ' +
-                  (hall.row + 1) +
-                  ', Spalte ' +
-                  (hall.col + 1)}
-            </h2>
-            {!hall || !layout ? (
-              <p>Kein Hallenplan verfügbar</p>
-            ) : (
-              <div className={'physical-layout dock-' + layout.deskDock}>
-                {layout.deskDock !== 'none' && <small className="event-venue-desk">TL</small>}
-                <div
-                  className="projection-hall"
-                  style={{
-                    fontSize:
-                      'min(2.2vmin,' + (shape === 'vertical' ? 16 : 7.6) / hall.height + 'vmin)',
-                    gridTemplateColumns: 'repeat(' + hall.width + ',minmax(0,1fr))',
-                  }}
-                >
-                  {hall.cells.map((cell, i) => {
-                    if (!cell.startsWith('table:'))
-                      return <div key={i}>{cell === 'desk' ? 'TL' : ''}</div>;
-                    const n = Number(cell.slice(6)),
-                      e = valid ? entries.get(n) : undefined;
-                    return (
-                      <article
-                        key={cell}
-                        className={
-                          'event-live-table ' +
-                          (e ? 'occupied' : blocked.has(n) ? 'blocked' : 'free')
-                        }
-                        style={
-                          e ? { borderLeft: '6px solid ' + competitionColor(ids, e.id) } : undefined
-                        }
-                      >
-                        <strong>
-                          Tisch {n} {e?.number && ' · #' + e.number}
-                        </strong>
-                        {e ? (
-                          <>
-                            <small className="projection-label">{e.name}</small>
-                            <ParticipantName name={e.sides[0]} />
-                            <ParticipantName name={e.sides[1]} />
-                          </>
-                        ) : (
-                          <span>{!valid ? 'Unbekannt' : blocked.has(n) ? 'Gesperrt' : 'Frei'}</span>
-                        )}
-                      </article>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </section>
-          <section>
-            <h2>
-              Zeitplan{' '}
-              {schedules.length > 1 &&
-                ' · ' + ((step % schedules.length) + 1) + '/' + schedules.length}
-            </h2>
-            {!plan.length && 'Planung offen'}
-            {schedules[step % schedules.length]?.map((row, i) => (
-              <div
-                className="projection-plan"
-                key={i}
-                style={{ borderColor: competitionColor(ids, row.id) }}
-              >
-                <ParticipantName name={row.title} />
-                <div>
-                  <b data-state={row.status}>{row.status}</b> {row.time}
-                </div>
-              </div>
-            ))}
-          </section>
-        </div>
-      )}
-      <section className="projection-sport">
-        <h2>
-          {t?.name}{' '}
-          {awards
-            ? '· Siegerehrung'
-            : t?.status === 'FINISHED'
-              ? '· Endplatzierungen'
-              : phase
-                ? '· ' + phase.name
-                : ''}
-          {pages.length > 1 && (
-            <small>
-              {tree ? 'Teilbaum' : 'Seite'} {pos.page + 1}/{pages.length}
-            </small>
-          )}
-          {pos.rotate && <small>Wechsel in {pos.remaining} s</small>}
-        </h2>
-        {pos.rotate && <progress value={60 - pos.remaining} max={60} />}
-        {pages[pos.page] ?? (
-          <p>
-            {awards
-              ? 'Endplatzierungen noch nicht bestätigt.'
-              : 'Noch kein bestätigter Turnierstand.'}
-          </p>
-        )}
-      </section>
+        <Fullscreen />
+      </div>
     </main>
   );
+}
+export function Projection(input: ProjectionInput) {
+  if (input.awards && input.competitions[0]) return <Awards t={input.competitions[0]} />;
+  return <Dashboard {...input} />;
 }

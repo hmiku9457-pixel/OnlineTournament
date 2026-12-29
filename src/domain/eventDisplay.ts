@@ -9,7 +9,8 @@ export const competitionPalette = [
   '#546d34',
 ];
 export function competitionColor(members: readonly string[], id: string) {
-  return competitionPalette[Math.max(0, members.indexOf(id)) % competitionPalette.length];
+  const index = Math.max(0, members.indexOf(id));
+  return competitionPalette[index] ?? 'hsl(' + Math.round((index * 137.508) % 360) + ' 57% 33%)';
 }
 export const eventTime = (stamp: number | null) =>
   stamp === null || !Number.isFinite(stamp)

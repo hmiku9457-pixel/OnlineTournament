@@ -1,3 +1,4 @@
+import {eventPreview,projectionData} from '@/services/projectionData';
 import {displayTable} from '@/domain/displayTable';
 import {reviewAll} from './reviewAll';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
@@ -161,5 +162,28 @@ describe('six-competition local event rehearsal',()=>{
    expect(getPhaseLifecycle(competition).stageCompletedAt?.[competition.stages[0].id]).toBeTruthy();
   }
   expect(getEventRuntimeSnapshot(state).active).toEqual([]);
+ });
+});
+
+describe('EP6.3 – Projektion der nächsten Spiele',()=>{
+ it('berücksichtigt Reihenfolge, Kontingent, Doppelpartner und gesperrte Tische',()=>{
+   const {a,b,state}=setup();
+   state.priorities[b.id]=2;
+   const pending=eventPreview(state);
+   expect(pending[0].id).toBe(b.id);
+   const one=pending.find(e=>e.id===a.id&&[e.match.sideA,e.match.sideB].includes('Anna A'))!;
+   expect(assignMockEventMatch(state.eventId,one.match.id,1)).toBeNull();
+   expect(eventPreview(state)).toEqual([]);
+   expect(eventPreview({...state,venue:{...state.venue,tables:state.venue.tables.map(t=>({...t,blocked:true}))}})).toEqual([]);
+ });
+ it('zeigt bei widersprüchlichem Hallenstand keine Zuweisung und keine Vorschau',()=>{
+   const {a,b,state}=setup();
+   const upcoming=eventPreview(state);
+   expect(upcoming.length).toBeGreaterThan(0);
+   const model=projectionData({name:'Test',ids:state.members,competitions:[a,b],layout:state.venue.layout,entries:new Map([[1,upcoming[0]]]),blocked:new Set(),valid:false,upcoming});
+   expect(model.upcoming).toHaveLength(0);
+   expect(model.hall?.some(cell=>'game' in cell&&cell.game)).toBe(false);
+   expect(model.tables).toHaveLength(2);
+   expect(model.tables[0].players.map(p=>p.rank)).toEqual([1,1,1,1]);
  });
 });

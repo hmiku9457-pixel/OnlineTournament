@@ -22,17 +22,14 @@ import { displayVenueMessage, getVenueTerminology } from '@/domain/venueTerminol
 import { getActiveSwissRecordLookup } from '@/services/activeSwissRecords';
 
 
-import {Projection,type HallEntry} from '@/components/Projection'
+import {Projection} from '@/components/Projection'
+import {eventPreview,singlePreview,type HallEntry} from '@/services/projectionData'
 import {createVenueLayout} from '@/domain/venueLayout'
 import {getBlockedMockTables} from '@/services/mockTableLocks'
-import {getActiveStage,isStageCompleted} from '@/services/mockPhaseLifecycle'
-import {eventTime} from '@/domain/eventDisplay'
+
+
 import {useSearchParams} from 'react-router-dom'
 import {getAllMockTournaments} from '@/services/mockTournamentStore'
-import {estimateRemainingTournamentMinutes} from '@/services/mockDuration'
-
-function forecastTime(minutes:number){return eventTime(Date.now()+minutes*60000)}
-
 export function SpectatorPage(){
  const {tournamentId}=useParams()
  const [params]=useSearchParams()
@@ -54,20 +51,11 @@ export function SpectatorPage(){
   if(!['LIVE','READY','CONFIRMATION'].includes(m.status)||!m.table.startsWith('Tisch '))continue
   const n=m.physicalTable??Number(m.table.slice(6))
   if(entries.has(n)||!Number.isInteger(n))valid=false
-  entries.set(n,{id:t.id,name:m.round,number:m.matchNumber,sides:[m.sideA,m.sideB]})
+  entries.set(n,{id:t.id,match:m})
  }
- const active=getActiveStage(t)
- const remaining=t.status==='RUNNING'?estimateRemainingTournamentMinutes(t):null
- const plan=t.stages.map((s,i)=>{
-  const at=t.plannedSchedule?.find(x=>x.id==='phase-'+(i+1))?.at??(i===0?t.scheduledStart:undefined)
-  const status=isStageCompleted(t,s)?'Beendet':active===s?s.type==='BREAK'||t.status==='PAUSED'?'Pause':'Aktiv':'Geplant'
-  return {id:t.id,title:s.name,status,time:at?'Plan '+eventTime(Date.parse(at)):''}
- })
- const awards=t.plannedSchedule?.find(x=>x.id==='award-ceremony')
- if(awards)plan.push({id:t.id,title:'Siegerehrung',time:'Plan '+eventTime(Date.parse(awards.at)),status:'Siegerehrung'})
- if(remaining!==null&&remaining>0)plan.unshift({id:t.id,title:'Voraussichtliches Turnierende',status:'Prognose',time:forecastTime(remaining)})
- return <Projection scope={"single:"+t.id} name={t.name} ids={[t.id]} competitions={[t]} entries={entries} blocked={blocked}
-  layout={venue?.layout??t.venueLayout??createVenueLayout(t.tables)} plan={plan} valid={valid} awards={params.has('awards')}/>
+ const upcoming=control&&snapshot?eventPreview(control,snapshot).filter(e=>e.id===t.id):singlePreview(t,matches)
+ return <Projection key={t.id} name={t.name} ids={control?.members??[t.id]} competitions={[t]} entries={entries} blocked={blocked}
+  layout={venue?.layout??t.venueLayout??createVenueLayout(t.tables)} upcoming={upcoming} valid={valid} awards={params.has('awards')}/>
 }
 
 export function SpectatorDetails() {

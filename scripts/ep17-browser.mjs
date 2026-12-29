@@ -1,3 +1,4 @@
+import {projectionLayouts} from './ep63-browser.mjs';
 import {paperPrint,paperRecovery} from './ep4-browser.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ const p = await ctx.newPage();
 const button = (name, page = p) => page.getByRole('button', { name, exact: true });
 const tables = '.event-live-table.occupied';
 const count = async (page, selector, n) =>
-  page.waitForFunction(([s, k]) => document.querySelectorAll(s).length === k, [selector, n], {
+  page.waitForFunction(([s, k]) => (document.querySelector('.beamer-host')?.shadowRoot ?? document).querySelectorAll(s).length === k, [selector, n], {
     timeout: 8000,
   });
 p.setDefaultTimeout(9000);
@@ -74,12 +75,16 @@ try {
   await screen.goto(base + '#/live/event/' + id);
   await screen.getByRole('heading',{name:/^Hallenplan/}).waitFor();
   await count(screen, tables, 2);
-  await screen.getByRole('heading',{name:'Zeitplan',exact:true}).waitFor();
+  assert.equal(await screen.getByRole('heading',{name:'Zeitplan',exact:true}).count(),0);
+  await screen.getByRole('heading',{name:'Nächste Spiele',exact:true}).waitFor();
+  await screen.getByText('Keine nächsten Spiele',{exact:true}).waitFor();
+  await screen.getByRole('heading',{name:'Turnierfortschritt',exact:true}).waitFor();
+  assert.equal(await screen.locator('.standing .table-row[data-rank]').count(),4);
   // Keep the director's compact table font out of the projected hall.
   const projectedTable = screen.locator('.projection-hall .event-live-table.occupied').first();
   assert.ok(await projectedTable.evaluate((table) => {
-    const title = getComputedStyle(table.querySelector(':scope > strong')).fontSize;
-    const names = [...table.querySelectorAll('.ep-name strong')];
+    const title = getComputedStyle(table.querySelector('.tile-head strong')).fontSize;
+    const names = [...table.querySelectorAll('.tile-side')];
     return names.length === 2 && names.every((name) => getComputedStyle(name).fontSize === title);
   }));
   assert.equal(await screen.locator('.ep-clock,.paper-lookup,.quick-score,.projection-sport progress').count(),0);
@@ -158,12 +163,13 @@ try {
     await count(screen, tables, n);
   }
   await single.waitForFunction(
-    (old) => document.querySelector('.projection-sport').innerText !== old,
+    (old) => document.querySelector('.beamer-host').shadowRoot.querySelector('.projection-sport').innerText !== old,
     initial,
     { timeout: 5000 },
   );
   await ctx.setOffline(false);
   await screen.getByText(/Lokale Anzeige/).waitFor({timeout:5000});
+  await screen.locator('#offlineBanner').waitFor({state:'hidden',timeout:5000});
   await button('Turnierleitung').click();
   await button('Abschlusskontrolle').click();
   const checks = '.control-approval-check';
@@ -406,6 +412,7 @@ try {
   }
   await paperRecovery(p,base);
   await hallSwitch(browser,base);
+  await projectionLayouts(browser,base);
   assert.deepEqual(errors, []);
   console.log(
     'EP 1.7–3.1 browser passed: hall, offline projectors, result correction, reviews, lot, deciding game, league and KO withdrawals',
@@ -514,22 +521,26 @@ async function hallSwitch(browser, base) {
     const screen = await ctx.newPage();
     await screen.goto(base + '#/live/event/' + id);
     await count(screen, '.projection-hall .event-live-table', 6);
-    await count(screen, '.tree-round', 3);
-    assert.deepEqual(
-      await screen
-        .locator('.tree-round')
-        .evaluateAll((nodes) =>
-          nodes.map((n) => n.querySelectorAll('.tree-node').length),
-        ),
-      [4, 2, 1],
-    );
-    await screen
-      .getByLabel('Hallenlayout der Zuschaueransicht')
-      .selectOption('vertical');
+    // All four rounds of this 16-player draw fit on one projection.
+    await screen.locator('.bracket').waitFor();
+    assert.deepEqual(await screen.locator('.bracket-rounds span').allTextContents(),
+      ['Achtelfinale','Viertelfinale','Halbfinale','Finale']);
+    assert.deepEqual(await screen.locator('.match-card:not(.third-match)').evaluateAll(cards=>{
+      const columns=new Map();
+      for(const node of cards)columns.set(node.style.left,(columns.get(node.style.left)??0)+1);
+      return [...columns.values()];
+    }),[8,4,2,1]);
+    await count(screen,'.third-match',1);
+    await count(screen,'.bracket-lines path',14);
+    await screen.locator('.dashboard.tall').waitFor();
+    const first=await screen.locator('#nextRange').innerText();
+    assert.match(first,/^1(–2)? \/ 8$/);
+    await screen.waitForFunction(old=>document.querySelector('.beamer-host').shadowRoot.getElementById('nextRange').textContent!==old,first,{timeout:8500});
+    assert.equal(await screen.locator('.bracket-rounds span').count(),4);
     await screen.reload();
-    await screen
-      .locator('.projection.layout-vertical')
-      .waitFor({ timeout: 5000 });
+    await screen.locator('.dashboard.tall').waitFor({timeout:5000});
+    await count(screen,'.projection-hall .event-live-table',6);
+    assert.equal(await screen.getByLabel('Hallenlayout der Zuschaueransicht').count(),0);
   } finally {
     await ctx.close();
   }
