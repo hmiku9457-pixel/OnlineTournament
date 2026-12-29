@@ -1,3 +1,5 @@
+import {useTableView} from '@/components/useTableView'
+import {CompactGame} from '@/components/Operations'
 import {ProjectionPreference} from '@/components/ProjectionPreference';
 import {linkedHall} from '@/services/mockRuntime';
 import {ActionMenu} from '@/components/ActionMenu'
@@ -610,7 +612,7 @@ export function TournamentControlPage() {
   const [tab, setTab] = useState<ControlTab>(()=>window.location.hash.includes('participants=1')?'participants':'summary');
   const [showPrestartPhaseEditor, setShowPrestartPhaseEditor] = useState(false);
   const [prestartDirty, setPrestartDirty] = useState(false);
-  const [tableView, setTableView] = useState<'cards' | 'hall'>('cards');
+  const [chosenView,setTableView]=useTableView('tournament:'+tournament.id,'cards')
   const [selectedHallTable, setSelectedHallTable] = useState<string | null>(null);
   const [helpTopic, setHelpTopic] = useState<ControlHelpTopic | null>(null);
   const [hallAssignMatchId, setHallAssignMatchId] = useState('');
@@ -712,6 +714,7 @@ export function TournamentControlPage() {
   const independentHall=useMemo(()=>centralEvent?undefined:linkedHall(phaseClockSource.tournament),[phaseClockSource,centralEvent]);
   const hallVenue=centralEvent?.venue??independentHall?.venue;
   const hallLayout=hallVenue?.layout??tournament.venueLayout;
+  const tableView=chosenView==='hall'&&!hallLayout?'cards':chosenView
   const displayedTableCount=hallVenue?.tableCount??tournament.tables;
   const otherOccupancy=new Map(sharedSnapshot?.active.filter(e=>e.tournament.id!==tournament.id&&e.match.physicalTable!==undefined).map(e=>['Tisch '+e.match.physicalTable,e.tournament.name])??[]);
   independentHall?.occupied.forEach((name,n)=>otherOccupancy.set('Tisch '+n,name));
@@ -1215,11 +1218,11 @@ export function TournamentControlPage() {
   }
 
   // Gemeinsame Tischbedienung für Karte und Hallen-Modal.
-  const tableCards = (
-            <div className={tableView === 'hall' && hallLayout ? 'overview-table-grid hall-table-detail' : 'overview-table-grid'}>
+  const tableCards = (detail=false)=>(
+            <div className={detail?'overview-table-grid hall-table-detail':tableView==='compact'?'overview-table-grid ep62-compact':'overview-table-grid'}>
               {Array.from({ length: displayedTableCount }, (_, index) => {
                 const tableName = `Tisch ${index + 1}`;
-                if (tableView === 'hall' && hallLayout && tableName !== selectedHallTable) return null;
+                if (detail && tableName !== selectedHallTable) return null;
                 const match = matchesByTable.get(tableName);
                 const isLive = match?.status === 'LIVE' || match?.status === 'CONFIRMATION' || match?.status === 'READY';
                 const isBlocked = blockedTables.has(tableName);
@@ -1249,7 +1252,7 @@ export function TournamentControlPage() {
                         >{isBlocked ? 'Freigeben' : 'Sperren'}</button>}
                       </div>
                     </div>
-                    {match ? (
+                    {match&&tableView==='compact'&&!detail?<CompactGame match={match} sets={sportScoring(match.sport).mode==='sets'} open={()=>{setMovingMatchId(null);setSelectedHallTable(tableName)}}/>:match ? (
                       <>
                         <span className="muted">{match.phase} · {match.matchNumber&&'#'+match.matchNumber+' · '}{match.round}{sportScoring(match.sport).mode === 'sets' ? ` · BO${match.bestOf}` : ''}</span>
                         <SportResultEntry
@@ -1260,7 +1263,7 @@ export function TournamentControlPage() {
                           onCompleted={() => {
                             // Only close the hall's table modal after the match has actually finished.
                             // Saving a live set or interim score must leave the entry open.
-                            if (tableView === 'hall' && hallLayout) {
+                            if (detail) {
                               setSelectedHallTable(null);
                               setMovingMatchId(null);
                             }
@@ -1292,8 +1295,8 @@ export function TournamentControlPage() {
                       <div className="free-table-message">
                         <strong>{otherOccupancy.has(tableName)?'Belegt: '+otherOccupancy.get(tableName):isBlocked ? 'Für dieses Turnier nicht verfügbar' : 'Frei für die nächste Partie'}</strong>
                         <span>{isBlocked ? 'Keine automatische oder manuelle Zuweisung möglich.' : tableView === 'hall' ? 'Wartende Partie direkt zuweisen oder auf die Spielfläche im Plan ziehen.' : 'Spiel hierher ziehen oder über „Zuweisen“ auswählen.'}</span>
-                        {tableView==='cards'&&!isBlocked&&tournament.status==='RUNNING'&&<button className="btn small ep-free" aria-expanded={freePicker===tableName} onClick={()=>{setFreePicker(old=>old===tableName?'':tableName);setHallAssignMatchId('')}}>Spiel zuweisen</button>}
-                        {((tableView === 'hall' && hallLayout) || (tableView==='cards'&&freePicker===tableName)) && !isBlocked && tournament.status === 'RUNNING' && (
+                        {tableView!=='hall'&&!isBlocked&&tournament.status==='RUNNING'&&<button className="btn small ep-free" aria-expanded={freePicker===tableName} onClick={()=>{setFreePicker(old=>old===tableName?'':tableName);setHallAssignMatchId('')}}>Spiel zuweisen</button>}
+                        {((tableView === 'hall' && hallLayout) || (tableView!=='hall'&&freePicker===tableName)) && !isBlocked && tournament.status === 'RUNNING' && (
                           <div className="hall-table-modal-assign">
                             <label htmlFor={`hall-assign-${index}`}>Wartendes Spiel</label>
                             <div className="hall-table-modal-assign-controls">
@@ -1541,10 +1544,11 @@ export function TournamentControlPage() {
                 <p className="muted">{tableView === 'hall' && hallLayout ? 'Spielübersicht nach den tatsächlichen Positionen im Plan.' : `Alle Spielorte auf einen Blick – auch freie ${venue.plural} bleiben sichtbar.`}</p>
               </div>
               <div className="control-table-head-actions">{tournament.hasStarted&&<PaperSearch scope={{tournamentId:tournament.id}} onSaved={refreshRuntime}/>}
-                {hallLayout && (
+                {(
                   <div className="table-view-switch" role="group" aria-label="Darstellung der Spielflächen">
                     <button type="button" className={tableView === 'cards' ? 'active' : ''} aria-pressed={tableView === 'cards'} onClick={() => { setTableView('cards'); setSelectedHallTable(null); setMovingMatchId(null); }}>Kartenansicht</button>
-                    <button type="button" className={tableView === 'hall' ? 'active' : ''} aria-pressed={tableView === 'hall'} onClick={() => { setTableView('hall'); setSelectedHallTable(null); setMovingMatchId(null); }}>Planansicht</button>
+                    <button type="button" className={tableView==='compact'?'active':''} aria-pressed={tableView==='compact'} onClick={()=>{setTableView('compact');setSelectedHallTable(null);setMovingMatchId(null)}}>Kompakt</button>
+                    <button type="button" disabled={!hallLayout} className={tableView === 'hall' ? 'active' : ''} aria-pressed={tableView === 'hall'} onClick={() => { setTableView('hall'); setSelectedHallTable(null); setMovingMatchId(null); }}>Planansicht</button>
                   </div>
                 )}
                 <span className="badge live">{tableMatches.length} laufend</span>
@@ -1573,8 +1577,8 @@ export function TournamentControlPage() {
                 onAssignToTable={assignToTable}
               />
             )}
-            {tableView === 'hall' && hallLayout ? (
-              selectedHallTable && (
+            {tableView!=='hall'&&tableCards()}
+            {tableView!=='cards'&&selectedHallTable && (
                 <div className="prototype-modal-backdrop hall-table-modal-backdrop" role="presentation" onMouseDown={() => { setSelectedHallTable(null); setMovingMatchId(null); }}>
                   <section
                     className="prototype-modal hall-table-modal"
@@ -1592,7 +1596,7 @@ export function TournamentControlPage() {
                   >
                     <div className="hall-table-modal-head">
                       <div>
-                        <span className="badge">PLANANSICHT</span>
+                        <span className="badge">{tableView==='compact'?'KOMPAKT':'PLANANSICHT'}</span>
                         <h2 id="hall-table-modal-title">{venueName(selectedHallTable)} · Bedienung</h2>
                       </div>
                       <button className="btn small" type="button" autoFocus onClick={() => { setSelectedHallTable(null); setMovingMatchId(null); }}>Schließen</button>
@@ -1601,11 +1605,10 @@ export function TournamentControlPage() {
                       <summary>Wie bediene ich diese Spielfläche?</summary>
                       <p>Freie Spielflächen: Partie auswählen und „Zuweisen“ drücken – das Spiel beginnt sofort. Laufende Partien: {sportScoring(tournament.sport).mode === 'score' ? 'Tore bzw. Punkte beider Seiten erfassen und das Spiel abschließen.' : sportScoring(tournament.sport).shortSetEntry ? 'Sätze aus Sicht des linken Spielers eingeben (7 = 11:7, −7 = 7:11), danach das Endergebnis bestätigen.' : 'Sätze als Punkte links:rechts eingeben und das Endergebnis abschließen.'} Spielortwechsel und aufgehobene Zuweisungen behalten erfasste Ergebnisse.</p>
                     </details>
-                    <div className="hall-table-modal-content">{tableCards}</div>
+                    <div className="hall-table-modal-content">{tableCards(true)}</div>
                   </section>
                 </div>
-              )
-            ) : tableCards}
+              )}
 
           </div>
 

@@ -112,7 +112,7 @@ export function EventVenuePanel({event,competitions,busy,onEditingChange,onSave}
     <div className="event-venue-head"><h2>Aktueller Hallenplan · {event.venueName??'Ausgangsplan'}</h2><strong>{active.length} belegt · {event.venue!.tableCount} Tische</strong></div>
     <div className={'physical-layout dock-'+activeLayout.deskDock}>
      {activeLayout.deskDock!=='none'&&<div className="event-venue-desk">Turnierleitung</div>}
-     <div className="event-venue-grid" style={{gridTemplateColumns:'repeat('+activeLayout.columns+',minmax(114px,1fr))'}}>
+     <div className="event-venue-grid" data-format={activeLayout.surfaceFormat??"horizontal"} style={{gridTemplateColumns:'repeat('+activeLayout.columns+',minmax(114px,1fr))'}}>
      {activeLayout.cells.map((cell,i)=>{
        if(cell==='desk')return <div key={i} className="event-venue-desk">TL</div>;
        if(!cell.startsWith('table:'))return <div key={i}/>;
@@ -165,7 +165,7 @@ export function EventVenuePanel({event,competitions,busy,onEditingChange,onSave}
      {dock==='top'&&<div className="event-venue-desk">Turnierleitung</div>}
      <div className="event-venue-grid-row">
      {dock==='left'&&<div className="event-venue-desk event-venue-desk-side">TL</div>}
-     <div className="event-venue-grid" style={{gridTemplateColumns:'repeat('+previewColumns+', minmax(105px, 1fr))',gridTemplateRows:'repeat('+physical!.rows+', minmax(56px, auto))'}}>
+     <div className="event-venue-grid" data-format={physical?.surfaceFormat??"horizontal"} style={{gridTemplateColumns:'repeat('+previewColumns+', minmax(105px, 1fr))',gridTemplateRows:'repeat('+physical!.rows+', minmax(56px, auto))'}}>
       {physical!.cells.map((cell,i)=>{
        const pos={gridColumn:i%previewColumns+1,gridRow:Math.floor(i/previewColumns)+1};
        if(cell==='desk')return <div key={i} style={pos} className="event-venue-desk">TL</div>;

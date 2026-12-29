@@ -133,3 +133,11 @@ export function QueuePair({
     </div>
   );
 }
+
+export function CompactGame({match,open,sets,disabled}:{match:{phase:string;round:string;matchNumber?:string;sideA:string;sideB:string;score:string;bestOf:number};open:()=>void;sets:boolean;disabled?:boolean}){
+ return <button type="button" className="ep62-game" onClick={open} disabled={disabled}>
+  <small>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.phase} · {match.round}{sets&&' · BO'+match.bestOf}</small>
+  <span><b>{match.sideA}</b><strong>{match.score||'–'}</strong><b>{match.sideB}</b></span>
+  <small>Ergebnis erfassen →</small>
+ </button>
+}

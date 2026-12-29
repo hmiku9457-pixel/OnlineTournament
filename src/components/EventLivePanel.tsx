@@ -1,3 +1,5 @@
+import {useTableView} from '@/components/useTableView'
+import {CompactGame} from '@/components/Operations'
 import {resolvedLinks} from '@/domain/eventRoster'
 import {buildDashboardTournament} from '@/domain/tournamentDashboard'
 import {estimateRemainingTournamentMinutes} from '@/services/mockDuration'
@@ -11,9 +13,9 @@ import {eligibleEventTables,validateEventVenue} from '@/domain/eventVenue'
 import {eventControlForTournament} from '@/services/eventControlState'
 import {PaperSearch} from './PaperAccess'
 import {SlipPrint} from './SlipPrint'
-import {IdentityCorrection} from './IdentityCorrection';
-import {ask} from './ask';
-import {editIdentity,identityVersion,identityPreview} from '@/services/eventIdentity';
+import {IdentityReview} from './IdentityReview';
+
+
 import { ConfirmAllReviews } from './ConfirmAllReviews';
 import {useContext} from 'react'
 import {WorkspaceView} from './workspaceView'
@@ -24,7 +26,7 @@ import {Link} from 'react-router-dom';
 import {SportResultEntry} from '@/components/SportResultEntry';
 import type {TournamentEvent} from '@/domain/eventStore';
 import {listEvents, saveEvent} from '@/domain/eventStore';
-import {eventPeople,confirmedEventIdentity,eventIdentityQuestions,eventSidePeople,eventPersonConflict} from '@/domain/eventPeople';
+import {eventPeople,eventIdentityQuestions,eventSidePeople,eventPersonConflict} from '@/domain/eventPeople';
 import {requiresFinalApproval} from '@/domain/matchFinalization';
 import {sportScoring} from '@/domain/sportScoring';
 import {eventTableLimit} from '@/domain/eventVenue';
@@ -96,7 +98,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  if(sortByRest)queue.sort((a,b)=>Number(!!b.entry.match.startedAt)-Number(!!a.entry.match.startedAt)||b.rest-a.rest);
  const rosterTournament=snapshot?.tournaments.find(t=>t.id===rosterId);
  const [threshold,setThreshold]=useState(30)
- const [cards,setCards]=useState(false)
+ const [view,setView]=useTableView('event:'+event.id,'hall')
  const [picker,setPicker]=useState<number|null>(null)
  const info=useMemo(()=>new Map(snapshot?.tournaments.map(t=>[t.id,{progress:buildDashboardTournament(t,0).percent,remaining:estimateRemainingTournamentMinutes(t),starts:assignmentStarts(getMockAudit(t.id)),record:getActiveSwissRecordLookup(t)}])),[snapshot])
  const [edit,setEdit]=useState('');
@@ -124,22 +126,6 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
  function changeState(action:(current:EventControlState)=>EventControlState){
   void run(async()=>{const latest=eventControlState(event.id);if(!latest)throw new Error('Zentrale Leitung nicht aktiv.');await updateEventControl(action(latest));});
  }
- function identityAction(distinct:boolean,left:string,right:string){
-   if(!state||!snapshot)return;
-   const version=identityVersion(event);
-   const participants=people.filter(p=>p.key===left||p.key===right);
-   const started=snapshot.tournaments.some(t=>participants.some(p=>p.tournamentId===t.id)&&
-     (t.hasStarted||t.status==='FINISHED'||t.status==='ABORTED'));
-   void run(async()=>{
-     if(started){
-       const names=participants.map(p=>p.name+' ('+p.tournamentName+')');
-       const games=identityPreview(event,left,right);
-       const details=[...names,...games,'Bereits gespielte Ergebnisse und Platzierungen bleiben erhalten.'].join(' · ');
-       if(!await ask(details,'Zuordnung speichern',distinct?'Als verschiedene Personen führen?':'Als dieselbe Person führen?'))return;
-     }
-     await editIdentity(event,version,left,right,distinct?'different':'same');
-   });
- }
  function lifecycle(id:string,kind:'start'|'pause'|'resume'|'finish-break'){
   const t=getAllMockTournaments().find(t=>t.id===id);if(!t)throw new Error('Turnier fehlt.');
   const active=getActiveStage(t);
@@ -162,6 +148,8 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
   const blocked=members.some(t=>eventControlForTournament(t.id)||getMockRuntimeMatches(t).some(m=>['LIVE','READY','CONFIRMATION'].includes(m.status)&&m.table.startsWith('Tisch ')))
   const reason=!members.length?'Zuerst Turniere zuordnen.':members.length!==event.members.length?'Mindestens ein Turnier fehlt.':!event.venue||validateEventVenue(event.venue,event.members).length?'Zuerst einen gültigen Hallenplan einrichten.':blocked?'Bestehende Zuweisungen abschließen oder andere zentrale Leitung beenden.':locked?'Bearbeitung gesperrt.':''
   if(!state||!snapshot)return <section className="event-live-intro">
+    <button className="btn small" disabled={locked} onClick={()=>setIdentityOpen(true)}>Teilnehmer verknüpfen und prüfen</button>
+    {identityOpen&&<IdentityReview event={event} close={()=>setIdentityOpen(false)} disabled={locked}/>}
     <div className={'ep-banner '+(reason?'blocked':'')}><div><h2>Zentrale Veranstaltungsleitung</h2><strong>Inaktiv · {reason||'Bereit zum Aktivieren'}</strong></div>
     <button className="btn primary" disabled={!!reason} onClick={()=>void run(()=>activateEventControl(event),'Zentrale Leitung aktiviert.',false)}>Zentrale Leitung aktivieren</button></div>
     {error&&<p role="alert" className="field-error">{error}</p>}{storageError&&<p role="alert" className="field-error">{storageError}</p>}
@@ -187,7 +175,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
   <div className="ep-banner active"><strong>Zentrale Turnierleitung · Aktiv</strong><div><button className="btn small danger-outline" disabled={locked||snapshot.active.length>0} onClick={()=>void run(()=>deactivateEventControl(event.id),'Zentrale Leitung beendet.',false)}>Leitung beenden</button>{snapshot.active.length>0&&<small>Zum Beenden zuerst {snapshot.active.length} aktive Tischzuweisungen abschließen oder aufheben.</small>}</div></div>}
   <div className="card event-live-toolbar">
    <div><h2>Gemeinsamer Live-Hallenplan</h2><p className="muted">{snapshot.active.length} belegt · {snapshot.issues.length?'Belegung ungeklärt':state.venue.tables.filter(t=>!t.blocked&&!occupied.has(t.number)).length+' unbelegt'} · {snapshot.waiting.length} wartend</p></div>
-   <div className="actions"><PaperSearch scope={{eventId:event.id}} disabled={locked||stale||preview}/><SlipPrint/><button className="btn small" disabled={locked||stale} onClick={()=>{if(!preview&&questions.length){setIdentityOpen(false);setIdentityDeferred(false);}else setIdentityOpen(true);}}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><div className="ep-switch"><button aria-pressed={cards} onClick={()=>setCards(true)}>Karten</button><button aria-label="Hallenplan darstellen" aria-pressed={!cards} onClick={()=>setCards(false)}>Hallenplan</button></div></div>
+   <div className="actions"><PaperSearch scope={{eventId:event.id}} disabled={locked||stale||preview}/><SlipPrint/><button className="btn small" disabled={locked||stale} onClick={()=>setIdentityOpen(true)}>Teilnehmer verknüpfen {questions.length>0&&'('+questions.length+' prüfen)'}</button><button className="btn small primary" disabled={!allowAssign||!snapshot.waiting.length} onClick={()=>void run(async()=>{const n=await autoAssignEvent(event.id);setMessage(n+' Spiele zugewiesen.');})}>Automatisch zuweisen</button><div className="ep-switch"><button aria-pressed={view==='cards'} onClick={()=>setView('cards')}>Kartenansicht</button><button aria-pressed={view==='compact'} onClick={()=>setView('compact')}>Kompakt</button><button aria-label="Hallenplan darstellen" aria-pressed={view==='hall'} onClick={()=>setView('hall')}>Planansicht</button></div></div>
   </div>
   {stale&&<p role="alert" className="field-error">Veranstaltungskonfiguration geändert. Neue Zuweisungen gesperrt. Laufende Spiele beenden oder aufheben, dann Leitung neu aktivieren.</p>}
   {snapshot.issues.map((issue,index)=><p key={index} role="alert" className="field-error">{issue}</p>)}
@@ -197,7 +185,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
   {snapshot.tournaments.some(t=>t.discipline==='TEAMS')&&<p className="event-live-warning">Bei Mannschaften kennt das System nur den Mannschaftsnamen, nicht die tatsächlichen Spieler. Personenkonflikte innerhalb von Mannschaften sind manuell zu prüfen.</p>}
   <div className="ep-floor">
   <div className="card event-live-floor" aria-label="Live-Tischbelegung">
-   {cards?<div className="overview-table-grid">{state.venue.tables.map(rule=>{
+   {view!=='hall'?<div className={'overview-table-grid'+(view==='compact'?' ep62-compact':'')}>{[...state.venue.tables].sort((a,b)=>a.number-b.number).map(rule=>{
     const entry=preview?undefined:occupied.get(rule.number)
     if(!entry)return <article key={rule.number} className="card overview-table-card table-free"
       onDragOver={e=>{if(allowAssign&&!rule.blocked)e.preventDefault()}}
@@ -218,7 +206,12 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
     </article>
     const {tournament,match}=entry
     const details=info.get(tournament.id)
-    return <article className="card overview-table-card busy" key={match.id}>
+    if(view==='compact')return <article key={match.id} className="card overview-table-card busy">
+     <div className="table-status-top"><strong>Hallentisch {rule.number}</strong><AssignmentClock since={details?.starts.get(match.id)}/><small>Belegt</small></div>
+     <span className="ep-competition" style={{background:competitionColor(event.members,tournament.id)}}>{tournament.name}</span>
+     <CompactGame match={match} sets={sportScoring(match.sport).mode==='sets'} disabled={locked} open={()=>setSelectedTable(rule.number)}/>
+    </article>
+    return <article className="card overview-table-card busy"  key={match.id}>
       <div className="table-status-top"><strong>Hallentisch {rule.number}</strong><AssignmentClock since={details?.starts.get(match.id)}/></div>
       <span className="ep-competition" style={{background:competitionColor(event.members,tournament.id)}}>{tournament.name}</span>
       <small>{match.matchNumber&&'#'+match.matchNumber+' · '}{match.phase} · {match.round}{sportScoring(match.sport).mode==='sets'&&' · BO'+match.bestOf}</small>
@@ -228,7 +221,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
       {tableActions(entry)}
     </article>
    })}</div>:<div className={'event-live-grid-scroll physical-layout dock-'+state.venue.layout.deskDock}>
-   {state.venue.layout.deskDock!=='none'&&<div className="event-venue-desk">Turnierleitung</div>}<div className="event-live-grid"  style={{gridTemplateColumns:'repeat('+state.venue.layout.columns+',minmax(116px,1fr))'}}>
+   {state.venue.layout.deskDock!=='none'&&<div className="event-venue-desk">Turnierleitung</div>}<div className="event-live-grid" data-format={state.venue.layout.surfaceFormat??"horizontal"}  style={{gridTemplateColumns:'repeat('+state.venue.layout.columns+',minmax(116px,1fr))'}}>
    {state.venue.layout.cells.map((cell,index)=>{
     if(!cell.startsWith('table:'))return <div key={index} className={'event-live-space'+(cell==='desk'?' desk':'')}>{cell==='desk'?'TL':''}</div>;
     const number=Number(cell.slice(6)),rule=state.venue.tables.find(t=>t.number===number)!,entry=preview?undefined:occupied.get(number);
@@ -301,25 +294,7 @@ export function EventLivePanel({event,showQueue=true}:{event:TournamentEvent;sho
    {tableActions(tableEntry,true)}
   </LiveDialog>}
   {rosterTournament&&<LiveDialog title={'Teilnehmer · '+rosterTournament.name} busy={locked} onClose={()=>setRosterId('')}><EventRosterPanel key={rosterTournament.id+':'+rosterRevision} tournament={rosterTournament} locked={locked||stale} run={run} error={error} onClose={()=>setRosterId('')}/></LiveDialog>}
-  {showQuestion&&question&&<LiveDialog title="Namensgleiche Spieler prüfen" busy={locked} onClose={()=>setIdentityDeferred(true)}>
-   <div className="event-identity-question-head"><span className="muted">{questions.length} {questions.length===1?'offener Vergleich':'offene Vergleiche'}</span><strong>{question.a.name}</strong><p>Handelt es sich bei diesen Meldungen um dieselbe Person?</p></div>
-   <div className="event-identity-compare">
-    {[question.a,question.b].map((p,i)=>{
-     const identity=confirmedEventIdentity(p,state.links);
-     const linked=identity?people.filter(other=>other.key!==p.key&&confirmedEventIdentity(other,state.links)===identity):[];
-     return <div className="event-identity-person" key={p.key}><small>Meldung {i+1}</small><strong>{p.name}</strong><span>{p.tournamentName}</span>{p.entryName&&<small>Doppel: {p.entryName}</small>}{linked.length>0&&<small>Bereits verknüpft: {linked.map(other=>other.tournamentName).join(' · ')}</small>}</div>;
-    })}
-   </div>
-   <div className="event-identity-answer"><button className="btn primary" disabled={locked} onClick={()=>identityAction(false,question.a.key,question.b.key)}>Dieselbe Person</button><button className="btn" disabled={locked} onClick={()=>identityAction(true,question.a.key,question.b.key)}>Unterschiedliche Spieler</button></div>
-   <div className="event-identity-secondary"><button className="btn small" disabled={locked} onClick={()=>setIdentityOpen(true)}>Manuelle Zuordnung</button><button className="btn small" disabled={locked} onClick={()=>setIdentityDeferred(true)}>Später klären</button></div>
-   {error&&<p role="alert" className="field-error">{error}</p>}
-  </LiveDialog>}
-  {identityOpen&&<LiveDialog title="Teilnehmer verknüpfen" busy={locked} onClose={()=>setIdentityOpen(false)}>
-   <IdentityCorrection event={event} people={people} links={state.links} disabled={locked||stale}
-     onBusy={setBusy} onHall={()=>setIdentityOpen(false)}/>
-   {!preview&&questions.length>0&&<button className="btn small" disabled={locked} onClick={()=>{setIdentityOpen(false);setIdentityDeferred(false);}}>Zum geführten Namensabgleich ({questions.length})</button>}
-   {error&&<p role="alert" className="field-error">{error}</p>}
-  </LiveDialog>}
+  {(identityOpen||showQuestion)&&<IdentityReview event={event} disabled={locked||stale} manual={!question} close={()=>{setIdentityOpen(false);setIdentityDeferred(true)}}/>}
   {!preview&&reviewTournament&&review&&<LiveDialog title={editing?'Ergebnis korrigieren':'Abschlusskontrolle'} busy={locked} onClose={()=>editing?setEdit(''):setReviewId('')}>
    <strong>{reviewTournament.name} · {review.stageName} {review.round?'· Runde '+review.round:''}</strong>
    <fieldset disabled={locked||stale||preview} style={{border:0,minWidth:0}}>

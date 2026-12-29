@@ -1,3 +1,4 @@
+import {phaseChanges} from '@/domain/phaseChanges'
 import { resizeKnockoutBestOf } from '@/domain/tournamentCreation';
 import {draftKey} from '@/domain/draftProfile'
 import {cloud,legacyTest} from '@/services/syncEngine'
@@ -1112,7 +1113,9 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
     prestartPhaseDrafts.map(prestartPhaseSignature),
     prestartManualCeremony && prestartCeremonyAt !== prestartManualCeremony.at ? prestartCeremonyAt : null,
   ]);
-  const prestartDirty = Boolean(prestart && currentPrestartSignature
+  const differences=prestart?phaseChanges(originalPrestartPhases.current,prestartPhaseDrafts):[]
+  if(prestartManualCeremony&&prestartCeremonyAt!==prestartManualCeremony.at)differences.push({id:'ceremony',title:'Siegerehrung',rows:[['Beginn',formatPlannedDateTime(prestartManualCeremony.at),formatPlannedDateTime(prestartCeremonyAt)]]})
+  const prestartDirty = Boolean(prestart && differences.length && currentPrestartSignature
     !== JSON.stringify([originalPrestartPhases.current.map(prestartPhaseSignature), null]));
   useEffect(() => {
     if (!confirmPrestartSave) return;
@@ -3254,7 +3257,12 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
                 </ul>
               </div>
             )}
-            {groupRecommendationNotice && <div className="callout" role="status">{groupRecommendationNotice} Die bisherige Einstellung bleibt erhalten; über „Empfehlung übernehmen“ kannst du sie ändern.</div>}
+            {groupRecommendationNotice && <details className="ep62-notice"><summary>Abweichende Gruppenempfehlung verfügbar</summary>
+            <p>{groupRecommendationNotice} Deine Einstellung bleibt erhalten.</p>
+            <button type="button" className="btn small" onClick={()=>{
+              const i=phaseDrafts.findIndex(p=>p.type==='GROUPS'),p=phaseDrafts[i]
+              updatePhase(p.id,{groupCount:recommendGroupCount(p.entrantCount,phaseDrafts.slice(i+1).find(x=>x.type!=='BREAK')?.entrantCount)})
+            }}>Empfehlung übernehmen</button></details>}
             {(prestart || canCreate) && reviewRequiredPhaseIds.length > 0 && <div className="callout" role="alert">
               Einige Qualifikationswerte oder Rundeneinstellungen wurden nach einer Änderung der Teilnehmerzahl verkleinert. Bitte die markierten Phasen kontrollieren und einzeln als geprüft bestätigen.
             </div>}
@@ -4100,17 +4108,18 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             <strong>{participantCount} {discipline === 'TEAMS' ? 'Mannschaften' : discipline === 'SINGLES' ? 'Spieler' : 'Doppel'}</strong>
             <small>{participantsValid ? 'Teilnehmerliste vollständig' : 'Mindestens 2 vollständige Einträge erforderlich'}</small>
           </button>
-          <button type="button" className="wizard-side-fact" disabled={maxReachedStep < 3} onClick={() => navigateToStep(3)}>
+          {!phaseDrafts.length&&<button type="button" className="wizard-side-fact" disabled={maxReachedStep < 3} onClick={() => navigateToStep(3)}>
             <span>Turnierform <span aria-hidden="true">{maxReachedStep>=3?'↗':'🔒'}</span></span>
             <strong>{phaseDrafts.length ? `${phaseDrafts.length} ${phaseDrafts.length === 1 ? 'Phase' : 'Phasen'} konfiguriert` : 'Noch keine Form gewählt'}</strong>
             <small>{selectedRecommendation ? recommendationPlanMatches ? 'Empfehlung übernommen – frei anpassbar'
                 : recommendationStructureMatches ? 'Turnierstruktur stimmt – Zeitplan bitte überprüfen'
                   : 'Individuell angepasst – ursprüngliche Empfehlung weicht ab' : 'Individuelle Phasenauswahl'}</small>
-          </button>
+          </button>}
         </div>
         <div className="wizard-side-phase-summary">
           <div className="wizard-side-phase-heading">
             <strong>Phasenplan</strong>
+            {!!phaseDrafts.length&&maxReachedStep>=3&&<button type="button" className="wizard-side-link" onClick={()=>navigateToStep(3)}>System wählen</button>}
             {maxReachedStep >= 4 && <button className="wizard-side-link" type="button" onClick={() => navigateToStep(4)}>Bearbeiten</button>}
           </div>
           {phaseDrafts.length === 0
@@ -4139,11 +4148,11 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
           {phaseDrafts.length > 0 && (
             <div className="wizard-side-duration-breakdown">
               <span>Geplante Pausen <strong>{formatDuration(estimatedBreakMinutes)}</strong></span>
-              <span>Aktive Turnierdauer inkl. Pausen <strong>{formatDuration(estimatedTournamentDurationMinutes)}</strong></span>
-              {plannedTimeline.estimatedEnd && <span>Voraussichtliches Ende <strong>{formatPlannedDateTime(plannedTimeline.estimatedEnd)}</strong></span>}
+              <span>Gesamtdauer <strong>{formatDuration(estimatedTournamentDurationMinutes)}</strong></span>
+              {plannedTimeline.estimatedEnd && <span>Turnierende <strong>{formatPlannedDateTime(plannedTimeline.estimatedEnd)}</strong></span>}
             </div>
           )}
-          {phaseDrafts.length > 0 && <small>Unverbindliche Planung mit {timedSport ? `${matchDurationMinutes} Min. je Spiel` : `${matchDurationMinutes} Min. je Satz`}. Zusätzliche Verzögerungen bei der Rundenfreigabe sind nicht enthalten.</small>}
+          {phaseDrafts.length > 0 && <small title="Unverbindliche Planung. Zusätzliche Verzögerungen bei der Rundenfreigabe sind nicht enthalten.">Prognose · {timedSport ? `${matchDurationMinutes} Min. je Spiel` : `${matchDurationMinutes} Min. je Satz`} ⓘ</small>}
           {plannedTimeline.warnings.length > 0 && <small>⚠ Die Pausenplanung enthält einen Zeitkonflikt, der vor Erstellung korrigiert werden muss.</small>}
         </div>
         {minimumMatchesShortfall > 0 && (
@@ -4151,7 +4160,7 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
             <span className="wizard-side-minimum-warning-icon" aria-hidden="true">!</span>
             <div className="wizard-side-minimum-warning-content">
               <strong>Mindestspielzahl nicht erreicht</strong>
-              <p>Garantiert <b>{actualMinimumMatches}</b> von gewünschten <b>{minimumMatches}</b> tatsächlich gespielten Begegnungen pro Teilnehmer.</p>
+              <p>Garantiert <b>{actualMinimumMatches}</b> von gewünschten <b>{minimumMatches}</b> Spielen pro Teilnehmer.</p>
               <small>Freilose zählen nicht als gespielte Begegnungen.</small>
               {maxReachedStep >= 4 && (
                 <button type="button" onClick={() => navigateToStep(4)}>Phasenplanung prüfen</button>
@@ -4189,19 +4198,17 @@ export function CreateTournamentPage({ prestart, initialNamedDraft, initialRecov
       </div>
       {confirmPrestartSave && prestart && <div className="prototype-modal-backdrop" role="presentation">
         <section className="prototype-modal" role="alertdialog" aria-modal="true" aria-labelledby="prestart-save-confirm-title">
-          <h2 id="prestart-save-confirm-title">Vorstart-Planung wirklich übernehmen?</h2>
-          <p>Die bisherige Auslosung wird zurückgesetzt. Die Teilnehmer, Codes und dokumentierten Rückzüge bleiben erhalten.</p>
-          <div className="prestart-confirm-summary">
-            {prestartPhaseDrafts.map((phase, index) => <p key={phase.id}>
-              <strong>{index + 1}. {phase.label}</strong> · {phase.entrantCount} Teilnehmer
-              {phase.type === 'SWISS' ? ` · ${phase.swissRounds} Schweizer Runden` : ''}
-              {phase.type === 'GROUPS' ? ` · ${phase.groupCount} Gruppen` : ''}
-              {phase.type !== 'BREAK' ? ` · Best-of-${phase.bestOf}` : ''}
-            </p>)}
+          <h2 id="prestart-save-confirm-title">Phasenänderungen übernehmen?</h2>
+          <div className="prestart-confirm-summary ep62-diff">
+           {differences.map(change=><section key={change.id}><h3>{change.title}</h3>
+            <table><thead><tr><th>Einstellung</th><th>Bisher</th><th>Neu</th></tr></thead>
+            <tbody>{change.rows.map(([label,old,next])=><tr key={label}><th>{label}</th><td>{old}</td><td><strong>{next}</strong></td></tr>)}</tbody></table>
+           </section>)}
           </div>
+          <p className="callout">Die bisherige Auslosung wird zurückgesetzt. Teilnehmer, Codes und dokumentierte Rückzüge bleiben erhalten.</p>
           <div className="actions">
             <button type="button" className="btn primary" disabled={prestartSaveBusy} onClick={() => { void savePrestartPhases(); }}>
-              {prestartSaveBusy ? 'Speichern …' : 'Ja, Phasen und Auslosung aktualisieren'}</button>
+              {prestartSaveBusy ? 'Speichern …' : 'Änderungen übernehmen'}</button>
             <button type="button" className="btn" onClick={() => { setConfirmPrestartSave(false); prestartConfirmationSignature.current = null; }}>Weiter bearbeiten</button>
           </div>
         </section>

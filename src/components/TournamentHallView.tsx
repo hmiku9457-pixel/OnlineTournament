@@ -71,7 +71,7 @@ export function TournamentHallView({
   const [zoom, setZoom] = useState(readHallZoomPreference);
   useEffect(() => { saveHallZoomPreference(zoom); }, [zoom]);
   return (
-    <div className="tournament-hall" style={{ '--hall-zoom': zoom / 100 } as CSSProperties}>
+    <div className="tournament-hall" data-format={layout.surfaceFormat??"horizontal"} style={{ '--hall-zoom': zoom / 100 } as CSSProperties}>
       <div className="tournament-hall-toolbar">
         <p className="muted tournament-hall-hint">{venue.singular} auswählen, um Ergebnis und Zuweisung zu bearbeiten. Wartende Spiele können per Drag & Drop auf freie Spielflächen gezogen werden. Bei breiten Plänen horizontal scrollen.</p>
         <div className="tournament-hall-zoom" role="group" aria-label="Zoom der Planansicht">

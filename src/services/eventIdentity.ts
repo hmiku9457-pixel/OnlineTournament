@@ -1,6 +1,6 @@
 import type { TournamentEvent } from '@/domain/eventStore';
 import { saveEventInTransaction, notifyEvents } from '@/domain/eventStore';
-import { eventPeople, eventPersonRelation, eventSidePeople, linkEventPeople } from '@/domain/eventPeople';
+import { eventIdentityQuestions,eventPeople, eventPersonRelation, eventSidePeople, linkEventPeople } from '@/domain/eventPeople';
 import { reconcileEventRoster, resolvedLinks, type EventRosterPerson } from '@/domain/eventRoster';
 import { events } from './workspaceState';
 import { getAllMockTournaments } from './mockTournamentStore';
@@ -77,7 +77,7 @@ export async function editIdentity(event:TournamentEvent,version:string,left:str
     const roster=reconcileEventRoster(e.roster??[],tournaments);
     const rows=new Map<string,EventRosterPerson>();
     for(const row of roster){
-      if(!row.keys.length)rows.set(row.id,{...row,keys:[]});
+      if(!row.keys.length){rows.set(row.id,{...row,keys:[]});continue;}
       for(const k of row.keys){
         const id=kind==='detach'&&k===left?crypto.randomUUID():next[k]?.identity??row.id;
         const entry=rows.get(id)??{id,name:kind==='detach'&&k===left?a.name:row.name,keys:[] as string[]};
@@ -85,9 +85,18 @@ export async function editIdentity(event:TournamentEvent,version:string,left:str
         rows.set(id,entry);
       }
     }
+    for(const row of roster){
+      if(!row.keys.length||!row.pendingDoubles?.length)continue
+      const owner=row.keys.find(k=>kind!=='detach'||k!==left)??row.keys[0]
+      const target=rows.get(owner?(kind==='detach'&&owner===left?row.id:next[owner]?.identity??row.id):row.id)??[...rows.values()].find(r=>r.keys.includes(owner))
+      if(!target)throw Error('Offene Doppelmeldung konnte nicht zugeordnet werden.')
+      const merged=[...target.pendingDoubles??[],...row.pendingDoubles]
+      if(new Set(merged).size!==merged.length||people.some(p=>target.keys.includes(p.key)&&merged.includes(p.tournamentId)))throw Error('Doppelte Meldung im selben Doppelwettbewerb. Zuerst die überzählige Meldung entfernen.')
+      target.pendingDoubles=merged
+    }
     if(state){
       const issues=getEventRuntimeSnapshot({...state,links:next}).issues;
-      if(issues.length)throw Error(issues[0]);
+      if(issues.length)throw Error([issues[0],...identityPreview(e,left,right)].join(' · '));
     }
     const label=kind==='same'?'Dieselbe Person':kind==='different'?'Verschiedene Personen':'Meldung gelöst';
     const names=a.name+' ('+a.tournamentName+')'+(b&&kind!=='detach'?' und '+b.name+' ('+b.tournamentName+')':'');
@@ -99,4 +108,11 @@ export async function editIdentity(event:TournamentEvent,version:string,left:str
     saveEventInTransaction({...e,roster:[...rows.values()]},null,next);
   });
   await notifyEvents();
+}
+
+export function reviewState(event:TournamentEvent){
+ const tournaments=getAllMockTournaments().filter(t=>event.members.includes(t.id))
+ const people=eventPeople(tournaments)
+ const links=resolvedLinks(event.roster??[],tournaments,eventControlState(event.id)?.links??event.links??{})
+ return {people,tournaments,links,questions:eventIdentityQuestions(people,links)}
 }

@@ -1,3 +1,4 @@
+import {testEventRegistrations} from './ep62-browser.mjs'
 import { diagnoseBrowser } from './browser-diagnostics.mjs';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -458,8 +459,12 @@ try {
   await page.locator('.is-prestart-phase-editor .phase-config').first().click();
   assert.equal(await page.locator('.is-prestart-phase-editor .phase-bestof select').first().inputValue(), '3');
   await page.getByRole('button', { name: 'Änderungen prüfen und speichern' }).first().click();
-  await page.getByRole('alertdialog', { name: 'Vorstart-Planung wirklich übernehmen?' }).waitFor();
-  await page.getByRole('button', { name: 'Ja, Phasen und Auslosung aktualisieren' }).click();
+  await page.getByRole('alertdialog', { name: 'Phasenänderungen übernehmen?' }).waitFor();
+  const changes = page.locator('.ep62-diff');
+  await changes.getByText('Bisher',{exact:true}).first().waitFor();
+  await changes.getByText('Neu',{exact:true}).first().waitFor();
+  assert.ok(await changes.locator('tbody tr').count()>0);
+  await page.getByRole('button', { name: 'Änderungen übernehmen' }).click();
   await page.locator('.control-tabs').getByRole('button', { name: 'Übersicht' }).waitFor();
 
   // Recovery must not silently treat another tab's newer plan as its own
@@ -475,7 +480,7 @@ try {
   await otherDirectorTab.locator('.is-prestart-phase-editor .phase-config').first().click();
   await otherDirectorTab.locator('.is-prestart-phase-editor .phase-bestof select').first().selectOption('5');
   await otherDirectorTab.getByRole('button', { name: 'Änderungen prüfen und speichern' }).last().click();
-  await otherDirectorTab.getByRole('button', { name: 'Ja, Phasen und Auslosung aktualisieren' }).click();
+  await otherDirectorTab.getByRole('button', { name: 'Änderungen übernehmen' }).click();
   await otherDirectorTab.locator('.control-tabs').getByRole('button', { name: 'Übersicht' }).waitFor();
   await page.reload();
   await page.getByRole('button', { name: 'Phasen vor Start bearbeiten' }).click();
@@ -1824,6 +1829,8 @@ try {
   console.log('[scenario] creation / event planning');
   // A full six-competition day must be visible without mounting or changing
   // any individual director workspace.
+  console.log('[scenario] EP6.2 / individual doubles registrations and compact view')
+  await testEventRegistrations(browser,base)
   const eventContext=await browser.newContext({viewport:{width:1440,height:960}});
   const eventPage=await eventContext.newPage();
   const eventErrors=[];
@@ -2170,12 +2177,14 @@ try {
   assert.equal(await identityQuestion.locator('.event-identity-person').count(),2);
   assert.match(await identityQuestion.innerText(),/Ortsturnier Freizeit Erwachsene Doppel/);
   assert.match(await identityQuestion.innerText(),/Ortsturnier Wettbewerb 2/);
-  await identityQuestion.getByRole('button',{name:'Später klären',exact:true}).click();
+  await identityQuestion.getByRole('button',{name:'Später prüfen',exact:true}).click();
   await identityQuestion.waitFor({state:'hidden'});
   await central.getByRole('button',{name:/Teilnehmer verknüpfen.*prüfen/}).click();
   await identityQuestion.getByRole('button',{name:'Dieselbe Person',exact:true}).click();
   await identityQuestion.getByText('Berta Gleich',{exact:true}).first().waitFor();
-  await identityQuestion.getByRole('button',{name:'Unterschiedliche Spieler',exact:true}).click();
+  await identityQuestion.getByRole('button',{name:'Verschiedene Personen',exact:true}).click();
+  await identityQuestion.getByText('Alle Vergleiche abgeschlossen.').waitFor();
+  await identityQuestion.getByRole('button',{name:'Schließen',exact:true}).click();
   await identityQuestion.waitFor({state:'hidden'});
   assert.equal(await central.getByText(/offene Vergleiche/).count(),0);
   await eventPage.reload();
@@ -2201,6 +2210,11 @@ try {
   const waitingCard=eventPage.locator('.match-queue-row').filter({has:eventPage.getByRole('button',{name:'Automatisch zuweisen',exact:true})}).first();
   await waitingCard.getByRole('button',{name:'Automatisch zuweisen',exact:true}).click();
   await eventPage.locator('.overview-table-card.busy').first().waitFor();
+  await eventPage.getByRole('button',{name:'Kompakt',exact:true}).click()
+  await eventPage.locator('.ep62-game').first().press('Enter')
+  await eventPage.locator('.hall-table-modal').waitFor()
+  await eventPage.locator('.hall-table-modal-head button').click()
+  await eventPage.getByRole('button',{name:'Kartenansicht',exact:true}).click()
   await eventPage.getByRole('link',{name:'← Zurück zur Veranstaltungsturnierleitung',exact:true}).click();
   await central.locator('.event-live-table.occupied').first().waitFor();
   await central.getByRole('button',{name:'Automatisch zuweisen',exact:true}).click();

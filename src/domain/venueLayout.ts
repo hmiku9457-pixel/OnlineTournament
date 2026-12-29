@@ -11,6 +11,7 @@ export interface VenueLayout {
   rows: number;
   cells: VenueCell[];
   deskDock: DeskDock;
+  surfaceFormat?:'horizontal'|'square'|'vertical';
 }
 
 export function createVenueLayout(tableCount: number): VenueLayout {
@@ -31,6 +32,7 @@ export function createVenueLayout(tableCount: number): VenueLayout {
  * must never be accepted in a newly created tournament. */
 export function validateVenueLayout(layout: VenueLayout | undefined, tableCount: number): string[] {
   if (!layout) return [];
+  if(layout.surfaceFormat!==undefined&&!['horizontal','square','vertical'].includes(layout.surfaceFormat))return ['Ungültiges Spielflächenformat.']
   if (!Number.isSafeInteger(tableCount) || tableCount < 1 || tableCount > 9999) return ['Ungültige Spielflächenanzahl.'];
   if (!Number.isInteger(layout.columns) || !Number.isInteger(layout.rows)
     || layout.columns < 1 || layout.rows < 1

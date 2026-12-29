@@ -77,7 +77,7 @@ export function FinalStandingsList({ standings, phaseNames, withdrawalLabels }: 
           <h3>Siegerpodest</h3>
           <div className="final-podium-grid" role="list">
             {podium.map((group) => {
-              const level = group.placement === 'Platz 1' ? 'first' : group.placement === 'Platz 2' ? 'second' : 'third';
+              const level = podiumRank(group.placement)===1 ? 'first' : podiumRank(group.placement)===2 ? 'second' : 'third';
               const medal = level === 'first' ? '🏆' : level === 'second' ? '🥈' : '🥉';
               return (
                 <article key={group.placement} className={'final-podium-card is-' + level} role="listitem">

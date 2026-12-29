@@ -76,7 +76,7 @@ function HallGrid({ layout, compact, selected, onPlace, onSelect, sport }: {
     jumpTargetRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
   }, [jumpTarget, page, columnPage]);
   return (
-    <div className="hall-grid-paged">
+    <div className="hall-grid-paged" data-format={layout.surfaceFormat??"horizontal"}>
       {windowed && <nav className="hall-grid-page-navigation" aria-label="Reihen des Hallenplans">
         <button type="button" className="btn small" disabled={page === 0}
           onClick={() => setSelectedPage(Math.max(0, page - 1))}>Vorherige Reihen</button>
@@ -135,11 +135,15 @@ function HallGrid({ layout, compact, selected, onPlace, onSelect, sport }: {
   );
 }
 
-type VenuePreset = 'rows' | 'line' | 'aisle' | 'square';
+type VenuePreset = 'columns'|'column'|'rows' | 'line' | 'aisle' | 'square';
 
 /** Simple layouts are easier to start with than an oversized empty raster. */
 export function makeVenuePreset(tableCount: number, deskDock: DeskDock, preset: VenuePreset): VenueLayout {
   const count = Math.max(1, Math.trunc(tableCount));
+  if(preset==='columns'||preset==='column'){
+    const base=makeVenuePreset(count,deskDock,preset==='columns'?'rows':'line')
+    return {columns:base.rows,rows:base.columns,deskDock,cells:base.cells.map((_,i)=>base.cells[(i%base.rows)*base.columns+Math.floor(i/base.rows)])}
+  }
   const squareSide = Math.ceil(Math.sqrt(count));
   // Larger halls retain the central aisle, but use compact banks of rows
   // instead of two extremely wide rows separated by empty space.
@@ -186,22 +190,23 @@ export function VenueLayoutEditor({ layout, tableCount, sport, onChange }: {
   }
   return (
     <div className="hall-editor">
-      <div className="hall-editor-intro">
-        <div>
-          <strong>Aufbau auswählen</strong>
-          <p>Wähle eine Vorlage oder ordne die {venue.plural} direkt im Raster an. Du musst keine Datei hochladen.</p>
+      <aside className="ep62-tools">
+        <h4>Layoutvorlagen</h4>
+        <div className="ep62-presets" role="group" aria-label="Vorlage für die Spielflächenanordnung">
+        {([['square','Quadrat'],['rows','Zwei Reihen'],['columns','Zwei Spalten'],['aisle','Mit Mittelgang'],['line','Eine Reihe'],['column','Eine Spalte']] as const).map(([id,label])=>{
+         if((id==='line'||id==='column')&&tableCount>40||(id==='rows'||id==='columns')&&tableCount>80)return null
+         const preset=makeVenuePreset(tableCount,layout.deskDock,id)
+         const active=layout.columns===preset.columns&&layout.rows===preset.rows&&layout.cells.every((v,i)=>preset.cells[i]===v)
+         const sample=tableCount>100?makeVenuePreset(Math.min(100,tableCount),layout.deskDock,id):preset
+         return <button type="button" key={id} aria-pressed={active} onClick={()=>{onChange({...preset,surfaceFormat:layout.surfaceFormat});setSelected(null)}}>
+          <span aria-hidden="true" style={{gridTemplateColumns:'repeat('+sample.columns+',1fr)',gridTemplateRows:'repeat('+sample.rows+',1fr)',aspectRatio:sample.columns+'/'+sample.rows}}>
+          {sample.cells.map((c,i)=><i key={i} style={{opacity:c?1:0}}/>)}</span>{label}</button>
+        })}
         </div>
-        <div className="hall-editor-presets" role="group" aria-label="Vorlage für die Spielflächenanordnung">
-          <button type="button" className="btn small" onClick={() => { onChange(makeVenuePreset(tableCount, layout.deskDock, 'square')); setSelected(null); }}>Quadrat</button>
-          {tableCount <= 80 && <button type="button" className="btn small" onClick={() => { onChange(makeVenuePreset(tableCount, layout.deskDock, 'rows')); setSelected(null); }}>Zwei Reihen</button>}
-          <button type="button" className="btn small" onClick={() => { onChange(makeVenuePreset(tableCount, layout.deskDock, 'aisle')); setSelected(null); }}>Mit Mittelgang</button>
-          {tableCount <= 40 && <button type="button" className="btn small" onClick={() => { onChange(makeVenuePreset(tableCount, layout.deskDock, 'line')); setSelected(null); }}>Eine Reihe</button>}
-        </div>
-      </div>
-      <div className="hall-editor-toolrow">
-        <div className="hall-editor-tools">
-          <button type="button" className={`btn small ${selected === 'space' ? 'primary' : ''}`} aria-pressed={selected === 'space'} onClick={() => setSelected((old) => old === 'space' ? null : 'space')}>Freifläche markieren</button>
-          <button type="button" className={`btn small ${selected === 'desk' ? 'primary' : ''}`} aria-pressed={selected === 'desk'} onClick={() => setSelected((old) => old === 'desk' ? null : 'desk')}>TL in Spielplan setzen</button>
+        <h4>Spielflächenformat</h4>
+        <div className="ep62-presets formats">{([['horizontal','Horizontal'],['square','Quadratisch'],['vertical','Vertikal']] as const).map(([id,label])=>
+        <button type="button" key={id} aria-pressed={(layout.surfaceFormat??'horizontal')===id} onClick={()=>onChange({...layout,surfaceFormat:id})}><span aria-hidden="true" style={{aspectRatio:id==='square'?'1':id==='vertical'?'2/3':'3/2'}}><i/></span>{label}</button>)}</div>
+        <h4>Turnierleitung</h4>
           <div className="hall-editor-dock-actions" role="group" aria-label="TL-Docking außerhalb des Spielplans">
             {dockPositions.map(({ value, label, description }) => (
               <button key={value} type="button"
@@ -212,6 +217,13 @@ export function VenueLayoutEditor({ layout, tableCount, sport, onChange }: {
               </button>
             ))}
           </div>
+      </aside>
+      <div className="ep62-canvas">
+      <div className="hall-editor-toolrow">
+        <div className="hall-editor-tools">
+          <button type="button" className={'btn small '+(!selected||selected.startsWith('table:')?'primary':'')} onClick={()=>setSelected(null)}>Verschieben</button>
+          <button type="button" className={`btn small ${selected === 'space' ? 'primary' : ''}`} aria-pressed={selected === 'space'} onClick={() => setSelected((old) => old === 'space' ? null : 'space')}>Freifläche</button>
+          <button type="button" className={`btn small ${selected === 'desk' ? 'primary' : ''}`} aria-pressed={selected === 'desk'} onClick={() => setSelected((old) => old === 'desk' ? null : 'desk')}>TL platzieren</button>
           {selected !== null && <button type="button" className="btn small" onClick={() => setSelected(null)}>Auswahl aufheben</button>}
         </div>
         <span className="hall-editor-tl-hint">TL = Turnierleitung</span>
@@ -248,7 +260,7 @@ export function VenueLayoutEditor({ layout, tableCount, sport, onChange }: {
           selected === 'desk' ? 'Klicke auf ein leeres Feld, um die Turnierleitung zu platzieren.' :
           `Klicke zuerst auf ${venue.singular === 'Spielfeld' ? 'ein Spielfeld' : `einen ${venue.singular}`} und dann auf das Zielfeld – oder ziehe es mit der Maus.`}
         {' '}Belegte Felder werden getauscht.
-      </p>
+      </p></div>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import { VenueLayoutEditor, makeVenuePreset } from '@/components/VenueLayout';
-import { createVenueLayout, dockVenueDesk, layoutTableNumbers, placeVenueCell, resizeVenueLayout, MAX_VENUE_GRID_CELLS } from '@/domain/venueLayout';
+import { validateVenueLayout,createVenueLayout, dockVenueDesk, layoutTableNumbers, placeVenueCell, resizeVenueLayout, MAX_VENUE_GRID_CELLS } from '@/domain/venueLayout';
 
 describe('optional hall layout', () => {
   it('starts with a square grid, accommodating larger tournaments', () => {
@@ -89,3 +89,15 @@ describe('optional hall layout', () => {
     expect(desk.deskDock).toBe('right');
   });
 });
+
+it('EP6.2 · six layouts retain all surface IDs across independent format changes',()=>{
+ for(const count of [1,7,8,39])for(const preset of ['square','rows','columns','line','column','aisle'] as const){
+  const plan=makeVenuePreset(count,'right',preset)
+  for(const surfaceFormat of ['square','horizontal','vertical'] as const){
+   const layout={...plan,surfaceFormat}
+   expect(validateVenueLayout(layout,count)).toEqual([])
+   expect([...layoutTableNumbers(layout)].sort((a,b)=>a-b)).toEqual(Array.from({length:count},(_,i)=>i+1))
+   expect(resizeVenueLayout(layout,layout.columns+1,layout.rows,count).surfaceFormat).toBe(surfaceFormat)
+  }
+ }
+})

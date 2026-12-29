@@ -15,6 +15,7 @@ interface Props {
 }
 
 export function IdentityCorrection({ event, people, links, disabled, onBusy, onHall }: Props) {
+  const [searchA,filterA]=useState(''),[searchB,filterB]=useState('')
   const [left, selectLeft] = useState('');
   const [right, selectRight] = useState('');
   const [error, showError] = useState('');
@@ -54,22 +55,25 @@ export function IdentityCorrection({ event, people, links, disabled, onBusy, onH
   return <>
     <p>Wähle die Meldungen aus zwei Wettbewerben. Um eine Zuordnung zu lösen, wähle nur die betroffene Einzelmeldung oder Doppelposition als Person 1.</p>
     <label className="field">Person 1
+      <input type="search" placeholder="Name oder Wettbewerb" aria-label="Person 1 suchen" value={searchA} onChange={e=>{filterA(e.target.value);selectLeft('');selectRight('')}}/>
       <select disabled={disabled} value={left} onChange={e => {
         selectLeft(e.target.value);
         selectRight('');
         showError('');
         report('');
       }}>
-        <option value="">Auswählen</option>{people.map(option)}
+        <option value="">Auswählen</option>{people.filter(p=>label(p).toLowerCase().includes(searchA.toLowerCase())).map(option)}
       </select>
     </label>
     {first && <p>Verknüpft mit {related.map(label).join(', ') || 'keiner weiteren Meldung'}</p>}
     <label className="field">Person 2
+      <input type="search" placeholder="Name oder Wettbewerb" aria-label="Person 2 suchen" value={searchB} onChange={e=>{filterB(e.target.value);selectRight('')}}/>
       <select disabled={disabled || !first} value={right} onChange={e => selectRight(e.target.value)}>
         <option value="">Auswählen</option>
-        {people.filter(p => p.tournamentId !== first?.tournamentId).map(option)}
+        {people.filter(p => p.tournamentId !== first?.tournamentId && label(p).toLowerCase().includes(searchB.toLowerCase())).map(option)}
       </select>
     </label>
+    {first&&second&&<div className="event-identity-compare"><strong>{label(first)}</strong><strong>{label(second)}</strong></div>}
     <div className="actions">
       <button className="btn primary" disabled={disabled || !first || !second} onClick={() => void correct('same')}>Dieselbe Person</button>
       <button className="btn" disabled={disabled || !first || !second} onClick={() => void correct('different')}>Verschiedene Personen</button>

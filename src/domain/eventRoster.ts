@@ -1,12 +1,13 @@
 import type {DemoTournament} from '@/data/demoTournaments';
 import {eventPeople,type EventPersonLinks} from '@/domain/eventPeople';
 import {isAllowedParticipantName,participantNameKey} from '@/domain/participantNames';
-export interface EventRosterPerson {id:string;name:string;keys:string[]}
+export interface EventRosterPerson {id:string;name:string;keys:string[];pendingDoubles?:string[]}
 export function validEventRoster(value:unknown):value is EventRosterPerson[]{
  if(!Array.isArray(value)||value.length>10000)return false;
  const ids=new Set<string>(),keys=new Set<string>();
  for(const p of value){
   if(!p||typeof p.id!=='string'||!p.id||p.id.length>1200||ids.has(p.id)||typeof p.name!=='string'||!isAllowedParticipantName(p.name)||!Array.isArray(p.keys)||p.keys.length>500)return false;
+  if(p.pendingDoubles!==undefined&&(!Array.isArray(p.pendingDoubles)||p.pendingDoubles.length>500||p.pendingDoubles.some((id:unknown)=>typeof id!=='string'||!id||id.length>1200)||new Set(p.pendingDoubles).size!==p.pendingDoubles.length))return false;
   ids.add(p.id);
   for(const key of p.keys){
    if(typeof key!=='string'||key.length>1200||keys.has(key))return false;
@@ -19,7 +20,8 @@ export function validEventRoster(value:unknown):value is EventRosterPerson[]{
 export function reconcileEventRoster(saved:EventRosterPerson[],tournaments:DemoTournament[]):EventRosterPerson[]{
  const entries=eventPeople(tournaments.filter(t=>t.discipline!=='TEAMS'));
  const byKey=new Map(entries.map(p=>[p.key,p])),used=new Set<string>();
- const roster=saved.map(p=>({...p,keys:p.keys.filter(key=>{
+ const doubles=new Set(tournaments.filter(t=>t.discipline==='DOUBLES').map(t=>t.id))
+ const roster=saved.map(p=>({...p,...(p.pendingDoubles?{pendingDoubles:p.pendingDoubles.filter(id=>doubles.has(id))}:{}),keys:p.keys.filter(key=>{
   const e=byKey.get(key);
   if(!e||used.has(key))return false;
   used.add(key);return true;
@@ -73,4 +75,22 @@ export function resolvedLinks(roster:EventRosterPerson[],tournaments:DemoTournam
    if(excluded.length||old[key]?.distinctIdentities)link.distinctIdentities=[...new Set(excluded)];
  }
  return result;
+}
+
+// A paired entry is represented by its two real competition keys. Keep only
+// outstanding individual registrations in the roster, never placeholder players.
+export function doublePool(rows:EventRosterPerson[],t:DemoTournament){
+ const members=eventPeople([t])
+ const paired=new Set(members.map(e=>e.key))
+ const names=new Set(members.map(e=>participantNameKey(e.name)))
+ const pending=rows.filter(p=>p.pendingDoubles?.includes(t.id)&&!p.keys.some(k=>paired.has(k)))
+ const counts=new Map<string,number>()
+ for(const p of pending){const key=participantNameKey(p.name);counts.set(key,(counts.get(key)??0)+1)}
+ const available=pending.filter(p=>!names.has(participantNameKey(p.name))&&counts.get(participantNameKey(p.name))===1)
+ return {pending,available,count:members.length+pending.length}
+}
+export function changePending(p:EventRosterPerson,id:string,add:boolean){
+ const ids=new Set(p.pendingDoubles)
+ if(add)ids.add(id);else ids.delete(id)
+ if(ids.size)p.pendingDoubles=[...ids];else delete p.pendingDoubles
 }

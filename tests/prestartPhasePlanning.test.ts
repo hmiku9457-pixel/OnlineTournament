@@ -145,3 +145,23 @@ describe('replan before tournament start', () => {
     expect(hasStartedAnyStage({ ...tournament, hasStarted: true }, [])).toBe(true);
   });
 });
+
+import {phaseChanges} from '@/domain/phaseChanges'
+import {changedGroupRecommendationMessage} from '@/domain/tournamentCreation'
+it('EP6.2 · only shows actual changes by stage identity and includes consequences',()=>{
+ const before=initialPrestartPhases(tournament)
+ expect(phaseChanges(before,structuredClone(before))).toEqual([])
+ const after=structuredClone(before)
+ after[0].groupCount=4
+ after[1].entrantCount=10
+ after[2].knockoutBestOf[1]=7
+ const changes=phaseChanges(before,after)
+ expect(changes[0].rows).toEqual([['Gruppenanzahl','8','4']])
+ expect(changes[1].rows).toEqual([['Teilnehmer','12','10']])
+ expect(changes[2].rows[0][2]).toContain('BO7')
+ expect(phaseChanges(before,[after[2],{...after[1],id:'neu'}]).map(c=>c.title).join()).toMatch(/Verschoben.*Hinzugefügt.*Entfernt/)
+})
+it('EP6.2 · group hint compares current distribution and qualification without changing either',()=>{
+ expect(changedGroupRecommendationMessage(19,3,8)).toContain('4 Gruppen')
+ expect(changedGroupRecommendationMessage(19,4,8)).toBeNull()
+})

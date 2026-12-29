@@ -1,4 +1,6 @@
-import { useContext, useMemo } from 'react';
+import {reviewState} from '@/services/eventIdentity'
+import {IdentityReview} from './IdentityReview'
+import { useState,useContext, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { TournamentEvent } from '@/domain/eventStore';
 import { competitionColor, eventTime } from '@/domain/eventDisplay';
@@ -23,6 +25,8 @@ export function EventOverview({
   event: TournamentEvent;
   preparing?: boolean;
 }) {
+  const [review,setReview]=useState(false)
+  const pending=reviewState(event).questions.length
   const rev = useEventLiveRefresh();
   const sync = useContext(WorkspaceView);
   const { items, plan, control, snapshot } = useMemo(() => {
@@ -118,7 +122,7 @@ export function EventOverview({
   )
     alerts.push({ title: 'Freier Tisch für wartendes Spiel', level: 1, href: base + '&view=control' });
   for (const title of plan.overlaps)
-    alerts.push({ title, level: 2, href: base + '&view=participants' });
+    alerts.push({ title:'Zeitliche Überschneidung · '+title, level: 2, href: base + '&view=participants' });
   const complete =
     items.length > 0 &&
     items.length === event.members.length &&
@@ -167,7 +171,9 @@ export function EventOverview({
       <div className="ep-panels">
         <section className="card">
           <h2>Handlungsbedarf</h2>
-          {!alerts.length && (
+          {!!pending&&<button className="ep-alert" data-level="1" onClick={()=>setReview(true)}>{pending} {pending===1?'offener Vergleich':'offene Vergleiche'} · Jetzt prüfen →</button>}
+          {review&&<IdentityReview event={event} close={()=>setReview(false)}/>}
+          {!pending&&!alerts.length && (
             <p>{items.length ? 'Keine offenen Hinweise.' : 'Noch keine Turniere zugeordnet.'}</p>
           )}
           {alerts
@@ -272,24 +278,16 @@ export function EventOverview({
       </section>
       {!preparing && (
         <section className="card">
-          <h2>
-            Zeitplanung · Stand{' '}
-            {new Date(plan.updatedAt).toLocaleTimeString('de-DE', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
-          </h2>
-          {plan.rows.map((r) => (
-            <div className="ep-activity" key={r.id}>
-              <strong style={{ color: color(r.id) }}>{r.name}</strong>
-              <span>
-                {r.actualStart ? 'Gestartet' : 'Plan'} {eventTime(r.actualStart ?? r.plannedStart)}
-              </span>
-              <span>
-                {r.actualEnd ? 'Ende' : 'Prognose'} {eventTime(r.forecastEnd)}
-              </span>
+          <header className="ep62-head"><h2>Zeitplanung</h2><small>Stand {new Date(plan.updatedAt).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr</small></header>
+          <div className="ep62-time"><b>Wettbewerb</b><b>Gestartet am</b><b>Voraussichtliches Ende</b></div>
+          {items.map(({t})=>{
+            const r=plan.rows.find(row=>row.id===t.id)
+            return <div key={t.id} className="ep62-time" style={{borderLeftColor:color(t.id),backgroundColor:color(t.id)+'19'}}>
+             <strong style={{color:color(t.id)}}>{t.name}</strong>
+             <span>{r?.actualStart?eventTime(r.actualStart):r?.plannedStart?'Geplant · '+eventTime(r.plannedStart):'–'}</span>
+             <span>{!r||r.status==='ABORTED'?'–':r.actualEnd?'Beendet · '+eventTime(r.actualEnd):eventTime(r.forecastEnd)}</span>
             </div>
-          ))}
+          })}
           <Link to={base + '&view=schedule'}>Zeitplanung öffnen →</Link>
         </section>
       )}

@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-export function ask(message: string, action = 'Bestätigen', title = 'Bitte bestätigen') {
+export function ask(message: string, action = 'Bestätigen', title = 'Bitte bestätigen', destructive=false) {
   return new Promise<boolean>((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'event-action-dialog workspace-confirm';
@@ -24,7 +24,7 @@ export function ask(message: string, action = 'Bestätigen', title = 'Bitte best
           <button className="btn" autoFocus onClick={() => finish(false)}>
             Abbrechen
           </button>
-          <button className="btn primary" onClick={() => finish(true)}>
+          <button className={destructive?"btn danger":"btn primary"} onClick={() => finish(true)}>
             {action}
           </button>
         </div>

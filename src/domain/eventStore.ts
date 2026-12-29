@@ -61,6 +61,10 @@ export function saveEventInTransaction(draft:EventDraft,ownerId:string|null,upda
  const all=events(),old=all.find(e=>e.id===candidate.id)
  if(draft.id?(!old||old.revision!==draft.revision||old.ownerId!==candidate.ownerId||old.source!==candidate.source):!!old)throw Error('Veranstaltung wurde geändert. Bitte neu öffnen.')
  if(old){
+  if(old.roster&&!candidate.roster)candidate.roster=structuredClone(old.roster)
+  for(const p of candidate.roster??[]){
+    if(p.pendingDoubles)p.pendingDoubles=p.pendingDoubles.filter(id=>candidate.members.includes(id))
+  }
   if(old.venueName)candidate.venueName=old.venueName
   if(old.venueHistory)candidate.venueHistory=old.venueHistory
   if(old.venueDraft)candidate.venueDraft=old.venueDraft

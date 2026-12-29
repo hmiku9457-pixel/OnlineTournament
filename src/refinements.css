@@ -780,3 +780,110 @@ body #app-build-version {
   border-left: 1px solid #c1ccda;
   padding-left: 1vmin;
 }
+
+/* EP6.2 · Bedienung und Veranstaltungsverwaltung */
+.main .participant-control-grid .participant-row-actions[role]{display:grid!important;grid-template-columns:55px 58px 116px;width:max-content}
+.main .participant-control-grid .participant-row-actions[role]>.btn{padding-inline:4px;width:100%;font-size:.75rem}
+.main .participant-control-row .participant-control-identity{grid-template-columns:minmax(0,1fr) 114px}
+.main .participant-control-row .participant-inline-status{display:inline-flex;align-items:center;justify-content:center;text-align:center;width:114px;box-sizing:border-box;min-height:23px;border-radius:7px;white-space:normal;line-height:1.15;padding:3px;font-size:.7rem;font-weight:650;background:#e8eef6}
+.main .participant-inline-status.active{background:#e2efff}
+.main .participant-inline-status.playing{background:#dcfae6}
+.main .participant-inline-status.withdrawn{background:#fee4e2;color:#912018;border:1px solid #fcbab5}
+.main .participant-inline-status.reserve{background:#fff7e6}
+.main .participant-inline-status.eliminated{background:#f4f3ff}
+.ep62-head,.ep-roster-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:8px 0}
+.ep62-head h2,.ep-roster-dialog h2{margin:0}
+.ep62-time{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));align-items:center;gap:12px;min-height:42px;padding:7px 12px;border-left:4px solid transparent;border-radius:6px;margin-block:4px;font-size:.86rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.ep62-time>b{color:#54657b;font-size:.78rem}
+button.ep-alert{width:100%;font:inherit;text-align:left;cursor:pointer}
+.ep-matrix .ep-person{--zebra:white}
+.ep-matrix .ep-person:nth-child(even){--zebra:#f5f8fc}
+.ep-matrix .ep-person:hover,.ep-matrix .ep-person:focus-within{--zebra:#e9f2ff}
+.ep-matrix .ep-person td,.ep-matrix .ep-person td[data-state],.ep-matrix .ep-person td:first-child{background:var(--zebra);height:44px;padding:5px 8px;vertical-align:middle}
+.ep-matrix .ep-person td[data-state="Ohne Partner"] .membership-tag{color:#854908;background:#fff2cf}
+.ep-matrix .ep-person td[data-state="Nicht gemeldet"] button{width:34px}
+.ep-matrix .ep-roster-actions>.btn:nth-child(-n+2){width:60px}
+.ep-matrix .ep-roster-actions>.btn:nth-child(3){width:116px}
+.ep62-form,.event-double-columns,.ep62-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;padding:0;border:0}
+.ep62-form>label,.ep-roster-dialog .field{display:grid;gap:5px;font-weight:600;min-width:0}
+.ep62-form input:not([type=checkbox]),.ep-roster-dialog :is(select,input[type=search]),.event-double-columns input[type=search]{width:100%;min-width:0;padding:9px;border:1px solid #ccd5e2;border-radius:7px}
+.ep62-form section{grid-column:1/-1}
+.ep62-form h3{margin:8px 0 2px}
+.ep62-form section label,.event-double-pair,.ep62-choice{display:flex;align-items:center;gap:9px;padding:9px;border:1px solid #e0e6ef;border-radius:7px;margin:5px 0;overflow-wrap:anywhere}
+.ep62-form section label{border-left:4px solid}
+.ep62-form section label b{margin-left:auto;font-size:.76rem}
+.ep62-form section label:has(:checked){background:#edf5ff}
+.ep62-form section label:has(:disabled){color:#667085;background:#f4f6fa}
+.ep62-form input[type=checkbox],.ep62-choice input{width:17px;height:17px;flex-shrink:0}
+.ep-roster-dialog form .actions{justify-content:flex-end}
+.ep62-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ep62-stats b{padding:14px;border-radius:8px;background:#e6f1ff;color:#184d87}
+.ep62-stats b:nth-child(2){background:#fff2d6;color:#894811}
+.ep62-stats b:last-child,.event-double-pair{background:#e6f6ed;color:#13573f}
+.event-double-columns>div{border:1px solid #dae2eb;padding:12px;border-radius:9px;overflow:auto;max-height:360px;min-width:0}
+.event-double-pair{justify-content:space-between}
+.ep62-choice:has(:checked){background:#e6f1ff}
+.event-double-columns h3{margin:0 0 10px}
+.ep62-notice{border-radius:8px;background:#f0f4f8;color:#354963;padding:9px 12px;font-size:.85rem}
+.ep62-notice summary{cursor:pointer}
+.ep62-notice summary:after{content:'Details';float:right;font-weight:650}
+.wizard-sidebar-column .wizard-side-summary button.wizard-side-fact{padding:5px 7px;gap:1px;min-height:0}
+.wizard-sidebar-column .wizard-side-summary :is(.wizard-side-duration,.wizard-side-minimum-warning){margin:7px 6px 0;padding:8px;gap:4px;width:auto}
+.wizard-sidebar-column .wizard-side-duration .wizard-side-duration-breakdown{padding-top:4px;gap:3px}
+.wizard-side-summary .wizard-side-minimum-warning-content p{margin:2px 0;font-size:.78rem}
+.prototype-modal:has(.ep62-diff){display:flex;flex-direction:column;max-height:90dvh;width:min(670px,94vw);gap:12px}
+.ep62-diff{overflow:auto;min-height:0;display:block}
+.ep62-diff section{border:1px solid #d5deea;border-radius:10px;margin-bottom:8px;padding:12px}
+.ep62-diff h3{margin:0 0 6px}
+.ep62-diff table{width:100%;table-layout:fixed}
+.ep62-diff :is(th,td){text-align:left;padding:6px;font-size:.84rem;white-space:normal;overflow-wrap:anywhere}
+.ep62-diff td strong{color:#146549}
+.main .overview-table-grid.ep62-compact{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,274px),1fr));grid-auto-rows:1fr;gap:8px;align-items:stretch}
+.main .ep62-compact .overview-table-card{display:flex;flex-direction:column;gap:5px;padding:9px;min-height:0;height:auto;justify-content:space-between}
+.ep62-compact .overview-table-card.busy{background:#ebf7f1;border-color:#bcdecf;position:relative}
+.ep62-compact .table-lock-button{position:relative;z-index:1}
+.ep62-game{display:grid;gap:5px;width:100%;color:inherit;background:transparent;border:0;padding:0;cursor:pointer;text-align:inherit;font:inherit}
+.ep62-game:after{position:absolute;inset:0;content:''}
+.ep62-game>span{display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:center;font-size:.82rem;overflow-wrap:anywhere}
+.ep62-game b:last-child{text-align:right}
+.ep62-game strong{font-size:1.1rem}
+.ep62-game small:last-child{padding:5px;border:1px solid #d1e4dc;background:#fff;text-align:center;border-radius:6px;font-weight:650}
+.main .ep62-compact .table-status-top{flex-wrap:wrap}
+.main .ep62-compact .overview-table-card .empty-table{min-height:0}
+.main .table-view-switch{flex-wrap:wrap}
+.main .final-podium-grid .final-podium-card{padding:12px;display:grid;grid-template-columns:auto minmax(0,auto);align-content:start;justify-content:center;gap:7px;min-height:112px}
+.main .final-podium-card .final-podium-content{display:contents}
+.main .final-podium-card .final-podium-players{grid-column:1/-1;gap:5px}
+.main .final-podium-card .final-podium-medal{font-size:1.2rem}
+.main .final-podium-card .final-podium-rank{font-size:1rem}
+.main .final-podium-card .final-standing-person-main{flex-direction:column;gap:5px}
+.main .final-podium-card .is-winner{padding:6px 15px;font-size:.92rem;background:#efce78;color:#60390b}
+@media(min-width:901px){
+.main .final-standings-list .final-podium-grid{align-items:stretch}
+.main .final-podium-grid .final-podium-card.is-first{min-height:164px}
+.main .final-podium-grid .final-podium-card.is-second{margin-top:28px}
+.main .final-podium-grid .final-podium-card.is-third{margin-top:48px}
+}
+.hall-editor:has(.ep62-tools){display:grid;grid-template-columns:248px minmax(0,1fr);align-items:start;gap:14px;padding:10px;background:white}
+.ep62-canvas{display:grid;gap:10px;min-width:0}
+.ep62-canvas .hall-editor-grid-controls{order:-1}
+.ep62-tools h4{margin:10px 0 7px;font-size:.85rem}
+.ep62-tools .hall-editor-dock-actions{display:flex;gap:5px;flex-wrap:wrap}
+.ep62-presets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.ep62-presets.formats{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ep62-presets button{display:grid;grid-template-rows:34px auto;justify-items:center;align-items:center;gap:4px;cursor:pointer;background:white;border:1px solid #cfd9e6;color:#344054;font-weight:650;border-radius:7px;padding:7px 2px;font-size:.72rem}
+.ep62-presets button[aria-pressed=true],.ep62-presets button:hover{border-color:#6c9ed3;background:#eaf3ff;color:#174e83}
+.ep62-presets span{display:grid;gap:1px;height:32px;max-width:95%;width:auto;min-width:8px}
+.ep62-presets span i{background:currentColor;opacity:.7;border-radius:1px}
+.hall-grid-paged .hall-cell.table-cell{aspect-ratio:3/2;width:100%;max-width:130px;justify-self:center;align-self:center;min-height:0}
+.hall-grid-paged[data-format=square] .hall-cell.table-cell{aspect-ratio:1}
+.hall-grid-paged[data-format=vertical] .hall-cell.table-cell{aspect-ratio:2/3;max-width:88px}
+.tournament-hall[data-format=square]{--hall-tile-height:var(--hall-tile-width)}
+.tournament-hall[data-format=vertical]{--hall-tile-width:calc(120px * var(--hall-zoom));--hall-tile-height:calc(180px * var(--hall-zoom))}
+:is(.event-live-grid,.event-venue-grid)[data-format=square]>button{aspect-ratio:1;width:100%}
+:is(.event-live-grid,.event-venue-grid)[data-format=vertical]>button{aspect-ratio:2/3;width:100%;max-width:175px;justify-self:center}
+@media(max-width:1100px){
+.hall-editor:has(.ep62-tools){grid-template-columns:minmax(0,1fr)}
+.ep62-presets:not(.formats){grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:650px){.event-double-columns,.ep62-form{grid-template-columns:1fr}}
