@@ -2,6 +2,22 @@
 
 29.12.2026 · OnlineTournament 0.2.11 · [Build 1172](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52585060419) · [Release 40b9daa6](https://github.com/hmiku9457-pixel/OnlineTournament/commit/40b9daa6e6dea1cbef83357a3bd5fbe070432eca)
 
+## Nachbesserung · Scrollende bei langen Ranglisten
+
+OnlineTournament 0.2.12 · [Build 1173](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52632043290) · [Release 2d8a2011](https://github.com/hmiku9457-pixel/OnlineTournament/commit/2d8a2011cf56a9f5f787a3911eb9430103be5443)
+
+Die vertikale Rangliste stoppt, sobald der letzte Teilnehmer vollständig am unteren Tabellenrand sichtbar ist. Die letzte Bewegung verkürzt sich bei Bedarf. Bei 20 sichtbaren Zeilen gelten damit folgende Lesehalte.
+
+| Teilnehmer | Sichtbare Plätze |
+|---|---|
+| 20 | 1–20 |
+| 21 | 1–20 → 2–21 |
+| 40 | 1–20 → 21–40 |
+| 41 | 1–20 → 21–40 → 22–41 |
+| 48 | 1–20 → 21–40 → 29–48 |
+
+Die horizontale Rangliste und die Bewegung des K.-o.-Baums bleiben unverändert. Der Browsertest in `scripts/ep63-browser.mjs` prüft die sichtbaren Bereiche und misst den Abstand der letzten Zeile zum unteren Tabellenrand. Der Fehler ließ sich vor der Korrektur reproduzieren. Danach bestanden die Browserprüfung, alle 802 lokalen Tests und die vollständige Release-CI einschließlich der Live-Prüfung. ESLint meldete weiterhin 32 Warnungen und keine Fehler. Die folgenden Prüfergebnisse zu Build 1172 dokumentieren den ursprünglichen Stand.
+
 ## Einsatz
 
 [OnlineTournament öffnen](https://hmiku9457-pixel.github.io/OnlineTournament/), unten an der Versionsanzeige den Build prüfen und im Einzelturnier oder in der Veranstaltung die **Zuschaueransicht** aufrufen. Das Fenster im selben Browserprofil auf den Beamer verschieben. Für **Vollbild** die Maus bewegen oder mit Tab zur Schaltfläche springen. Nach dem Ausblenden der Bedienleiste läuft die Anzeige selbstständig. Die eigenständige Siegerehrung und die Detailansicht bleiben erreichbar.
@@ -26,7 +42,7 @@ Die Vorschau übernimmt ausschließlich aktuell zuweisbare, noch wartende Begegn
 - `src/pages/SpectatorPage.tsx` und `src/pages/EventSpectatorPage.tsx` liefern die lokalen Turnier- bzw. Veranstaltungsdaten. `src/services/projectionData.ts` liest die sportlichen Wertungen, bestätigten Ergebnisse und Zuweisungskriterien. Die Reihenfolge für die zentrale Vorschau und die Turnierleitung wird gemeinsam bestimmt.
 - `src/components/Projection.tsx` verwaltet Vollbild, Verbindung und die vorhandenen Zusatzansichten. `src/components/beamer/` enthält die gekapselte Bildschirmdarstellung, Flächenmessung und die unabhängigen Zeitgeber. Keine Datenbankmigration und keine Änderung der sportlichen Regeln, Spielnummern oder Papierabläufe.
 - Lokal mit Node 22.24.0 und npm 10.9.4 bestanden der Infrastrukturtest, die Typprüfung, 802 von 802 Tests in 130 Dateien und der Produktionsbuild. ESLint meldete 32 Warnungen und keine Fehler. Vite wies auf das große JavaScript-Bündel hin. Die lokale Node-Umgebung meldete den experimentellen Proxy-Agenten.
-- Chromium mit synthetischen Turnieren zeigte bei 1920×1080 die Lesehalte 1–20, 21–40 und 41–48 sowie horizontal 1–30, 11–40 und 21–48. Der automatische Test variiert während der Rotation die Anzeigedaten. Die vier Hauptfälle wurden auch im lokal gebauten Paket mit Vollbildwechsel geprüft. Weitere Stichproben umfassten 1280×720, 1366×768 und 1024×768, Gruppen mit 9/8/8 Spielern sowie K.-o.-Doppel mit 16 und 19 Teams.
+- Chromium mit synthetischen Turnieren zeigte in Build 1172 bei 1920×1080 die Lesehalte 1–20, 21–40 und 41–48 sowie horizontal 1–30, 11–40 und 21–48. Der automatische Test variiert während der Rotation die Anzeigedaten. Die vier Hauptfälle wurden auch im lokal gebauten Paket mit Vollbildwechsel geprüft. Weitere Stichproben umfassten 1280×720, 1366×768 und 1024×768, Gruppen mit 9/8/8 Spielern sowie K.-o.-Doppel mit 16 und 19 Teams.
 - Der vollständige GitHub-Lauf bestand einschließlich PostgreSQL 17, isoliertem Supabase-Test, Browserregressionen, Offline-Neustart und Produktionsaudit. Der Deploy-Job bestätigte den Stand von main und das Schema vor der Auslieferung. Danach prüfte er live den Commit, das HTML, den Service-Worker-Digest und die Erreichbarkeit aller Dateien im Release-Manifest. Die Produktivdatenbank wurde nur auf Erreichbarkeit und Schema geprüft.
 
 ### Beobachtungen aus lokalen Browserläufen

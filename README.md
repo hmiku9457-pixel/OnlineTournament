@@ -20,7 +20,7 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-Version **0.2.11** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1172](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52585060419)
+Version **0.2.12** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1173](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52632043290)
 
 EP6.3 adapts the projector view to the hall layout. It displays the current tables, eligible upcoming matches, standings and knockout rounds for individual tournaments and multi-competition events. See the [EP6.3 implementation report and on-site checklist](docs/ENTWICKLUNGSPAKET_6_3.md).
 
