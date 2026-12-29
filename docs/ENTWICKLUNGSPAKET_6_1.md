@@ -1,8 +1,8 @@
 # EP6.1 · Nachbesserungen nach der manuellen Abnahme
 
-29.12.2026 · OnlineTournament 0.2.9 · Anwendungsstand [87d2a2c7](https://github.com/hmiku9457-pixel/OnlineTournament/commit/87d2a2c717e80ea01f7ab1088dc50a875e7d3f08) · Basis [EP6, 28436eb4](https://github.com/hmiku9457-pixel/OnlineTournament/commit/28436eb4228c88db15ebf25c1dccf5bc0520147f) · [Prüfläufe des Entwicklungsbranches](https://github.com/hmiku9457-pixel/OnlineTournament/actions?query=branch%3Aep6.1)
+29.12.2026 · OnlineTournament 0.2.9 · Build 1169 · [Release 958a7d23](https://github.com/hmiku9457-pixel/OnlineTournament/commit/958a7d234b371c50cf9d517ce0e84acdfb92021b) · Basis [EP6, 28436eb4](https://github.com/hmiku9457-pixel/OnlineTournament/commit/28436eb4228c88db15ebf25c1dccf5bc0520147f) · [Prüfläufe des Entwicklungsbranches](https://github.com/hmiku9457-pixel/OnlineTournament/actions?query=branch%3Aep6.1)
 
-Alle 27 Punkte sind im Entwicklungsstand enthalten. Die Freigabe für 026 umfasst einen benannten Entwurf und einen manuell bestätigten Wechsel. Die praktische Abnahme von EP6.1 steht aus. EP7 bleibt die Generalprobe für den 16. Januar 2027.
+**Veröffentlicht und technisch geprüft.** Die [Live-Seite](https://hmiku9457-pixel.github.io/OnlineTournament/) enthält alle 27 Änderungen. Die Freigabe für 026 umfasst einen benannten Entwurf und einen manuell bestätigten Wechsel. Die praktische Abnahme von EP6.1 steht aus. EP7 bleibt die Generalprobe für den 16. Januar 2027.
 
 ## Änderungen je Finding
 
@@ -46,11 +46,11 @@ Die Nummern beziehen sich auf die finale Konsolidierung EP6.1. Die gemeinsame Ge
 - Die Migration `supabase/migrations/20261229073718_ep61_membership.sql` vergleicht bei gestarteten Turnieren die Menge der Teilnehmerkennungen. Namenskorrekturen mit unveränderter Identität bleiben möglich. Die Migration wurde am 29.12.2026 produktiv eingespielt. Vor und nach der Migration entsprachen alle 13 automatischen Sicherungen den jeweiligen aktuellen Revisionen und Inhalten. Die Funktion entspricht der getesteten SQL-Datei. Der Trigger ist aktiv, der Workspace-Vertrag bleibt auf Version 2. Die Änderung betrifft ausschließlich das Schema.
 - Die Zeitannahme von sieben Minuten je Tischtennissatz, Papierzettel, sportliche Regeln und bestehende Schutzmechanismen bleiben Grundlage. Die praktische Geschwindigkeit beurteilt die Turnierleitung.
 
-## Prüfbericht zum Entwicklungsstand
+## Prüfbericht zu Build 1169
 
 Linux, Node 22.24.0, npm 10.9.4, isoliertes PostgreSQL 17.12 und Headless Chromium. Die lokalen Läufe beziehen sich auf die Änderungen des Entwicklungsbranches gegenüber 28436eb4. Der GitHub-Lauf ist über die Commitansicht zugeordnet.
 
-| Prüfung | Lokaler Befund |
+| Prüfung | Befund |
 |---|---|
 | Testinfrastruktur | 129 Dateien, den acht Bereichen zugeordnet, keine unklassifizierten Dateien |
 | Regression | 792 von 792 Tests bestanden, keine übersprungen |
@@ -58,7 +58,13 @@ Linux, Node 22.24.0, npm 10.9.4, isoliertes PostgreSQL 17.12 und Headless Chromi
 | ESLint | 0 Fehler, 32 Warnungen |
 | Datenbank | Migrationen, Teilnehmerprüfung, 132 RPC-Snapshots aus acht Turnieren und Arbeitsbereichs-Replay erfolgreich |
 | Browser | Erstellung, Onlinebetrieb, EP1.7 einschließlich EP6.1 und Offline-Neustart erfolgreich. Nach der letzten Korrektur der Klickfläche wurde der erweiterte EP1.7-Lauf wiederholt. |
-| Freigabe | [Branch-CI 1739](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52414417219) einschließlich isolierter Supabase-Instanz erfolgreich. Auf main erfolgen die vollständige Wiederholung und die Prüfung der Veröffentlichung. |
+| Freigabe | [Branch-CI 1739](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52414417219) einschließlich isolierter Supabase-Instanz erfolgreich. Die vollständige Prüfung auf main, die Produktionsprüfung und die [Veröffentlichung von Build 1169](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52474445174) waren erfolgreich. |
+
+## Live-Prüfung am 29.12.2026
+
+Ein frisches Chromium-Profil zeigte `v0.2.9 · Build 1169 · 958a7d23`. Versionsdetails, Veranstaltungsliste, Turniererstellung und Rückkehr zur Übersicht funktionierten ohne Seitenfehler. Der Cache des Service Workers entsprach dem Release-Manifest. Die Übersicht ließ sich anschließend offline neu laden. Für diese Prüfung wurden keine produktiven Turniere angelegt oder geändert.
+
+In einem zweiten Profil blieb Build 1168 beim ersten Neuladen aktiv, während der Browser das Update lud. Nach dem Schließen des letzten Fensters der Anwendung und erneutem Öffnen zeigte die Seite Build 1169. Wenn noch die alte Version erscheint, bei bestehender Verbindung neu laden, die Aktualisierung abwarten, nach Abschluss offener Speichervorgänge alle Turnier- und Beamer-Tabs schließen und die Seite erneut öffnen. Die lokalen Websitedaten beibehalten.
 
 ## Praktische Abnahme
 
