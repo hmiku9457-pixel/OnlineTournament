@@ -1,3 +1,5 @@
+import { changePending, doublePool, splitRosterName, type EventRosterPerson } from '@/domain/eventRoster';
+import { eventSidePeople } from '@/domain/eventPeople';
 import {saveEventInTransaction,type TournamentEvent} from '@/domain/eventStore'
 import {runLocalEventBatch as createBatch} from './localTournamentStorage'
 import { buildTestTournament } from '@/domain/eventTestCopy';
@@ -1031,11 +1033,33 @@ export function updateMockParticipantName(tournamentId: string, oldName: string,
 
 /** Local prototype: registration closes permanently with the first tournament start. */
 export function addMockParticipant(
+  tournamentId: string, firstName: string, lastName: string, partnerFirstName = '', partnerLastName = '',
+) {
+  return registerParticipant(tournamentId, firstName, lastName, partnerFirstName, partnerLastName, false);
+}
+
+/** Only the explicit roster decision may authorize a pair with identical names. */
+export function addConfirmedNamesakes(tournament: DemoTournament, rows: EventRosterPerson[], ids: [string, string]) {
+  const pair = doublePool(rows, tournament).namesakes.find(([p, q]) => p.id === ids[0] && q.id === ids[1]);
+  if (tournament.discipline !== 'DOUBLES' || !pair) throw Error('Doppelmeldung geändert. Bitte Auswahl prüfen.');
+  const [a, b] = pair;
+  const result = registerParticipant(tournament.id, ...splitRosterName(a.name), ...splitRosterName(b.name), true);
+  if (!result.ok) throw Error(result.error);
+  const updated = getMockTournament(tournament.id)!;
+  const keys = eventSidePeople(updated, updated.participantNames!.at(-1)!);
+  pair.forEach((person, i) => {
+    person.keys = [...person.keys, keys[i].key];
+    changePending(person, tournament.id, false);
+  });
+}
+
+function registerParticipant(
   tournamentId: string,
   firstName: string,
   lastName: string,
-  partnerFirstName = '',
-  partnerLastName = '',
+  partnerFirstName: string,
+  partnerLastName: string,
+  confirmedNamesakes: boolean,
 ): { ok: boolean; error?: string } {
   const tournaments = readLocalTournaments();
   const tournament = tournaments.find((item) => item.id === tournamentId);
@@ -1064,7 +1088,7 @@ export function addMockParticipant(
     }
     const partner = `${partnerFirst} ${partnerLast}`;
     const normalize = participantNameKey;
-    if (normalize(person) === normalize(partner)) return { ok: false, error: 'Ein Spieler kann nicht sein eigener Doppelpartner sein.' };
+    if (!confirmedNamesakes && normalize(person) === normalize(partner)) return { ok: false, error: 'Ein Spieler kann nicht sein eigener Doppelpartner sein.' };
     const registered = new Set((tournament.participantNames ?? []).flatMap((pair) => pair.split(/\s+\/\s+/)).map(normalize));
     if (registered.has(normalize(person)) || registered.has(normalize(partner))) {
       return { ok: false, error: 'Einer der beiden Spieler ist bereits angemeldet.' };

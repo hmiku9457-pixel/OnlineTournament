@@ -84,10 +84,17 @@ export function doublePool(rows:EventRosterPerson[],t:DemoTournament){
  const paired=new Set(members.map(e=>e.key))
  const names=new Set(members.map(e=>participantNameKey(e.name)))
  const pending=rows.filter(p=>p.pendingDoubles?.includes(t.id)&&!p.keys.some(k=>paired.has(k)))
- const counts=new Map<string,number>()
- for(const p of pending){const key=participantNameKey(p.name);counts.set(key,(counts.get(key)??0)+1)}
- const available=pending.filter(p=>!names.has(participantNameKey(p.name))&&counts.get(participantNameKey(p.name))===1)
- return {pending,available,count:members.length+pending.length}
+ const groups=new Map<string,EventRosterPerson[]>()
+ for(const p of pending){
+   const key=participantNameKey(p.name)
+   if(!names.has(key))groups.set(key,[...groups.get(key)??[],p])
+ }
+ // Ambiguous names never enter the random draw. A pair of namesakes
+ // needs an explicit decision by the director for these two roster IDs.
+ const available=pending.filter(p=>groups.get(participantNameKey(p.name))?.length===1)
+ const namesakes=[...groups.values()].filter((pair):pair is [EventRosterPerson,EventRosterPerson]=>
+   pair.length===2 && pair[0].id!==pair[1].id)
+ return {pending,available,namesakes,count:members.length+pending.length}
 }
 export function changePending(p:EventRosterPerson,id:string,add:boolean){
  const ids=new Set(p.pendingDoubles)

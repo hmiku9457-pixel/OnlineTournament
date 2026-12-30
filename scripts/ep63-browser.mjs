@@ -75,6 +75,8 @@ export async function projectionLayouts(browser, base) {
       assert.equal(await page.locator('.rotation-pill.active').count(), 1);
       if (i === 0) {
         assert.equal(await page.locator('.rank-range').innerText(), 'Plätze 1–20 / 48');
+        assert.ok(await page.locator('.standing').getByText('SB', { exact: true }).count() > 0);
+        assert.equal(await page.locator('.standing').getByText('BH', { exact: true }).count(), 0);
         assert.equal(await page.locator('.standing .table-row[data-rank]').count(), 48);
       } else if (i === 1) {
         assert.deepEqual(

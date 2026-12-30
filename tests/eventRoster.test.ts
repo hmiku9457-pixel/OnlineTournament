@@ -28,6 +28,16 @@ describe('EP6.2 · Abgrenzung der Doppelmeldungen',()=>{
   expect(doublePool(loaded,a).count).toBe(8)
   expect(doublePool(loaded,b).count).toBe(1)
  })
+ it('EP7-F002: isolates exactly two different namesakes for manual confirmation only',()=>{
+  const a=doubles('a')
+  const rows=['one','two','three'].map(id=>({id,name:'Robin Winter',keys:[],pendingDoubles:['a']}))
+  const pool=doublePool(rows.slice(0,2),a)
+  expect(pool.available).toEqual([])
+  expect(pool.namesakes).toEqual([rows.slice(0,2)])
+  expect(doublePool([rows[0],rows[0]],a).namesakes).toEqual([])
+  expect(doublePool(rows,a).namesakes).toEqual([])
+  expect(doublePool(rows.slice(0,2),doubles('a',['Robin Winter / Ada Nord'])).namesakes).toEqual([])
+ })
  it('keeps existing pairs and excludes ambiguous or already paired names',()=>{
   const a=doubles('a',['Max Muster / Anna Beispiel'])
   const rows=reconcileEventRoster([],[a,t('s',['Max Muster','Berta Test']),t('s2',['Berta Test'])])

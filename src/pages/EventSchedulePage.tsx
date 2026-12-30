@@ -1,5 +1,5 @@
 import {updateVenuePlan,type VenueAction} from '@/domain/eventStore';
-import {saveRoster} from '@/services/eventIdentity';
+import {saveRoster,type RosterChange} from '@/services/eventIdentity';
 import {competitionPalette as palette} from '@/domain/eventDisplay'
 import {ActionMenu} from '@/components/ActionMenu'
 import {EventOverview} from '@/components/EventOverview'
@@ -7,7 +7,6 @@ import {Transfer} from '@/components/WorkspaceStatus'
 import {DeviceEntries,SyncLabel} from '@/components/DeviceEntries'
 import {cloud,legacyTest} from '@/services/syncEngine'
 import {EventParticipantsPanel} from '@/components/EventParticipantsPanel';
-import type {EventRosterPerson} from '@/domain/eventRoster';
 import { EventForecastPanel } from '@/components/EventForecastPanel';
 import { TypedDeleteDialog } from '@/components/TypedDeleteDialog';
 import { deleteStoredEvent } from '@/services/localDeletion';
@@ -265,7 +264,7 @@ function EventScheduleWorkspace({ownerId}:{ownerId:string|null}){
    if(alive.current){setEvents(old=>old.map(e=>e.id===saved.id?saved:e));setMessage(action?.kind==='save'?'Entwurf gespeichert.':action?.kind==='discard'?'Entwurf verworfen.':action?.kind==='apply'?'Hallenplan übernommen.':'Hallenplan gespeichert.');}
   }finally{if(alive.current)setSavingEvent(false);}
  }
- async function persistRoster(roster:()=>EventRosterPerson[]){
+ async function persistRoster(roster:RosterChange){
    if(!event||event.source!=='local'||savingEvent)throw new Error('Veranstaltung nicht verfügbar.');
    setSavingEvent(true);try{const saved=await saveRoster(event,roster);eventSeq.current++;if(alive.current)setEvents(old=>old.map(e=>e.id===saved.id?saved:e));}finally{if(alive.current)setSavingEvent(false);}
   }

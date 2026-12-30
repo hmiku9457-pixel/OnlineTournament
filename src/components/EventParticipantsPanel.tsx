@@ -50,7 +50,7 @@ function RosterDialog({
   );
 }
 import { IdentityReview } from './IdentityReview';
-import { reviewState } from '@/services/eventIdentity';
+import { reviewState, type RosterChange } from '@/services/eventIdentity';
 import { ask } from './ask';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -91,7 +91,7 @@ export function EventParticipantsPanel({
   event: TournamentEvent;
   tournaments: DemoTournament[];
   locked: boolean;
-  onSave: (roster: () => EventRosterPerson[]) => Promise<void>;
+  onSave: (roster: RosterChange) => Promise<void>;
 }) {
   const [first, setFirst] = useState(''),
     [last, setLast] = useState(''),
@@ -147,7 +147,7 @@ export function EventParticipantsPanel({
       setBusy(false);
     }
   }
-  async function mutate(action: () => EventRosterPerson[]) {
+  async function mutate(action: RosterChange) {
     await flushPendingLocalTournamentWrites();
     assertWrite();
     await onSave(action);
@@ -182,6 +182,18 @@ export function EventParticipantsPanel({
           return rows;
         }),
       'Teilnehmer zugeordnet.',
+    );
+  }
+  async function confirmNamesakes([a, b]: [EventRosterPerson, EventRosterPerson]) {
+    if (!double || !canPair) return;
+    if (!(await ask(
+      `Sind „${a.name}“ und „${b.name}“ zwei verschiedene Personen? Sie werden für ${double.name} als Doppel gemeldet und in allen Wettbewerben getrennt geführt.`,
+      'Zwei Personen bestätigen und Doppel bilden',
+      'Gleichnamige Doppelpartner prüfen',
+    ))) return;
+    await execute(
+      () => mutate(() => ({ tournamentId: double.id, confirmedNamesakes: [a.id, b.id] })),
+      'Doppel gebildet. Beide Personen werden getrennt geführt.',
     );
   }
   function addPairs(pairs: [string, string][]) {
@@ -337,7 +349,7 @@ export function EventParticipantsPanel({
                 );
               const entry = e.entryName ?? e.name,
                 parts = entry.split(/\s+\/\s+/);
-              if (t.discipline === 'DOUBLES') parts[parts[0] === e.name ? 0 : 1] = name;
+              if (t.discipline === 'DOUBLES') parts[eventSidePeople(t, entry).findIndex(slot => slot.key === e.key)] = name;
               else parts[0] = name;
               const [f, l] = splitRosterName(parts[0]),
                 [pf, pl] = parts[1] ? splitRosterName(parts[1]) : ['', ''];
@@ -362,7 +374,7 @@ export function EventParticipantsPanel({
       editId ? 'Teilnehmer geändert.' : 'Teilnehmer angelegt.',
     );
   }
-  const pool = double ? doublePool(roster, double) : { available: [], pending: [], count: 0 };
+  const pool = double ? doublePool(roster, double) : { available: [], pending: [], namesakes: [], count: 0 };
   const available = pool.available;
   const canPair = double && !disabled && editable(double);
   const activeSelection = selected.filter((id) => available.some((p) => p.id === id));
@@ -1024,8 +1036,13 @@ export function EventParticipantsPanel({
           </div>
           {pool.pending.length !== available.length && (
             <p className="callout">
-              Gleichnamige Meldungen vor der Auslosung prüfen. Namenskonflikte im Wettbewerb zuerst
-              auflösen.
+              Gleichnamige Meldungen sind von der Auslosung ausgenommen. Bitte die Personen prüfen.
+              {pool.namesakes.map(([a, b]) => (
+                <button key={a.id} className="btn small" disabled={!canPair}
+                  onClick={() => confirmNamesakes([a, b])}>
+                  {a.name} / {b.name} als Doppel prüfen
+                </button>
+              ))}
             </p>
           )}
           <div className="event-double-columns">

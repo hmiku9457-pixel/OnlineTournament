@@ -435,7 +435,7 @@ export function createDisplay(host, onCompetition) {
         item.sets ? 'S:N' : 'S:U:N',
         (x) => (item.sets ? x.wins + ':' + x.losses : x.wins + ':' + x.draws + ':' + x.losses),
       ],
-      ...(item.swiss ? [['bh', 'BH', (x) => x.buchholz]] : []),
+      ...(item.swiss ? [['bh', 'SB', (x) => x.buchholz]] : []),
       item.sets ? ['sets', 'Sätze', (x) => x.sets] : ['pts', 'Pkt.', (x) => x.points],
       ['balls', item.sets ? 'Bälle' : 'Tore', (x) => x.balls],
     ];

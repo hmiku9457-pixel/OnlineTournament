@@ -3,7 +3,7 @@ import { saveEventInTransaction, notifyEvents } from '@/domain/eventStore';
 import { eventIdentityQuestions,eventPeople, eventPersonRelation, eventSidePeople, linkEventPeople } from '@/domain/eventPeople';
 import { reconcileEventRoster, resolvedLinks, type EventRosterPerson } from '@/domain/eventRoster';
 import { events } from './workspaceState';
-import { getAllMockTournaments } from './mockTournamentStore';
+import { addConfirmedNamesakes, getAllMockTournaments } from './mockTournamentStore';
 import { getEventRuntimeSnapshot } from './mockRuntime';
 import { eventControlState } from './eventControlState';
 import { flushPendingLocalTournamentWrites as flush, runLocalEventBatch } from './localTournamentStorage';
@@ -13,13 +13,32 @@ function members(e: TournamentEvent) {
   return getAllMockTournaments().filter(t=>e.members.includes(t.id));
 }
 
-export async function saveRoster(event: TournamentEvent, change: () => EventRosterPerson[]) {
+export type RosterChange = () => EventRosterPerson[] | { tournamentId: string; confirmedNamesakes: [string, string] };
+
+export async function saveRoster(event: TournamentEvent, change: RosterChange) {
   await flush();
   const saved = runLocalEventBatch(() => {
     const current=events().find(e=>e.id===event.id);
     if(!current||current.source!=='local'||current.revision!==event.revision)throw Error('Stand geändert. Bitte Teilnehmer erneut öffnen.');
-    const roster = change();
-    return saveEventInTransaction({...current,roster},null);
+    const update = change();
+    if (Array.isArray(update)) return saveEventInTransaction({...current,roster:update},null);
+
+    const records = members(current);
+    const tournament = records.find(t => t.id === update.tournamentId);
+    if (!tournament) throw Error('Doppelwettbewerb fehlt.');
+    const roster = reconcileEventRoster(current.roster ?? [], records);
+    const [a, b] = update.confirmedNamesakes;
+    addConfirmedNamesakes(tournament, roster, update.confirmedNamesakes);
+    // Mark all registrations of both people, including the two new slots.
+    // Save with the pair in one transaction so the hall sees both or neither.
+    const old = eventControlState(current.id)?.links ?? current.links ?? {};
+    const links = resolvedLinks(roster, members(current), old);
+    for (const link of Object.values(links)) {
+      if (link.identity !== a && link.identity !== b) continue;
+      const other = link.identity === a ? b : a;
+      link.distinctIdentities = [...new Set([...(link.distinctIdentities ?? []), other])];
+    }
+    return saveEventInTransaction({...current,roster},null,links);
   });
   await notifyEvents();
   return saved;

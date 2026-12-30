@@ -5,7 +5,7 @@ import { createMockTournament, updateMockTournamentStatus } from '@/services/moc
 import { startFirstStage } from '@/services/mockPhaseLifecycle';
 import {
   assignMockMatchToTable, canEditMockMatch, completeMockMatch, getMockStageMatches,
-  getMockStoredResult, unassignMockMatch,
+  getMockStoredResult, saveMockMatchSets, unassignMockMatch,
 } from '@/services/mockRuntime';
 
 const data = new Map<string, string>();
@@ -41,6 +41,28 @@ function create(type: 'SWISS' | 'KNOCKOUT', players = 8, swissRounds = 3) {
 }
 
 describe('Korrekturen an abgeschlossenen K.-o.- und Schweizer Runden', () => {
+  it.each([false, true])('EP7-F001: offenes Viertelfinale trotz unabhängigen Halbfinales abschließen (beendet: %s)', (finished) => {
+    const t = create('KNOCKOUT', 5);
+    const stage = t.stages[0];
+    const games = getMockStageMatches(t, stage);
+    const quarter = games.find(m => m.round === 'Viertelfinale')!;
+    const semi = games.find(m => m.round === 'Halbfinale')!;
+    expect(assignMockMatchToTable(t, quarter.id, 'Tisch 1')).toBe(true);
+    expect(assignMockMatchToTable(t, semi.id, 'Tisch 2')).toBe(true);
+    if (finished) completeMockMatch(semi.id, win, 'FINISHED', true);
+    expect(canEditMockMatch(t, quarter.id)).toBe(true);
+    saveMockMatchSets(quarter.id, win);
+    completeMockMatch(quarter.id, win, 'FINISHED', true);
+    const next = getMockStageMatches(t, stage).filter(m => m.round === 'Halbfinale');
+    expect(next).toHaveLength(2);
+    expect(next.find(m => m.id === semi.id)).toMatchObject({sideA:semi.sideA,sideB:semi.sideB});
+    const other = next.find(m => m.id !== semi.id)!;
+    expect([other.sideA, other.sideB]).toContain(quarter.sideA);
+    expect(canEditMockMatch(t, quarter.id)).toBe(false);
+    expect(() => completeMockMatch(quarter.id, reverse, 'FINISHED', true)).toThrow('gesperrt');
+    expect(getMockStoredResult(quarter.id)?.sets).toEqual(win);
+  });
+
   it('erlaubt KO-Korrekturen bis zur ersten Tischzuweisung der Folgerunde und verhindert ungültige Halbfinalisten', () => {
     const t = create('KNOCKOUT');
     const stage = t.stages[0];

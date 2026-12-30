@@ -168,7 +168,7 @@ function competitionRoundIndex(tournament: DemoTournament, stage: TournamentStag
   return knockout ? Number(knockout[1]) : null;
 }
 
-/** As soon as ANY later-round game was assigned, previous rounds are frozen.
+/** As soon as ANY later-round game was assigned, completed results in previous rounds are frozen.
  * startedAt persists after unassignment, so clearing the table cannot unlock
  * an earlier round. Completed later matches are protected as well. */
 function nextRoundAlreadyStarted(tournament: DemoTournament, stage: TournamentStage, round: number): boolean {
@@ -221,7 +221,14 @@ export function canEditMockMatch(tournament: DemoTournament, matchId: string) {
   if (blocksInlineBreakRound(latestTournament, stage, matchId)) return false;
   if (!canChangeTieSource(latestTournament,stage,matchId)) return false;
   if (matchId.startsWith(stage.id+'-tie-')) return true;
-  if (stage.type === 'KNOCKOUT' && getMockStageBaseMatches(tournament,stage).some(m=>m.id===matchId && m.omitted)) return false;
+  const stored = getMockStoredResult(matchId);
+  if (stage.type === 'KNOCKOUT') {
+    // Byes can make another branch playable before this match is finished.
+    // Only an actual, undecided fixture may still accept its first result.
+    const fixture = getMockStageBaseMatches(latestTournament, stage).find(m => m.id === matchId);
+    if (!fixture || fixture.omitted || fixture.autoWinner ||
+        [fixture.sideA, fixture.sideB].some(side => side === BYE_SLOT || side === PENDING_SLOT)) return false;
+  }
   const cutoffIndex = Number(matchId.match(/-sw-cutoff-set-m(\d+)$/)?.[1] ?? 0);
   if (stage.type === 'SWISS' && cutoffIndex > 0) {
     const prefix = `${stage.id}-sw-cutoff-set-m`;
@@ -232,8 +239,8 @@ export function canEditMockMatch(tournament: DemoTournament, matchId: string) {
       || readResults().some((item) => future(item.matchId) && (item.status === 'FINISHED' || item.sets.length))) return false;
   }
   const round = competitionRoundIndex(tournament, stage, matchId);
-  if (round !== null && nextRoundAlreadyStarted(tournament, stage, round)) return false;
-  const stored = getMockStoredResult(matchId);
+  if (round !== null && (stage.type !== 'KNOCKOUT' || stored?.status === 'FINISHED')
+    && nextRoundAlreadyStarted(tournament, stage, round)) return false;
   if (stored?.thirdPlaceSkipped || stored?.forcedWinner) return false;
   if (stage.type === 'GROUPS' || stage.type === 'ROUND_ROBIN') {
     const match = getMockStageBaseMatches(tournament, stage).find((item) => item.id === matchId);
