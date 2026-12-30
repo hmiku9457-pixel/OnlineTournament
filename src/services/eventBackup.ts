@@ -3,6 +3,7 @@ import {type EventControlState} from './eventControlState';
 import {eventPeople,eventPersonConflict,eventSidePeople} from '@/domain/eventPeople';
 import {validateTournamentBackup,backupTournamentRecord,flushPendingLocalTournamentWrites as flush,localTournamentStorage as store,workspaceSnapshot,runLocalEventBatch,type TournamentBackup} from './localTournamentStorage';
 import {getEventRuntimeSnapshot} from './mockRuntime';
+import {canonicalCutoffSignature, GROUP_CUTOFF_KEY} from './mockGroupCutoffStore';
 import {replaceScope,canonical,hash,documents,closure,validateDocuments,checkpoint,toValues,uuid,type Document,type Journal} from './workspaceJournal'
 import {exportLog,recoverCloud,cloud,synchronize} from './syncEngine'
 import {prepareNumbers,BOOKS} from './workspaceState'
@@ -114,7 +115,26 @@ export function independentCopy(docs:Document[]){
   if(object(v))return Object.fromEntries(Object.entries(v).map(([k,x])=>[replace(k),convert(x)]))
   return v
  }
- const result=docs.map(d=>({...convert({...d,tournaments:[]}) as Document,tournaments:d.tournaments.map(b=>({...b,tournamentId:replace(b.tournamentId),entries:Object.fromEntries(Object.entries(b.entries).map(([k,v])=>[replace(k),JSON.stringify(convert(JSON.parse(v)))]))}))}))
+ function copyEntry([key, raw]: [string, string]) {
+  const value = convert(JSON.parse(raw));
+  // New participant IDs can reverse the sort order in a decision key.
+  // Keep the original order of games, winners and playoff rounds.
+  if (key === GROUP_CUTOFF_KEY && Array.isArray(value)) {
+   for (const row of value) {
+    if (object(row) && typeof row.signature === 'string') {
+     row.signature = canonicalCutoffSignature(row.signature);
+    }
+   }
+  }
+  return [replace(key), JSON.stringify(value)];
+ }
+ const result = docs.map(d => ({
+  ...convert({...d, tournaments: []}) as Document,
+  tournaments: d.tournaments.map(b => ({
+   ...b, tournamentId: replace(b.tournamentId),
+   entries: Object.fromEntries(Object.entries(b.entries).map(copyEntry)),
+  })),
+ }));
  validateDocuments(result);return result
 }
 function validateLive(d:Document){

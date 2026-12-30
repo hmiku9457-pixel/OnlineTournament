@@ -578,3 +578,153 @@ it('EP6.1-027 synchronisiert ohne zentrale Leitung und wahrt Kontingente und Bel
   expect(w.runtime.getMockStoredResult(match.id)?.status).toBe('FINISHED');
   expect(w.runtime.linkedHall(solo)).toBeUndefined();
 });
+
+describe('EP7-F005 · Entscheidungen in unabhängigen V2-Kopien', () => {
+  // Increasing IDs in the source, then either order in the copy.
+  let serial: number;
+  let step: number;
+  beforeEach(() => {
+    serial = 0;
+    step = 1;
+    vi.spyOn(crypto, 'randomUUID').mockImplementation(() =>
+      `00000000-0000-4000-8000-${String(serial += step).padStart(12, '0')}`);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  type Workspace = Awaited<ReturnType<typeof boot>>;
+  async function copy(w: Workspace, t: DemoTournament, reverse = true) {
+    const source = w.snapshot()[0];
+    const file = await w.backup.captureEventBackup(t.id);
+    serial = 50000;
+    step = reverse ? -1 : 1;
+    await w.backup.restoreEventBackup(file, 'copy');
+    expect(w.snapshot().find(d => d.book.id === source.book.id)).toEqual(source);
+    expect(file.payload.documents).toEqual([source]);
+    const next = await boot(w.db);
+    const copied = next.snapshot().find(d => d.book.id !== source.book.id)!;
+    const tournament = next.store.getMockTournament(copied.book.members[0]);
+    expect(tournament.id).not.toBe(t.id);
+    expect(copied.book.assignments.map(a => a.number)).toEqual(source.book.assignments.map(a => a.number));
+    const decisions = JSON.parse(copied.tournaments[0].entries['online-tournament:group-cutoff-decisions:v1']);
+    const { tie, groups, ranked } = JSON.parse(decisions[0].signature);
+    expect(tie.players).toEqual([...tie.players].sort());
+    for (const rows of [ranked, ...(groups ?? []).map((group: unknown[]) => group.slice(1))]) {
+      if (!rows) continue;
+      const ids = rows.map(([id]: [string]) => id);
+      expect(ids).toEqual([...ids].sort());
+    }
+    return { next, tournament };
+  }
+
+  async function groups(qualify = false) {
+    const w = await boot();
+    const phase = { label: 'Gruppen', entrantCount: 4, groupCount: 2, bestOf: 1, swissRounds: 2 };
+    const t = await w.start(await w.store.createMockTournamentAtomic({
+      name: 'Los', sport: 'table_tennis', discipline: 'SINGLES', tables: 2, minimumMatches: 1,
+      estimatedDurationMinutes: 45, participantNames: ['Anna Nord', 'Ben Süd', 'Clara West', 'Dirk Ost'],
+      phases: [{ ...phase, type: 'GROUPS', knockoutBestOf: [] }, ...qualify ? [
+        { ...phase, type: 'KNOCKOUT' as const, label: 'Finalrunde', entrantCount: 3, knockoutBestOf: [1, 1] },
+      ] : []],
+    }));
+    for (const m of w.matches(t)) await w.finish(m.id);
+    const pending = w.runtime.getPendingGroupCutoff(t)!;
+    expect(pending.tie.players).toHaveLength(2);
+    return { w, t, pending };
+  }
+
+  it.each([false, true])('behält den ausgelosten Titel nach Neustart (umgekehrte IDs %s)', async reverse => {
+    const { w, t, pending } = await groups();
+    const [second, first] = pending.tie.players;
+    expect(w.runtime.resolveGroupCutoff(t, [first], 'LOT', 'Testlos')).toBeNull();
+    await w.flush();
+    expect(reviewAll(t, w.runtime)?.kind).toBe('STAGE');
+    await w.flush();
+    const { next, tournament } = await copy(w, t, reverse);
+    const { getMockFinalStandings } = await import('@/services/mockParticipantProgress');
+    expect(tournament.status).toBe('FINISHED');
+    expect(next.runtime.titleDecision(tournament, tournament.stages[0])?.decision?.winners).toEqual([first]);
+    expect(getMockFinalStandings(tournament).slice(0, 2).map(r => [r.name, r.placementNumber]))
+      .toEqual([[first, 1], [second, 2]]);
+  });
+
+  it('übernimmt die Gruppenqualifikation und verwirft sie nach geänderten Satzpunkten', async () => {
+    const { w, t, pending } = await groups(true);
+    const chosen = pending.tie.players[1];
+    expect(w.runtime.resolveGroupCutoff(t, [chosen], 'LOT', 'Testlos')).toBeNull();
+    await w.flush();
+    const { next, tournament } = await copy(w, t);
+    expect(next.runtime.getPendingGroupCutoff(tournament)).toBeNull();
+    expect(next.runtime.getEditableGroupCutoff(tournament)?.decision?.winners).toEqual([chosen]);
+    for (const m of next.matches(tournament)) await next.finish(m.id, 11, 6);
+    expect(next.runtime.getPendingGroupCutoff(tournament)?.tie.players).toEqual(pending.tie.players);
+  });
+
+  it('liest eine ältere Kopie mit vertauschter ID-Reihenfolge ohne die Datei zu verändern', async () => {
+    const { w, t, pending } = await groups();
+    const [chosen] = pending.tie.players;
+    expect(w.runtime.resolveGroupCutoff(t, [chosen], 'LOT', 'Testlos')).toBeNull();
+    await w.flush();
+    const doc = w.snapshot()[0];
+    const key = 'online-tournament:group-cutoff-decisions:v1';
+    const rows = JSON.parse(doc.tournaments[0].entries[key]);
+    const old = JSON.parse(rows[0].signature);
+    old.tie.players.reverse();
+    rows[0].signature = JSON.stringify(old);
+    doc.tournaments[0].entries[key] = JSON.stringify(rows);
+    const file = await w.backup.pack([doc], w.journal.fresh(null));
+    const next = await boot();
+    await next.backup.restoreEventBackup(file, 'identity');
+    const restored = next.store.getMockTournament(t.id);
+    expect(next.runtime.titleDecision(restored, restored.stages[0])?.decision?.winners).toEqual([chosen]);
+    expect(next.snapshot()).toEqual([doc]);
+    await next.backup.validatePortable(file);
+  });
+
+  it('bewahrt das gespielte Entscheidungsspiel samt Sieger', async () => {
+    const { w, t, pending } = await groups();
+    expect(w.runtime.startTieRound(t, pending, 'MATCH', 1)).toBeNull();
+    await w.flush();
+    const [game] = w.runtime.getTieMatches(t, t.stages[0]);
+    await w.finish(game.id, 7, 11);
+    const { next, tournament } = await copy(w, t);
+    const [restored] = next.runtime.getTieMatches(tournament, tournament.stages[0]);
+    expect(restored).toMatchObject({ sideA: game.sideA, sideB: game.sideB, status: 'FINISHED' });
+    expect(next.runtime.titleDecision(tournament, tournament.stages[0])?.decision?.winners).toEqual([game.sideB]);
+  });
+
+  it.each(['ROUND_ROBIN', 'SWISS'] as const)('erhält das Qualifikationslos bei %s', async type => {
+    const w = await boot();
+    const names = ['Anna Nord', 'Ben Süd', 'Clara West', 'Dirk Ost'];
+    const settings = { groupCount: 1, bestOf: 1, swissRounds: 3 };
+    const t = await w.start(await w.store.createMockTournamentAtomic({
+      name: 'Qualifikation', sport: 'table_tennis', discipline: 'SINGLES', tables: 2,
+      minimumMatches: 1, estimatedDurationMinutes: 45, participantNames: names,
+      phases: [
+        { ...settings, type, label: 'Vorrunde', entrantCount: 4, knockoutBestOf: [] },
+        { ...settings, type: 'KNOCKOUT', label: 'Finale', entrantCount: 2, knockoutBestOf: [1] },
+      ],
+    }));
+    // A, B and C beat D and win one game each against each other.
+    for (let round = 1; round <= (type === 'SWISS' ? 3 : 1); round++) {
+      for (const m of w.matches(t).filter(m => m.status !== 'FINISHED')) {
+        const a = names.indexOf(m.sideA), b = names.indexOf(m.sideB);
+        const win = b === 3 || (a !== 3 && (a + 1) % 3 === b);
+        await w.finish(m.id, win ? 11 : 7, win ? 7 : 11);
+      }
+      if (type === 'SWISS') {
+        reviewAll(t, w.runtime);
+        await w.flush();
+      }
+    }
+    const selected = [names[2], names[1]];
+    expect(w.runtime.pendingDecision(t)?.tie.slots).toBe(2);
+    expect(w.runtime.resolveGroupCutoff(t, selected, 'LOT', 'Testlos')).toBeNull();
+    await w.flush();
+    const { next, tournament } = await copy(w, t);
+    const { getStageEntrants } = await import('@/services/mockPhaseLifecycle');
+    expect(next.runtime.pendingDecision(tournament)).toBeNull();
+    expect(reviewAll(tournament, next.runtime)?.kind).toBe('STAGE');
+    await next.flush();
+    expect(new Set(getStageEntrants(tournament, tournament.stages[1]))).toEqual(new Set(selected));
+  });
+});

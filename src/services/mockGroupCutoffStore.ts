@@ -7,7 +7,7 @@ import { localTournamentStorage } from '@/services/localTournamentStorage';
 /** Decisions for a championship or a qualifying boundary.
  * A choice is valid only for the exact completed results/draw signature.
  * No alphabetic ordering may silently break a sporting tie at the cutoff. */
-const KEY = 'online-tournament:group-cutoff-decisions:v1';
+export const GROUP_CUTOFF_KEY = 'online-tournament:group-cutoff-decisions:v1';
 
 export interface TieRound {
   id: string;
@@ -36,18 +36,19 @@ export interface GroupCutoffDecision {
 function tournamentForDecision(tournamentId: string): DemoTournament | undefined {
   return getAllMockTournaments().find((item) => item.id === tournamentId);
 }
-function canonicalSignature(tournament: DemoTournament | undefined, signature: string): string {
-  if (!tournament) return signature;
+/** Stored signatures already contain IDs. Only live signatures need name resolution. */
+export function canonicalCutoffSignature(signature: string, tournament?: DemoTournament): string {
   try {
     const walk = (value: unknown): unknown => {
-      if (typeof value === 'string') return participantId(tournament, value);
+      if (typeof value === 'string') return tournament ? participantId(tournament, value) : value;
       if (Array.isArray(value)) return value.map(walk);
       if (value && typeof value === 'object') {
         return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v)]));
       }
       return value;
     };
-    const canonical = walk(JSON.parse(signature) as unknown) as {
+    const parsed: unknown = JSON.parse(signature);
+    const canonical = (tournament ? walk(parsed) : parsed) as {
       tie?: { players?: string[] };
       groups?: unknown[][];
     };
@@ -72,10 +73,16 @@ function canonicalSignature(tournament: DemoTournament | undefined, signature: s
   } catch { return signature; }
 }
 
+// Older independent copies may still have the original ID order. Accept only
+// equivalent ordering, without rewriting the saved results or decision.
+function matchesSignature(stored: string, expected: string) {
+  return stored === expected || canonicalCutoffSignature(stored) === expected;
+}
+
 function readAll(): GroupCutoffDecision[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = JSON.parse(localTournamentStorage.getItem(KEY) || '[]') as unknown;
+    const raw = JSON.parse(localTournamentStorage.getItem(GROUP_CUTOFF_KEY) || '[]') as unknown;
     return Array.isArray(raw) ? raw.filter((x): x is GroupCutoffDecision =>
       Boolean(x && typeof x === 'object' && typeof (x as GroupCutoffDecision).stageId === 'string')) : [];
   } catch { return []; }
@@ -94,8 +101,8 @@ export function tieRecords(t: DemoTournament, stageId: string): GroupCutoffDecis
 }
 
 export function tieRecord(t: DemoTournament, stageId: string, signature: string) {
-  const key = canonicalSignature(t, signature);
-  return tieRecords(t, stageId).find(row => row.signature === key);
+  const key = canonicalCutoffSignature(signature, t);
+  return tieRecords(t, stageId).find(row => matchesSignature(row.signature, key));
 }
 
 export function activeRounds(row?: GroupCutoffDecision | null) {
@@ -127,8 +134,8 @@ export function roundOutcome(t: DemoTournament, round: TieRound, table = decisio
 
 export function getGroupCutoffDecision(tournamentId: string, stageId: string, signature: string): GroupCutoffDecision | null {
   const tournament = tournamentForDecision(tournamentId);
-  const key = canonicalSignature(tournament, signature);
-  const stored = readAll().find(x => x.tournamentId === tournamentId && x.stageId === stageId && x.signature === key);
+  const key = canonicalCutoffSignature(signature, tournament);
+  const stored = readAll().find(x => x.tournamentId === tournamentId && x.stageId === stageId && matchesSignature(x.signature, key));
   if (!stored) return null;
   const row = tournament ? mapPeople(stored, id => participantName(tournament, id)) : stored;
   const last = activeRounds(row).at(-1);
@@ -145,11 +152,11 @@ export function getGroupCutoffDecision(tournamentId: string, stageId: string, si
 export function saveGroupCutoffDecision(decision: GroupCutoffDecision): void {
   const tournament = tournamentForDecision(decision.tournamentId);
   const stored = tournament ? mapPeople(decision, name => participantId(tournament, name)) : decision;
-  stored.signature = canonicalSignature(tournament, decision.signature);
+  stored.signature = canonicalCutoffSignature(decision.signature, tournament);
   const all = readAll();
-  const same = (x: GroupCutoffDecision) => x.tournamentId === stored.tournamentId && x.stageId === stored.stageId && x.signature === stored.signature;
+  const same = (x: GroupCutoffDecision) => x.tournamentId === stored.tournamentId && x.stageId === stored.stageId && matchesSignature(x.signature, stored.signature);
   stored.rounds ??= all.find(same)?.rounds;
   if (typeof window === 'undefined') throw new Error('Eine Speicherung ist nur im Turnierbrowser möglich.');
-  localTournamentStorage.setItem(KEY, JSON.stringify([...all.filter(x => !same(x)), stored]));
+  localTournamentStorage.setItem(GROUP_CUTOFF_KEY, JSON.stringify([...all.filter(x => !same(x)), stored]));
   window.dispatchEvent(new CustomEvent('mock-runtime-change'));
 }
