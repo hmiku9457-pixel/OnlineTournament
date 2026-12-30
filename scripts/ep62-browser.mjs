@@ -123,6 +123,13 @@ export async function testEventRegistrations(browser, base) {
         event.links[p.keys[0]].distinctIdentities.includes(rows[1-i].id));
     }, id);
     assert.ok(distinct);
+    const startIssue = await page.evaluate(async () => {
+      const { getAllMockTournaments } = await import('/src/services/mockTournamentStore.ts');
+      const { getStageStartIssue } = await import('/src/services/mockPhaseLifecycle.ts');
+      const t = getAllMockTournaments().find(t => t.name === 'Doppel Rot');
+      return getStageStartIssue(t, t.stages[0]);
+    });
+    assert.equal(startIssue, null);
     await page.getByRole('button', { name: 'Turnierleitung', exact: true }).click();
     await btn('Kompakt', page).click();
     await page.reload();

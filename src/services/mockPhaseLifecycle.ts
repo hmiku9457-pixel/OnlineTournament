@@ -5,7 +5,10 @@ import { recordMockAudit } from './mockAudit';
 import { participantNameKey } from '@/domain/participantNames';
 import { participantId, participantName } from '@/domain/participantIdentity';
 import { getAllMockTournaments } from '@/services/mockTournamentStore';
-import { notifyTournament, localTournamentStorage } from '@/services/localTournamentStorage';
+import { eventPersonRelation, eventSidePeople } from '@/domain/eventPeople';
+import { eventControlForTournament } from './eventControlState';
+import { events } from './workspaceState';
+import { notifyTournament, isRemoteTournamentStorage, localTournamentStorage } from '@/services/localTournamentStorage';
 import { groupLetter } from '@/domain/groupLabels';
 import type { DemoTournament } from '@/data/demoTournaments';
 import type { TournamentStage } from '@/domain/types';
@@ -212,6 +215,16 @@ export function confirmSwissReduction(id: string, stageId: string, expected: num
   return true;
 }
 
+function confirmedDoublePartners(tournament: DemoTournament, entry: string) {
+  if (typeof window === 'undefined' || isRemoteTournamentStorage()) return false;
+  const event = events().find(e => e.source === 'local' && e.members.includes(tournament.id));
+  const links = eventControlForTournament(tournament.id)?.links ?? event?.links;
+  const pair = eventSidePeople(tournament, entry);
+  if (!event?.roster || !links || pair.length !== 2 || eventPersonRelation(pair[0], pair[1], links) !== 'different') return false;
+  return pair.every(person => event.roster?.some(row =>
+    row.id === links[person.key].identity && row.keys.includes(person.key)));
+}
+
 export function getStageStartIssue(tournament: DemoTournament, stage: TournamentStage): string | null {
   const entrants = getStageEntrants(tournament, stage);
   const first = getStageIndex(tournament, stage) === 0;
@@ -222,6 +235,11 @@ export function getStageStartIssue(tournament: DemoTournament, stage: Tournament
       const members = entry.split('/').map(participantNameKey);
       if (members.length !== (tournament.discipline === 'DOUBLES' ? 2 : 1) || members.some(name => !name))
         return 'Bitte unvollständige Teilnehmer oder Doppel vor dem Start korrigieren.';
+      // Only a confirmed pair within this entry may share a name.
+      // Keep blocking the same player in another pair, even with live control.
+      if (members.length === 2 && members[0] === members[1] && confirmedDoublePartners(tournament, entry)) {
+        members.pop();
+      }
       for (const name of members) {
         if (people.has(name)) return 'Bitte doppelte Teilnehmer oder Doppelpartner vor dem Start korrigieren.';
         people.add(name);

@@ -323,6 +323,14 @@ describe('EP3 – vollständiger Plan und sportliche Übergänge', () => {
     expect(getPhaseLifecycle(t).startedStageIds).toEqual([]);
   });
 
+  it('EP7-F002: sperrt gleichnamige Partner ohne bestätigte getrennte Identitäten', () => {
+    const t = create([phase('ROUND_ROBIN', 4)]);
+    t.discipline = 'DOUBLES';
+    t.participantNames = ['A / A', 'C / D', 'E / F', 'G / H'];
+    expect(getStageStartIssue(t, t.stages[0])).toContain('Doppelpartner');
+    expect(getPhaseLifecycle(t).startedStageIds).toEqual([]);
+  });
+
   it('sperrt einen unmöglichen Übergang auch hinter einer Pause und lässt den Startzustand unangetastet', () => {
     const t = create([phase('ROUND_ROBIN', 4), phase('BREAK', 3), { ...phase('SWISS', 3), swissRounds: 3 }]);
     expect(getStageStartIssue(t, t.stages[0])).toContain('Phase 3');
