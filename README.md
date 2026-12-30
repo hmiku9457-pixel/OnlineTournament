@@ -20,7 +20,9 @@ A public, browser-based tournament platform with a primary focus on table tennis
 
 ## Current status
 
-Version **0.2.12** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1173](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52632043290)
+Version **0.2.12** · [GitHub Pages](https://hmiku9457-pixel.github.io/OnlineTournament/) · [Build 1174](https://github.com/hmiku9457-pixel/OnlineTournament/actions/runs/52761533405)
+
+[EP7.2.1](https://github.com/hmiku9457-pixel/OnlineTournament/commit/75eace128cc7ff5abbff1bcc6e5595e8750eb006) fixes first-time result entry for an open knockout match when an independent later round has started. Organizers can confirm two distinct entrants with the same name as doubles partners. The projector now labels the Sonneborn–Berger score as SB.
 
 EP6.3 adapts the projector view to the hall layout. It displays the current tables, eligible upcoming matches, standings and knockout rounds for individual tournaments and multi-competition events. See the [EP6.3 implementation report and on-site checklist](docs/ENTWICKLUNGSPAKET_6_3.md).
 
