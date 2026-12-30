@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {doublePool,changePending,reconcileEventRoster,rosterLinks,validEventRoster,randomRosterPairs} from '@/domain/eventRoster';
+import {resolvedLinks,doublePool,changePending,reconcileEventRoster,rosterLinks,validEventRoster,randomRosterPairs} from '@/domain/eventRoster';
 import type {DemoTournament} from '@/data/demoTournaments';
 const t=(id:string,names:string[])=>({id,name:id,discipline:'SINGLES',participantNames:names,participantIds:Object.fromEntries(names.map((n,i)=>[n,'p'+i]))}) as DemoTournament;
 describe('central event roster',()=>{
@@ -37,6 +37,18 @@ describe('EP6.2 · Abgrenzung der Doppelmeldungen',()=>{
   expect(doublePool([rows[0],rows[0]],a).namesakes).toEqual([])
   expect(doublePool(rows,a).namesakes).toEqual([])
   expect(doublePool(rows.slice(0,2),doubles('a',['Robin Winter / Ada Nord'])).namesakes).toEqual([])
+ })
+ it('EP7-F002: carries an explicit distinction to a later registration without guessing by ID',()=>{
+  const a=doubles('a',['Robin Winter / Robin Winter'])
+  const b=doubles('b',['Ada Nord / Robin Winter'])
+  const rows=reconcileEventRoster([],[a,b])
+  const [left,right]=rows.filter(r=>r.name==='Robin Winter'&&r.keys[0].startsWith('["a"'))
+  const extra=rows.find(r=>r.name==='Robin Winter'&&r.keys[0].startsWith('["b"'))!
+  const old=rosterLinks([left,right],[a])
+  const linked=[left,{...right,keys:[...right.keys,...extra.keys]}]
+  expect(resolvedLinks(linked,[a,b],old)[extra.keys[0]].distinctIdentities).toBeUndefined()
+  old[right.keys[0]].distinctIdentities=[left.id]
+  expect(resolvedLinks(linked,[a,b],old)[extra.keys[0]].distinctIdentities).toEqual([left.id])
  })
  it('keeps existing pairs and excludes ambiguous or already paired names',()=>{
   const a=doubles('a',['Max Muster / Anna Beispiel'])

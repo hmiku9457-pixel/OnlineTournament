@@ -92,6 +92,37 @@ export async function testEventRegistrations(browser, base) {
     await panel.getByText('Verfügbare Spieler (2)', { exact: true }).waitFor();
     await panel.locator('.event-double-section select').selectOption({ label: 'Doppel Rot' });
     assert.equal(await panel.locator('.ep62-choice').count(), 0);
+    // Equal names are never drawn automatically. An explicit confirmation
+    // must bind both slots to separate people, including after reload.
+    for (let i = 0; i < 2; i++) {
+      await btn('+ Teilnehmer anlegen').click();
+      const dialog = page.getByRole('dialog', { name: 'Teilnehmer anlegen' });
+      await dialog.getByLabel('Vorname').fill('Robin');
+      await dialog.getByLabel('Nachname').fill('Winter');
+      await dialog.getByRole('checkbox', { name: /Doppel Rot/ }).check();
+      await btn('Teilnehmer anlegen', dialog).click();
+      await dialog.waitFor({ state: 'hidden' });
+    }
+    const check = btn('Robin Winter / Robin Winter als Doppel prüfen');
+    const decision = page.getByRole('dialog', { name: 'Gleichnamige Doppelpartner prüfen' });
+    await check.click();
+    await btn('Abbrechen', decision).click();
+    assert.equal(await panel.locator('.ep62-choice').count(), 0);
+    await check.click();
+    await btn('Zwei Personen bestätigen und Doppel bilden', decision).click();
+    await check.waitFor({ state: 'hidden' });
+    await page.reload();
+    await panel.locator('.event-double-section select').selectOption({ label: 'Doppel Rot' });
+    await panel.locator('.event-double-pair').filter({ hasText: 'Robin Winter · Robin Winter' }).waitFor();
+    const distinct = await page.evaluate(async (id) => {
+      const { events } = await import('/src/services/workspaceState.ts');
+      const event = events().find(e => e.id === id);
+      const rows = event.roster.filter(p => p.name === 'Robin Winter');
+      return rows.length === 2 && rows[0].id !== rows[1].id && rows.every((p, i) =>
+        p.keys.length === 1 && event.links[p.keys[0]].identity === p.id &&
+        event.links[p.keys[0]].distinctIdentities.includes(rows[1-i].id));
+    }, id);
+    assert.ok(distinct);
     await page.getByRole('button', { name: 'Turnierleitung', exact: true }).click();
     await btn('Kompakt', page).click();
     await page.reload();

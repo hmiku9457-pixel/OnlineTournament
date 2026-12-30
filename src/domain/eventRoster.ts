@@ -70,9 +70,22 @@ export function resolvedLinks(roster:EventRosterPerson[],tournaments:DemoTournam
    result[p.key]={identity:target.identity,nameKey:participantNameKey(p.name)};
    if(link)mapping.set(link.identity,target.identity);
  }
+ // A confirmed distinction belongs to the people. Apply it to later
+ // registrations too, even if those slots did not exist at confirmation.
+ const exclusions=new Map<string,Set<string>>();
  for(const [key,link] of Object.entries(result)){
-   const excluded=(old[key]?.distinctIdentities??[]).map(id=>mapping.get(id)).filter((id):id is string=>!!id&&id!==link.identity);
-   if(excluded.length||old[key]?.distinctIdentities)link.distinctIdentities=[...new Set(excluded)];
+   const prior=old[key]?.distinctIdentities;
+   if(!prior)continue;
+   const ids=exclusions.get(link.identity)??new Set<string>();
+   for(const id of prior){
+     const mapped=mapping.get(id);
+     if(mapped && mapped!==link.identity)ids.add(mapped);
+   }
+   exclusions.set(link.identity,ids);
+ }
+ for(const link of Object.values(result)){
+   const ids=exclusions.get(link.identity);
+   if(ids)link.distinctIdentities=[...ids];
  }
  return result;
 }
